@@ -2,29 +2,45 @@ name: 題庫檢查與遊戲發布
 on:
   push:
     branches: ['**']
-    tags: ['v*']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '要發布的 main 版本標籤，例如 v0.1.1'
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 核對標籤與 main 本次版本完全一致
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(git rev-parse --verify "refs/tags/$VERSION^{commit}")" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        if: startsWith(github.ref, 'refs/tags/v')
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'workflow_dispatch'
         with:
           path: dist
   publish:
     needs: check
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -35,4 +51,4 @@ jobs:
     steps:
       - name: 發布靜態網站
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

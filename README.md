@@ -30,7 +30,7 @@
 ["誰在大魚腹中禱告？", ["約拿", "大衛", "保羅", "亞伯拉罕"], "約拿書 2:1"]
 ```
 
-GitHub 的 Actions 會檢查題庫、執行測試並建置。格式測試無法判斷經文和答案是否相符，請另一位同工讀過題目。確認修改合入 main 後，從 GitHub 的 Releases 選擇 Create a new release，指定已驗證的版本，建立新的 v 開頭標籤並發布。**只有標籤會更新公網遊戲**，請等發布流程成功後重新開房。
+GitHub 的 Actions 會檢查題庫、執行測試並建置。格式測試無法判斷經文和答案是否相符，請另一位同工讀過題目。確認修改合入 main 後，從 GitHub 的 Releases 選擇 Create a new release，指定已驗證的版本，建立新的 v 開頭標籤並發布。接著進入 [Actions 發布頁](https://github.com/Chien0922/fellowship-games/actions/workflows/pages.yml)，按 Run workflow，分支選 main，輸入剛才建立的標籤（例如 v0.1.2）。**只改檔或建標籤還不會更新遊戲**。發布時會核對標籤和 main 指向同一版本。等 publish 通過後重新開房。
 
 ## 一場的規則
 

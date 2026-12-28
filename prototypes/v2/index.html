@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>天選之夜 — The Chosen Night</title>
+<link rel="stylesheet" href="stage.css">
+</head>
+<body>
+<main>
+  <article id="stage" aria-label="全場投影"></article>
+  <aside id="player" aria-label="手機操作"></aside>
+</main>
+<button hidden id="leave">退出投影 · Esc</button>
+<footer>
+  <strong>設計預演 <small>Offline</small></strong>
+  <select id="view" aria-label="顯示裝置">
+    <option value="pair">雙端對照</option><option value="stage">投影</option><option value="phone">手機</option>
+  </select>
+  <select id="scene" aria-label="跳至場景"></select>
+  <button id="pause">暫停</button>
+  <button id="next">下一幕 →</button>
+  <button id="full" aria-label="切換全螢幕"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 7V1H7M11 1H17V7M17 11V17H11M7 17H1V11"/></svg></button>
+</footer>
+<script src="preview.js"></script>
+</body>
+</html>

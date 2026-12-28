@@ -1,4 +1,6 @@
-# 同行小島
+# 天選之夜
+
+新版請先讀 [GAME.md](GAME.md)，按 [v2](prototypes/v2/index.html) 的投影及手機分工設計。原有上線版仍為同行小島。
 
 進度與驗收以 [STATUS.md](STATUS.md) 為準。從 [README.md](README.md) 找到檔案用途。
 整合線 main，正式網站由通過驗證的 v* 標籤建置。勿直接在 main 或發布產物上開發。

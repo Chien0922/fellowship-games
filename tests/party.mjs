@@ -1,109 +1,163 @@
-import {chromium} from 'playwright'
-import {mkdir} from 'node:fs/promises'
-await mkdir('output',{recursive:true})
+// Run separately from the full game. Each page has its own session storage.
+import { simulateSignaling } from './signaling.mjs'
+import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-const base=process.argv[2]||'http://127.0.0.1:4173/'
-const browser=await chromium.launch(process.env.CHANNEL?{channel:process.env.CHANNEL}:{})
-const errors=[]
-async function visit(url,width=390,height=844){
-  const p=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'})
-  p.setDefaultTimeout(28000)
-  p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
-  await p.goto(url)
-  await p.waitForSelector('main button')
-  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+const local = process.argv.includes('--local-signal')
+const base = process.argv[2] || 'http://127.0.0.1:4196/'
+const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
+const errors = []
+async function open(width = 1366) {
+  const p = await browser.newPage({ viewport: { width, height: 720 } })
+  p.on('pageerror', (e) => errors.push(e.message))
+  if (local) await simulateSignaling(p, width === 320 ? 1 : 0)
+  p.on('dialog', (d) => d.accept())
+  await p.goto(base)
   return p
 }
-let host
-try{
-  host=await visit(base,1366,820)
-  host.on('dialog',d=>d.accept())
-  await host.screenshot({path:'output/desktop.png'})
-  const m=await visit(base)
-  await m.screenshot({path:'output/phone.png'})
-  console.log('home ok');await host.click('#host')
-  await host.waitForSelector('code')
-  console.log('host ready');const href=await host.locator('main a').getAttribute('href')
-  await host.selectOption('select','short')
-  const p=await visit(href,360,780)
-  await m.click('#join')
-  await m.fill('[name=room]',await host.locator('code').innerText())
-  for(const [page,name] of [[p,'藍鯨'],[m,'飛魚']]){
-    console.log('joining',name);await page.fill('[name=nick]',name);await page.click('form button')
-
-    await page.waitForSelector('main h2:has-text("歡迎登島")')
+async function room() {
+  const host = await open()
+  await host.click('#host')
+  const code = await host.locator('code').innerText()
+  assert.equal(new URL(await host.locator('a').getAttribute('href')).searchParams.get('room'), code)
+  assert(await host.locator('.qr').evaluate((el) => el.naturalWidth > 0))
+  return { host, code }
+}
+async function join(code, nick, width, block = false) {
+  const p = await open(width)
+  if (block)
+    await p.evaluate(() =>
+      Object.defineProperty(Storage.prototype, 'setItem', {
+        value() {
+          throw Error('disabled')
+        },
+      }),
+    )
+  await p.fill('[name=room]', code)
+  await p.fill('[name=nick]', nick)
+  await p.selectOption('select', 'f')
+  await p.click('form button')
+  return p
+}
+try {
+  const a = await room(),
+    b = await room()
+  assert.notEqual(a.code, b.code)
+  const upload = (data) =>
+    a.host.locator('#file').setInputFiles({
+      name: 'sample.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(data)),
+    })
+  await upload([{ question: ['無英文'] }])
+  await a.host
+    .locator('#warn')
+    .getByText(/題包未採用/)
+    .waitFor()
+  assert.equal(await a.host.locator('#pack').innerText(), '私人題包 0')
+  const question = {
+    question: ['哪個首字母較常見？', 'Which initial is more common?'],
+    choices: [
+      ['J', 'J'],
+      ['K', 'K'],
+    ],
+    explanation: ['5 比 3', 'Five to three'],
+    source: ['虛構', 'Fictional sample'],
   }
-  const code=await host.locator('code').innerText()
-  await host.reload()
-  await host.getByText('集合中　2 人').waitFor()
-  assert.equal(await host.locator('code').innerText(),code)
-  assert.equal(await host.locator('select').inputValue(),'short')
-  console.log('host reload in lobby ok')
-  await host.click('#start')
-  const kinds=['wish','count','watch','memory','choice','math','budget','paint','guess','quiz','quiz','light']
-  for(const [idx,kind] of kinds.entries()){
-    console.log('testing',kind);await host.waitForSelector('[data-phase=play][data-index="'+idx+'"]')
-    for (const page of [p,m]){
-      await page.waitForSelector('[data-phase=play][data-index="'+idx+'"]')
-      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
-      if(kind==='watch')continue
-      if(kind==='paint'){
-        const box=await page.locator('canvas').boundingBox()
-        assert(box)
-        await page.mouse.move(box.x+55,box.y+40);await page.mouse.down();await page.mouse.move(box.x+110,box.y+95,{steps:12});await page.mouse.up()
-      }else if(kind==='budget'||kind==='count')await page.fill('input','18')
-      else if(kind==='math')for(let i=0;i<3;i++)await page.locator('.tiles button').nth(i).click()
-      else await page.locator('#answer button').nth(page===p?0:1).click()
-      if(kind==='paint'&&page===m){
-        // 藍鯨已交、飛魚還在畫，主持人重新整理。草稿要留著，已交的不能重交。
-        await host.reload()
-        await host.getByText('收件 1 / 2').waitFor()
-        await m.waitForSelector('#lost',{state:'hidden'})
-        assert(await m.locator('#submit').isEnabled())
-        await p.getByText('已收到，等待揭曉。').waitFor()
-        console.log('host reload while drawing ok')
-      }
-      if(kind==='math'&&page===m){
-        // 主持人離開期間送出的作答，從首頁回到房間後要自動補送。
-        await host.goto('about:blank')
-        await m.waitForSelector('#lost:visible')
-        await m.click('#submit')
-        await m.getByText('連線恢復後會自動送出。').waitFor()
-        await host.goto(base)
-        await host.click('#resume')
-      }else await page.click('#submit')
-      await page.getByText('已收到，等待揭曉。').waitFor()
-    }
-    if(kind==='wish'){
-      await m.reload()
-      await m.click('form button')
-      await m.getByText('已收到，等待揭曉。').waitFor()
-      console.log('rejoin ok')
-    }
-    if(kind!=='watch')await host.getByText('收件 2 / 2').waitFor()
-    await host.click('#proceed')
-    await host.waitForSelector('[data-phase=result][data-index="'+idx+'"] .note')
-    if(kind==='guess'){
-      const scores=await host.locator('.name b').allInnerTexts()
-      await host.reload()
-      await host.waitForSelector('[data-phase=result][data-index="'+idx+'"] .note')
-      assert.deepEqual(await host.locator('.name b').allInnerTexts(),scores)
-      console.log('host reload on result ok')
-    }
-    await host.click('#proceed')
-    console.log(idx,kind,'ok')
+  await upload([question])
+  await a.host.getByText('私人題包 1').waitFor()
+  assert.equal(await b.host.locator('#pack').innerText(), '私人題包 0')
+  const m = await join(a.code, 'Guest', 320)
+  await m.waitForSelector('#lobby,#again')
+  assert.equal(await m.locator('#again').count(), 0, '首輪配對斷線後應自動入房')
+  await a.host.reload()
+  await a.host.getByText('私人題包 1').waitFor()
+  assert.equal(await a.host.locator('code').innerText(), a.code)
+  await a.host.getByText(/1 人已加入/).waitFor()
+  assert(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert(await a.host.isDisabled('#start'))
+  assert((await b.host.locator('.join').innerText()).includes('0 人'))
+  const impersonator = await join(a.code, 'GUEST', 360)
+  await impersonator.waitForSelector('#again')
+  const other = await join(a.code, 'Demo', 430, true)
+  await other.waitForSelector('#lobby')
+  assert((await other.locator('#warn').innerText()).includes('Storage'))
+  await a.host.click('#start')
+  await m.waitForSelector('[data-kind=intro]')
+  const late = await join(a.code, 'Late', 390)
+  await late.waitForSelector('#again')
+  await m.reload()
+  await m.click('form button')
+  await m.waitForSelector('form[data-kind]')
+  assert(
+    (await a.host.locator('.strip').count()) === 0 ||
+      (await a.host.locator('.strip').innerText()).includes('2 / 2'),
+  )
+  if (await a.host.isVisible('#close')) await a.host.click('#close')
+  await a.host.click('#next')
+  await m.click('[data-i]')
+  await a.host.goto('about:blank')
+  await m.getByText(/保留本頁自動重試/).waitFor()
+  await m.click('#submit')
+  await m.getByText(/連回後自動送出/).waitFor()
+  await a.host.goto(base)
+  await a.host.click('#resume')
+  await a.host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+  await m.getByText(/主持人暫停中/).waitFor()
+  await a.host.click('#pause')
+  await m.getByText(/已收到/).waitFor()
+  await a.host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  await a.host.click('#close')
+  await a.host.reload()
+  await a.host.waitForSelector('#stage[data-phase=sealed]')
+  assert.equal(await a.host.locator('#pause').count(), 0)
+  await a.host.click('#reveal')
+  await a.host.waitForSelector('#stage[data-phase=result]')
+  await a.host.reload()
+  await a.host.waitForSelector('#stage[data-phase=result]')
+  await a.host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+  assert.equal(await m.evaluate(() => sessionStorage.getItem('chosen-night-host-v1')), null)
+  console.log('PASS: room restore, disconnected submit, paused clock, sealed round and result')
+  if (local) {
+    // A copied tab inherits the original seat. Only the new connection may continue.
+    const popup = m.waitForEvent('popup')
+    await m.evaluate(() => {
+      window.open('about:blank', 'copy')
+    })
+    const copy = await popup
+    await simulateSignaling(copy)
+    await copy.goto(m.url())
+    await copy.click('form button')
+    await copy.waitForSelector('form[data-phase=result]')
+    await m.getByText('已從另一個分頁回座').waitFor()
+    await a.host.click('#next')
+    await copy.waitForSelector('[data-kind=cube]')
+    await copy.fill('#value', '21')
+    await copy.click('#submit')
+    await copy.getByText(/已收到/).waitFor()
+    await a.host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+    assert.equal(await m.locator('#submit').count(), 0)
+    await b.host.evaluate(() =>
+      Object.defineProperty(Storage.prototype, 'setItem', {
+        value() {
+          throw Error('quota')
+        },
+      }),
+    )
+    await b.host
+      .locator('#file')
+      .setInputFiles({
+        name: 'test.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify([question])),
+      })
+    await b.host.getByText(/無法暫存本場/).waitFor()
+    assert(await b.host.evaluate(() => sessionStorage.getItem('chosen-night-host-v1') === null))
+    console.log('PASS: copied tab takes over, unavailable storage clears stale checkpoint')
   }
-  for(const page of [host,p,m]){
-    await page.waitForSelector('#final')
-    assert.equal(await page.locator('#final .name').count(),2)
-  }
-  const finals=await host.locator('#final .name').allInnerTexts()
-  await host.reload()
-  await host.waitForSelector('#final')
-  assert.deepEqual(await host.locator('#final .name').allInnerTexts(),finals)
-  assert.deepEqual(errors,[])
-  console.log('PASS 1 host + 2 players, 12 phases, same-tab reconnection, host reloads, 3 finals')
-} catch(e) {
-  for (const ctx of browser.contexts())for(const p of ctx.pages())console.error((await p.locator('main').innerText()).slice(0,140).replace(/[A-Z2-9]{6}/g,'******'))
-  throw e
-} finally{await browser.close()}
+  assert.deepEqual(errors, [])
+  console.log(
+    'PASS: two rooms, private pack validation and isolation, QR, one-player guard, duplicate, blocked storage, late join, original seat',
+  )
+} finally {
+  await browser.close()
+}

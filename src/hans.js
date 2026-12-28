@@ -47,7 +47,7 @@ const translations = {
       '王命人拉他上來，他因信靠上帝而沒有受傷。',
       'The king had Daniel lifted out unharmed. He had trusted God.',
     ],
-    hint: ['他在波斯王治下任職。', 'He served under Darius.'],
+    hint: ['他在大利烏王治下任職。', 'He served under Darius.'],
   },
   '路得記 1:16–22': {
     id: 5,

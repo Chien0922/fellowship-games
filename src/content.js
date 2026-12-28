@@ -1,7 +1,9 @@
 import data from '../questions.json' with { type: 'json' }
-export const { quiz, pictures, icons, supplies } = data
+export const { quiz, school, pictures, icons, supplies } = data
 export const groups = ["橄欖","芥菜","葡萄","麥穗","香柏","無花果","百合","棕樹","石榴","杏樹"]
 export const wishes = ["專心觀察｜小屋或尋寶答對至少一次","彼此服事｜送過餐並參與點燈"]
+// 聖經小學堂單獨成一場，每場抽十題，不走下面的旅程關卡。
+export const lesson = ["quiz","聖經小學堂",25,"四選一，每題答對 20 分。揭曉後可以一起看章節出處。"]
 export const stages = [
   [
     "wish",

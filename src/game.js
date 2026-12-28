@@ -1,4 +1,4 @@
-import { quiz, pictures, icons, supplies, stages, groups, wishes } from './content.js'
+import { quiz, school, pictures, icons, supplies, lesson, stages, groups, wishes } from './content.js'
 export const shuffle = items => {
   const a=[...items]
   for(let i=a.length-1;i>0;i--){
@@ -9,10 +9,12 @@ export const shuffle = items => {
 }
 const number = n => Math.floor(Math.random()*n)
 const sum = arr => arr.reduce((a,b)=>a+b,0)
-export function route(n, short=false){
+// mode：long 完整旅程、short 輕旅行、school 聖經小學堂
+export function route(n, mode='long'){
   const plan=[]
+  const [bank,count]={long:[quiz,5],short:[quiz,2],school:[school,10]}[mode]
   let pack
-  for(const [kind,title,seconds,help] of stages){
+  for(const [kind,title,seconds,help] of mode==='school'?[lesson]:stages){
     const add=(view={},key=null)=>plan.push({kind,title,seconds,help,view,key})
     switch(kind){
       case 'wish': add({options:wishes});break
@@ -32,7 +34,7 @@ export function route(n, short=false){
         add({list},sum(list.map(([,cost,qty])=>cost*qty)));break
       }
       case 'paint': add({},Array.from({length:n},()=>shuffle(pictures)[0]));break
-      case 'quiz': for(const [prompt,choices,ref] of shuffle(quiz).slice(0,short?2:5)){
+      case 'quiz': for(const [prompt,choices,ref] of shuffle(bank).slice(0,count)){
         const options=shuffle(choices)
         add({prompt,options},{answer:options.indexOf(choices[0]),ref})
       } break
@@ -45,12 +47,12 @@ export function route(n, short=false){
 export function validDrawing(d){
   return Array.isArray(d)&&d.length>0&&d.length<=80&&d.every(line=>Array.isArray(line)&&line.length>0&&line.length<=220&&line.every(p=>Array.isArray(p)&&p.length===2&&p.every(x=>Number.isInteger(x)&&x>=0&&x<=500)))
 }
-export function start(players,short=false){
+export function start(players,mode='long'){
   if(players.length<2||players.length>40)throw Error('需要 2 至 40 人')
   const teams=players.length>=6?Math.ceil(players.length/5):1
   const order=shuffle(players.map((_,i)=>i))
   order.forEach((p,i)=>Object.assign(players[p],{team:groups[i%teams],score:0}))
-  return {players,plan:route(players.length,short),index:-1,phase:'ready',answers:new Map(),stats:{},rounds:[]}
+  return {players,mode,plan:route(players.length,mode),index:-1,phase:'ready',answers:new Map(),stats:{},rounds:[]}
 }
 export function advance(g,now=Date.now()){
   if(!['ready','result'].includes(g.phase))return
@@ -154,7 +156,7 @@ function triple({tickets:t,target}){
 export function screen(g,i){
   const {phase,index,players,plan,answers,rounds}=g
   const r=plan[index]
-  const state={phase,index,total:plan.length,players:players.map(({name,score,team,wish,online},j)=>({name,score,team,wish:j===i?wish:undefined,online,done:answers.has(j)})),mine:i,received:answers.size}
+  const state={phase,index,mode:g.mode,total:plan.length,players:players.map(({name,score,team,wish,online},j)=>({name,score,team,wish:j===i?wish:undefined,online,done:answers.has(j)})),mine:i,received:answers.size}
   if(!r)return state
   Object.assign(state,{kind:r.kind,title:r.title,help:r.help,left:Math.max(0,g.deadline-Date.now())})
   if(phase==='result'){

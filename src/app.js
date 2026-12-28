@@ -12,7 +12,7 @@ const prefix='isle-v1-'
 const url=new URL(location.href)
 const clean=s=>s.toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,6)
 let code=clean(url.searchParams.get('room')||'')
-let peer,game,qr,link,timer,token,pending,short=false,isHost=false
+let peer,game,qr,link,timer,token,pending,mode='long',isHost=false
 const saveKey='isle-host'
 const players=[]
 const peers=new Map()
@@ -29,7 +29,7 @@ function remember(key,value){
 // 整場存在主持人的分頁，重新整理後由 host(saved) 還原。
 function save(){
   const ok=remember(saveKey,JSON.stringify({
-    v:1,code,token,short,
+    v:1,code,token,mode,
     players:players.map(p=>({...p,seat:seats.get(p)})),
     game:game&&pack(game)
   }))
@@ -56,7 +56,7 @@ function home(){
     <div class="label">01 — 07　・　海島探險</div><h1>同行小島</h1>
     <p>一人一支手機，一起找到小屋、接力畫圖，為整座島點亮燈火。</p>
     <div class="stack">${resumable?btn('resume','回到房間 '+saved.code+'　→','gold'):''}${btn('join','加入房間　→','gold')}${btn('host','我是主持人　＋ 開房')}</div>
-    <p class="hint">2–40 人　／　7 種挑戰　／　免註冊<br>用暱稱參加。PeerJS Cloud 協助配對，資料由主持人的瀏覽器暫存。請勿傳送個資。</p></div>
+    <p class="hint">2–40 人　／　7 種挑戰　／　聖經小學堂　／　免註冊<br>用暱稱參加。PeerJS Cloud 協助配對，資料由主持人的瀏覽器暫存。請勿傳送個資。</p></div>
     <img class="art" alt="海島教堂與夕陽下的帆船" src="./island.svg"></section>`
   if(resumable)click('resume',()=>host(saved))
   click('host',()=>host())
@@ -91,17 +91,17 @@ function lobby(){
     <img class="qr" alt="玩家加入房間 QR Code" src="${qr}"><p><a href="${joinURL.href}" target="_blank" rel="noopener">開啟玩家連結 ↗</a></p>
     <p class="hint">主持人請保持分頁開啟。重新整理會回到這一場，關閉分頁就會結束。<br>自己也要玩，請使用另一支手機。</p></div>
     <div><h2>集合中　${online()} 人</h2>
-    <label>行程長度<select><option value="long">完整旅程 · 7 關，含 5 題問答</option><option value="short">輕旅行 · 7 關，含 2 題問答</option></select></label>
+    <label>選擇遊戲<select><option value="long">完整旅程 · 7 關，含 5 題問答</option><option value="short">輕旅行 · 7 關，含 2 題問答</option><option value="school">聖經小學堂 · 10 題聖經四選一</option></select></label>
     <div class="stack">${btn('start',online()<2?'還需要 '+(2-online())+' 人':'出發　→','gold')}</div>
     ${players.length?roster(players):'<p>用手機掃碼或輸入房間碼。</p>'}
     <p class="hint">開始後鎖定名單。6 人以上會自動分隊，少於 6 人同隊。每人用手機作答，總分各自累計。</p></div></section>`
-  $('select').value=short?'short':'long'
-  $('select').onchange=e=>{short=e.target.value==='short';save()}
+  $('select').value=mode
+  $('select').onchange=e=>{mode=e.target.value;save()}
   $('#start').disabled=online()<2
   click('start',()=>{
     if(online()<2||game)return
     for(const p of players.filter(p=>!p.online)){players.splice(players.indexOf(p),1);seats.delete(p)}
-    game=start(players,short)
+    game=start(players,mode)
     next()
   })
 }
@@ -190,7 +190,7 @@ async function host(saved){
   isHost=true
   app.innerHTML='<h2>'+(saved?'正在恢復房間 '+saved.code:'正在建立房間')+'…</h2>'
   if(saved){
-    ({code,token,short}=saved)
+    ({code,token,mode}=saved)
     for(const {seat,...p} of saved.players){
       p.online=false
       players.push(p)
@@ -420,7 +420,7 @@ function ranking(s){
   }).sort((a,b)=>b.avg-a.avg)
   app.innerHTML=`<section id="final" class="play"><div class="label">終點　/　全員到岸</div><h2>謝謝你，一路同行。</h2>
     ${teams.length>1?'<p class="note">隊伍平均　'+teamScores.map(t=>esc(t.team)+' '+t.avg).join('　')+'</p>':''}
-    <h3>個人積分</h3>${order.map(p=>`<div class="name ${p.i===s.mine?'ok':''}"><span>＃${1+order.findIndex(v=>v.score===p.score)}　${esc(p.name)}　${esc(p.team)}<br><small>${esc(p.i===s.mine?(p.wish||'未選心願'):'')}</small></span><b>${Number(p.score)} 分</b></div>`).join('')}
+    <h3>個人積分</h3>${order.map(p=>`<div class="name ${p.i===s.mine?'ok':''}"><span>＃${1+order.findIndex(v=>v.score===p.score)}　${esc(p.name)}　${esc(p.team)}<br><small>${esc(p.i===s.mine&&s.mode!=='school'?(p.wish||'未選心願'):'')}</small></span><b>${Number(p.score)} 分</b></div>`).join('')}
     <p class="hint">同分並列。可以截圖留念，關閉主持頁後不保留這一場。</p><a href="./">回首頁</a></section>`
 }
 function play(s){

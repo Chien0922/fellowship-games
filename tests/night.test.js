@@ -749,3 +749,15 @@ test('Observer needs at least half right in each valid set, even when rounds are
     assert.equal(g.players[0].bonus, expected, 'rounds ' + n + ' correct ' + correct)
   }
 })
+
+test('no shortening after the first grid or harbor vote has started', () => {
+  for (const kind of ['watch', 'first']) {
+    const g = room(2)
+    start(g, kind)
+    close(g)
+    const plan = g.plan.slice()
+    assert.equal(trimTarget(g), null, kind)
+    assert(!trimRound(g))
+    assert.deepEqual(g.plan, plan)
+  }
+})

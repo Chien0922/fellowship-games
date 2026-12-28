@@ -209,8 +209,8 @@ export function trimTarget(g) {
   if (g.phase !== 'result' || g.r.kind === 'rank' || g.r.kind === 'draft') return null
   const at = nextIndex(g)
   const next = g.plan[at]?.kind
+  if (!['cube', 'side', 'watch', 'first', 'bible', 'art', 'mix'].includes(next)) return null
   const kind = { watch: 'memory', first: 'port' }[next] ?? next
-  if (!['cube', 'side', 'memory', 'port', 'bible', 'art', 'mix'].includes(kind)) return null
   const rounds = g.plan.filter((r) => r.kind === kind && !r.void)
   if (g.plan.slice(0, at).some((r) => r.kind === kind)) return null
   if (rounds.length <= (kind === 'mix' ? 7 : 3)) return null

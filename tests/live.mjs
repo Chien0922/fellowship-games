@@ -179,6 +179,13 @@ try {
         }),
       ),
     )
+    if (recover && localSignal && n === 2 && h.kind === 'cube' && !report.editor) {
+      await players[0].fill('#value', '12')
+      await join(players[1], 1, true)
+      await p.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+      assert(await players[0].locator('#value').evaluate((el) => el === document.activeElement))
+      report.editor = true
+    }
     if (h.kind === 'mission') {
       await click(p, '#pause')
       await players[0].getByText('主持人暫停中').waitFor()
@@ -248,6 +255,19 @@ try {
           ),
         ),
       )
+    }
+    if (recover && localSignal && n === 2 && h.kind === 'paint' && !report.skipped) {
+      const artist = (await players[0].locator('#undo').count()) ? 0 : 1
+      const canvas = await players[artist].waitForSelector('canvas')
+      await join(players[1 - artist], 1 - artist, true)
+      await p.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+      assert(await canvas.evaluate((el) => el.isConnected))
+      await click(p, '#close')
+      await p.click('#skipMissing')
+      await p.getByText(/本輪略過/).waitFor()
+      await Promise.all(players.map((pl) => pl.getByText(/本隊略過|Your team skipped/).waitFor()))
+      report.skipped = true
+      continue
     }
     if (h.kind === 'art') {
       await Promise.all(

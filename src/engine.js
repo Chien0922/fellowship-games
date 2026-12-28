@@ -82,12 +82,14 @@ export function create(players, extra = [], clock = () => performance.now()) {
   advance(g)
   return g
 }
-function paintPlan(g, batch) {
-  const count = Math.min(4, ...g.teams.map((t) => online(g, t).length))
+function paintPlan(g, batch, skipShort) {
+  const sizes = g.teams.map((t) => online(g, t).length)
+  const count = Math.min(4, ...sizes.filter((n) => !skipShort || n >= 2))
   if (count < 2) return []
   for (const t of g.teams) {
     const ids = online(g, t)
-    t.line = range(count).map((j) => ids[(batch * 4 + j) % ids.length])
+    t.skipped = ids.length < 2
+    t.line = t.skipped ? [] : range(count).map((j) => ids[(batch * 4 + j) % ids.length])
     t.substitutes = new Map()
     t.images = []
     t.word = random(words[batch])
@@ -143,7 +145,7 @@ function begin(g, r) {
   if (kind === 'stake') for (const p of members(g)) p.bet = 0
   if (kind === 'reveal') finish(g)
 }
-export function advance(g, k, drop = false) {
+export function advance(g, k, drop = false, skipShort = false) {
   if (g.phase && g.phase !== 'result') return false
   if (g.r?.kind === 'rank') {
     const players = drop ? active(g) : members(g)
@@ -163,7 +165,7 @@ export function advance(g, k, drop = false) {
   const r = g.plan[++g.pos]
   if (!r) return false
   if (r.kind === 'relay') {
-    const plan = paintPlan(g, r.batch)
+    const plan = paintPlan(g, r.batch, skipShort)
     if (!plan.length) {
       g.pos--
       return false
@@ -171,6 +173,13 @@ export function advance(g, k, drop = false) {
     g.plan.splice(g.pos, 1, ...plan)
   }
   if (g.r?.kind === 'guess') for (const t of g.teams) t.images = []
+  // If every team sat out, record one zero without waiting through empty legs.
+  if (['paint', 'guess'].includes(g.plan[g.pos].kind) && g.teams.every((t) => t.skipped)) {
+    while (g.plan[g.pos].kind === 'paint') g.pos++
+    begin(g, g.plan[g.pos])
+    seal(g)
+    return reveal(g)
+  }
   begin(g, g.plan[g.pos])
   return true
 }
@@ -199,6 +208,7 @@ export function pause(g) {
 function rep(g, t) {
   if (g.r.kind === 'offer') return leader(g, t)
   if (['paint', 'guess'].includes(g.r.kind)) {
+    if (t.skipped) return undefined
     const id = t.line[g.r.leg]
     if (g.players[id].online) return id
     return online(g, t).find(
@@ -395,17 +405,22 @@ export function seal(g) {
       if (sender !== undefined) t.queue.push(...t.queue.splice(t.queue.indexOf(sender), 1))
     }
   if (g.r.kind === 'port') for (const [id, v] of g.initial) if (!g.answers.has(id)) g.answers.set(id, v)
-  if (g.r.kind === 'paint' && g.teams.some((t) => !g.answers.has(t.id))) {
+  if (g.r.kind === 'paint' && g.teams.some((t) => !t.skipped && !g.answers.has(t.id))) {
     g.phase = 'retry'
     return true
   }
   g.phase = 'sealed'
   return true
 }
-export function retryPaint(g) {
+export function retryPaint(g, skipMissing = false) {
   if (g.phase !== 'retry') return false
   const sent = g.answers
   for (const [id, key] of g.used) if (!sent.has(id)) g.teams[id].cards.push(key)
+  if (skipMissing) {
+    for (const t of g.teams) if (!sent.has(t.id)) t.skipped = true
+    g.phase = 'sealed'
+    return reveal(g) && advance(g)
+  }
   begin(g, g.r)
   g.answers = sent
   return true
@@ -438,7 +453,7 @@ export function reveal(g, voided = false) {
     assign(g, g.answers.get(leader(g, g.teams[pick.index])) ?? random(pick.ids), pick.index)
     g.turn++
   }
-  if (kind === 'paint') for (const t of g.teams) t.images.push(g.answers.get(t.id))
+  if (kind === 'paint') for (const t of g.teams) if (!t.skipped) t.images.push(g.answers.get(t.id))
   if (['bible', 'mix'].includes(kind)) for (const t of g.teams) t.canDraw = !g.void && g.gains[t.id] > 0
   if (kind === 'offer')
     for (const t of g.teams)
@@ -495,12 +510,16 @@ export function screen(g, id = null) {
     can: !host && eligible(g, p),
     total: 0,
   }
+  const relay = k === 'paint' || k === 'guess'
+  if (relay && t?.skipped) out.skipped = true
   if (host) {
+    if (g.phase === 'retry')
+      out.missing = g.teams.filter((t) => !t.skipped && !g.answers.has(t.id)).map((t) => t.id)
     out.total =
       k === 'draft'
         ? 1
         : group(g)
-          ? g.teams.filter((t) => k !== 'offer' || t.canDraw).length
+          ? g.teams.filter((t) => (relay ? !t.skipped : k !== 'offer' || t.canDraw)).length
           : members(g).filter((p) => eligible(g, p)).length
     if (k === 'rank' || k === 'teams')
       out.minority = Math.min(...['m', 'f'].map((v) => members(g).filter((p) => p.gender === v).length))
@@ -616,6 +635,7 @@ export function screen(g, id = null) {
     }
     if (result && host)
       out.chains = g.teams.map((t) => ({
+        skipped: t.skipped,
         images: t.images,
         word: t.word,
         guess: t.options[g.answers.get(t.id)],

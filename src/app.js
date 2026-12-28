@@ -15,7 +15,7 @@ import {
   time,
 } from './engine.js'
 import { privatePack, art as paintings } from './deck.js'
-import { sizes } from './draft.js'
+import { sizes, teamName } from './draft.js'
 import { prepare, picture, pixel } from './graphics.js'
 import { $, esc, art, mark, board, mobile, stageGraphics, pageCount, icons } from './views.js'
 
@@ -253,7 +253,7 @@ function hostView() {
       (['cube', 'side', 'memory', 'port', 'bible', 'art', 'mix'].includes(k)
         ? button('void', '取消本題')
         : '')
-  if (s.phase === 'retry') controls = button('retry', '重開未交棒')
+  if (s.phase === 'retry') controls = button('retry', '重開未交棒') + button('skipMissing', '略過缺畫隊伍')
   if (s.phase === 'result') controls = button('next', k === 'rank' ? '確認分隊' : '下一步 →')
   if (s.phase === 'result' && k === 'intro') controls += button('replay', '重播片頭')
   if (s.phase === 'end') controls = button('finish', '結束房間')
@@ -312,6 +312,14 @@ function hostView() {
     retryPaint(game)
     publish()
   })
+  click('skipMissing', () => {
+    if (!confirm(s.missing.map(teamName).join('、') + ' 隊本輪傳畫將得 0 分，其他隊保留畫作。確定略過？'))
+      return
+    if (retryPaint(game, true)) {
+      page = 0
+      publish()
+    }
+  })
   click('reveal', () => {
     reveal(game)
     page = 0
@@ -319,8 +327,18 @@ function hostView() {
   })
   click('next', () => {
     if (k === 'rank' && drop && !confirm('確定移除尚未回座的離線玩家？')) return
-    if (!advance(game, pickSize, drop))
-      return alert('至少需要兩名玩家，傳畫每隊至少兩人在線。請等候重新加入。')
+    if (!advance(game, pickSize, drop)) {
+      if (game.plan[game.pos + 1]?.kind !== 'relay') return alert('至少需要兩名玩家。')
+      const short = game.teams.filter((t) => t.ids.filter((id) => game.players[id].online).length < 2)
+      if (
+        !confirm(
+          short.map((t) => teamName(t.id)).join('、') +
+            ' 隊不足兩人。確定讓這些隊伍本輪傳畫得 0 分？取消可等待回座。',
+        )
+      )
+        return
+      if (!advance(game, pickSize, drop, true)) return
+    }
     page = 0
     publish()
   })
@@ -783,11 +801,24 @@ function connect() {
           draft.selection = []
         at = performance.now()
         const wasPaused = state?.paused
+        // A seat change elsewhere must not replace a focused input or a canvas mid-stroke.
+        const keepEditor =
+          !changed &&
+          !first &&
+          !pending &&
+          !wasPaused &&
+          !s.paused &&
+          state.can &&
+          s.can &&
+          !state.done &&
+          !s.done &&
+          s.used === state.used &&
+          ((s.kind === 'cube' && $('#value')) || (s.kind === 'paint' && !s.image && $('#undo')))
         state = s
         if (s.paused) clearTimeout(ackTimer)
         else if (pending && (first || wasPaused)) deliver()
         first = false
-        drawMobile()
+        if (!keepEditor) drawMobile()
       })
     }
     if (current.open) offer()

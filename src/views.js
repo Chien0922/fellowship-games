@@ -271,7 +271,7 @@ export function board(s, page = 0) {
       '<div class="row">' +
       chain.images.map(() => '<canvas width="500" height="500"></canvas>').join('') +
       '</div><p>' +
-      bi(chain.guess || ['未作答', 'No answer']) +
+      bi(chain.skipped ? ['本輪略過 · 0 分', 'Skipped · 0 pts'] : chain.guess || ['未作答', 'No answer']) +
       '</p>'
   } else if (s.options) {
     body = result
@@ -289,7 +289,11 @@ export function board(s, page = 0) {
       ]) +
       '</p>'
   else if (k === 'paint' && s.phase === 'retry')
-    body = heading(['還有隊伍沒交畫，請重開這一棒。', 'Missing drawings. Restart this leg.'])
+    body =
+      heading(['以下隊伍缺畫，可重開或略過。', 'Missing drawings. Retry or skip these teams.']) +
+      '<p>' +
+      s.missing.map(teamName).join(' · ') +
+      '</p>'
   const label = s.paused
     ? '暫停 / Paused'
     : s.phase === 'sealed'
@@ -410,6 +414,8 @@ export function mobile(s, lang, d) {
     Number(profile.score) +
     ' pt</small>'
   if (s.paused) return content + line(['主持人暫停中', 'Paused by host'])
+  if (s.skipped)
+    return content + line(['本隊略過這輪傳畫，得 0 分。', 'Your team skipped this relay and scored 0.'])
   if (s.void) return content + line(['本題已取消', 'Question voided'])
   if (rankKinds.includes(k)) {
     const f = s.final

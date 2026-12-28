@@ -443,3 +443,69 @@ test('both languages share one answer, explanation and reference across the publ
   assert.equal(new Set(all.map((q) => q.ref).filter(Boolean)).size, 15)
   Object.values(cards).forEach(pair)
 })
+
+test('a missing artist can sit out one relay without blocking other teams or the finale', () => {
+  for (const n of [8, 30]) {
+    const g = room(n)
+    start(g, 'paint')
+    const [a, b] = g.teams
+    draw(g)
+    const offline = [a.line[1], ...a.ids.filter((id) => !a.line.includes(id))]
+    for (const id of offline) g.players[id].online = false
+    g.deadline -= 10000
+    for (const p of g.players.filter((p) => eligible(g, p))) assert(answer(g, p.id, stroke))
+    assert(seal(g))
+    assert.equal(g.phase, 'retry')
+    assert(retryPaint(g))
+    assert.deepEqual(g.answers.get(b.id), stroke)
+    assert(seal(g))
+    assert(retryPaint(g, true))
+    assert.equal(g.r.leg, 2)
+    assert(!retryPaint(g, true))
+    for (const id of offline) g.players[id].online = true
+    assert.equal(screen(g).total, g.teams.length - 1)
+    assert(!answer(g, a.line[2], stroke))
+    draw(g)
+    assert.equal(g.r.kind, 'guess')
+    assert(!screen(g, a.line[3]).image)
+    assert(!answer(g, a.line[3], a.options.indexOf(a.word)))
+    assert(answer(g, b.line[3], b.options.indexOf(b.word)))
+    close(g)
+    assert.equal(a.score, 0)
+    assert.equal(b.score, 50)
+    assert.equal(screen(g).chains[1].images.length, 3)
+    assert(advance(g))
+    assert(screen(g, a.line[0]).prompt)
+    draw(g)
+    draw(g)
+    draw(g)
+    close(g)
+    start(g, 'end')
+    assert.equal(g.phase, 'end')
+  }
+})
+
+test('host can confirm a short team before a relay or skip when nobody can draw', () => {
+  const g = room()
+  start(g, 'art')
+  for (let i = 0; i < 4; i++) {
+    close(g)
+    if (i < 3) assert(advance(g))
+  }
+  for (const id of g.teams[0].ids.slice(1)) g.players[id].online = false
+  assert(!advance(g))
+  assert(advance(g, undefined, false, true))
+  assert.equal(screen(g).total, 1)
+  assert(seal(g))
+  assert(retryPaint(g, true))
+  assert.equal(g.r.kind, 'guess')
+  assert.equal(g.phase, 'result')
+  assert.deepEqual(g.gains, [0, 0])
+  for (const p of g.players) p.online = false
+  assert(!advance(g))
+  assert(advance(g, undefined, false, true))
+  assert.equal(g.phase, 'result')
+  assert.deepEqual(g.gains, [0, 0])
+  assert(advance(g))
+  assert.equal(g.r.kind, 'mix')
+})

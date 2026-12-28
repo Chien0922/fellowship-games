@@ -158,6 +158,11 @@ try {
       await p.screenshot({ path: out + '/' + h.kind + '.png' })
     }
     if (h.phase === 'result') {
+      if (recover && localSignal && n === 2 && h.kind === 'mission') {
+        await p.click('#trim')
+        assert.equal(await p.locator('#trim').count(), 0)
+        report.trimmed = true
+      }
       if (h.kind === 'side' && !report.side) {
         await players[0].waitForSelector('form[data-phase=result][data-kind=side] a')
         await players[0].screenshot({ path: out + '/answer.png' })
@@ -187,7 +192,12 @@ try {
       report.editor = true
     }
     if (h.kind === 'mission') {
-      await click(p, '#pause')
+      await click(p, '#rules')
+      assert.equal(await p.locator('#ruleTitle').innerText(), '秘密任務 / Secret mission')
+      await p.keyboard.press('p')
+      await p.keyboard.press('Escape')
+      await p.waitForSelector('dialog', { state: 'detached' })
+      assert.equal(await p.locator('#pause').innerText(), '繼續')
       await players[0].getByText('主持人暫停中').waitFor()
       assert.equal(await players[0].locator('#submit').count(), 0)
       await click(p, '#pause')
@@ -232,6 +242,9 @@ try {
       const initial = await players[0].locator('button[data-i]').count()
       await click(players[0], '[data-i]')
       await click(players[0], '#language')
+      await click(players[0], '#rules')
+      assert.equal(await players[0].locator('#ruleTitle').innerText(), 'Take a side')
+      await click(players[0], '#exitRules')
       assert.equal(await players[0].locator('button[data-i]').count(), initial)
       assert.equal(await players[0].locator('button[aria-pressed=true]').count(), 1)
       await click(players[0], '#language')
@@ -288,11 +301,18 @@ try {
         }),
       )
     }
+    // Only the test host knows the randomized answer. Select it for both card checkpoints.
+    const cardKey = ['bible', 'mix'].includes(h.kind)
+      ? await p.evaluate(() => {
+          const g = JSON.parse(sessionStorage.getItem('chosen-night-host-v1')).game
+          return g.plan[g.pos + 1]?.kind === 'offer' ? g.plan[g.pos].key : null
+        })
+      : null
     const before = Date.now()
     const submits = await Promise.all(
       players.map((pl, playerIndex) =>
         pl.evaluate(
-          ({ heavy, playerIndex }) => {
+          ({ heavy, playerIndex, cardKey }) => {
             const $ = (sel) => document.querySelector(sel)
             if (!$('#submit')) return false
             if ($('#value')) {
@@ -318,13 +338,7 @@ try {
             } else {
               const opts = [...document.querySelectorAll('[data-i]:not(:disabled)')]
               if (!opts.length) throw Error('no choices')
-              const correct = opts.find(
-                (b) =>
-                  b.innerText.includes('使者') ||
-                  b.innerText.includes('God’s angel') ||
-                  b.innerText.includes('鴿子') ||
-                  b.innerText.includes('Dove'),
-              )
+              const correct = cardKey === null ? null : opts[cardKey]
               if ($('#order')) opts.slice(0, 3).forEach((el) => el.click())
               else (correct || opts[playerIndex % opts.length]).click()
             }
@@ -332,7 +346,7 @@ try {
             $('#submit').click()
             return true
           },
-          { heavy, playerIndex },
+          { heavy, playerIndex, cardKey },
         ),
       ),
     )

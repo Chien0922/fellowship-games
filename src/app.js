@@ -1,3 +1,4 @@
+import { showRules } from './rules.js'
 import { encodeRoom, decodeRoom } from './room.js'
 import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
@@ -12,12 +13,15 @@ import {
   reveal,
   screen,
   retryPaint,
+  nextIndex,
+  trimTarget,
+  trimRound,
   time,
 } from './engine.js'
 import { privatePack, art as paintings } from './deck.js'
 import { sizes, teamName } from './draft.js'
 import { prepare, picture, pixel } from './graphics.js'
-import { $, esc, art, mark, board, mobile, stageGraphics, pageCount, icons } from './views.js'
+import { $, esc, art, mark, board, mobile, stageGraphics, pageCount, icons, titles } from './views.js'
 
 const app = $('#app'),
   prefix = 'chosen-night-v2-',
@@ -119,6 +123,7 @@ function home(saved) {
     (saved ? button('resume', '回到房間 · Resume ' + saved.code) : '') +
     button('host', '主持開房 · Host') +
     button('join', '加入房間 · Join') +
+    button('rules', '玩法 · Rules') +
     '</div></div>' +
     art +
     '</div></article>'
@@ -127,6 +132,20 @@ function home(saved) {
     if (!saved || confirm('另開房間會清除本場暫存，確定繼續？')) host()
   })
   click('join', joinForm)
+  click('rules', hostRules)
+}
+function hostRules() {
+  const playing = game?.phase === 'play'
+  if (playing && game.paused === null) {
+    pause(game)
+    publish()
+  }
+  const kind = game?.r.kind
+  const next =
+    game?.phase === 'result' && !['rank', 'draft', 'end'].includes(kind)
+      ? game.plan[nextIndex(game)]?.kind
+      : null
+  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing)
 }
 function shell(body, footer) {
   app.innerHTML = '<article id="stage">' + body + '</article><footer>' + footer + '</footer>'
@@ -152,6 +171,7 @@ function lobby() {
     '<span>同分頁可重整 · Keep this tab open　' +
       (n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
       '</span>' +
+      button('rules', '玩法 · Rules') +
       button('pack', '私人題包 ' + extra.length) +
       '<input type="file" id="file" accept=".json" hidden>' +
       button('full', '全螢幕') +
@@ -176,6 +196,7 @@ function lobby() {
       if (!game) lobby()
     }
   }
+  click('rules', hostRules)
   click('full', fullscreen)
   click('start', () => {
     if (connected().length < 2 || game || loading) return
@@ -198,8 +219,10 @@ let page = 0,
   drop = false
 function fullscreen() {
   if (document.fullscreenElement) document.exitFullscreen().catch((e) => warning(e.message))
-  else if (app.requestFullscreen)
-    app.requestFullscreen().catch(() => warning('無法進入全螢幕，請用瀏覽器全螢幕功能。'))
+  else if (document.documentElement.requestFullscreen)
+    document.documentElement
+      .requestFullscreen()
+      .catch(() => warning('無法進入全螢幕，請用瀏覽器全螢幕功能。'))
 }
 function hostView() {
   const s = screen(game),
@@ -257,6 +280,9 @@ function hostView() {
   if (s.phase === 'result') controls = button('next', k === 'rank' ? '確認分隊' : '下一步 →')
   if (s.phase === 'result' && k === 'intro') controls += button('replay', '重播片頭')
   if (s.phase === 'end') controls = button('finish', '結束房間')
+  const target = trimTarget(game)
+  if (target) controls += button('trim', '縮減' + titles[target.kind][0] + ' 1 題')
+  controls += button('rules', '玩法 · Rules')
   const navigation = count > 1 ? button('prev', '‹') + (page + 1) + ' / ' + count + button('more', '›') : ''
   shell(
     board(s, page),
@@ -286,6 +312,7 @@ function hostView() {
       pickSize = 0
       hostView()
     }
+  click('rules', hostRules)
   click('full', fullscreen)
   click('prev', () => {
     page = (page + count - 1) % count
@@ -341,6 +368,21 @@ function hostView() {
     }
     page = 0
     publish()
+  })
+  click('trim', () => {
+    if (
+      !target ||
+      !confirm(
+        titles[target.kind][0] +
+          ' 將從 ' +
+          target.count +
+          ' 題減到 ' +
+          (target.count - 1) +
+          ' 題。本關尚未開始，總分上限不變。確定縮減？',
+      )
+    )
+      return
+    if (trimRound(game)) publish()
   })
   click('finish', () => {
     if (!confirm('確認關閉房間？成績不會保存。')) return
@@ -608,10 +650,12 @@ function frame(inner) {
     '<aside id="player"><header>' +
     mark +
     '<time></time>' +
+    button('rules', tr('玩法', 'Rules')) +
     button('language', tr('English', '繁中')) +
     '</header>' +
     inner +
     '</aside>'
+  click('rules', () => showRules(state?.kind, en, false))
   click('language', setLang)
 }
 function joinForm() {
@@ -792,6 +836,7 @@ function connect() {
         }
         const changed = s.seq !== state?.seq || s.phase !== state?.phase
         if (changed) {
+          if (state && !lobby) $('dialog.rules')?.close()
           pending = null
           clearTimeout(ackTimer)
           feedback = ''
@@ -980,6 +1025,7 @@ setInterval(tick, 80)
 document.addEventListener('keydown', (e) => {
   if (
     !game ||
+    $('dialog.rules[open]') ||
     e.repeat ||
     e.target.matches('input,select,textarea') ||
     (e.key === ' ' && e.target.matches('button'))

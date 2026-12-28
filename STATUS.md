@@ -1,8 +1,25 @@
 # 天選之夜・工作進度
 
-## 天選之夜分支驗收
+## 本輪題庫、玩法與規則
 
-依最新指示，Claude 審查後推送 `codex/scripture-challenges` 分支。正式站仍為《同行小島》。截至 2026-12-28，main 受保護，管理員也須經 PR、一位合資格審查者核准及 check 通過。Pages 另需手動發布與 main 完全相符的版本標籤。
+正式版 [v0.2.0](https://github.com/Chien0922/fellowship-games/actions/runs/52247294947) 已發布《天選之夜》。此次先整合 Hans 原稿，後續以 `codex/night-rules` 分支製作。先不部署，不跑壓力測試，語音、故事及動畫留到最後。
+
+- [x] 合併 [Hans 的 PR #3](https://github.com/Chien0922/fellowship-games/pull/3) 至 main，確認 60 題原稿完整。
+- [x] 完成 60 題繁中、英文的題幹、選項、提示、解說、引用與遊戲抽題。
+- [x] 校正抽卡、回合、計分與終局，提供 13 頁雙語玩法、主持暫停和關卡間縮題。
+- [x] 完成規則測試、雙端功能與版面檢查。交付採用 [分支](https://github.com/Chien0922/fellowship-games/tree/codex/night-rules)，推送檢查見 [Actions](https://github.com/Chien0922/fellowship-games/actions?query=branch%3Acodex%2Fnight-rules)。
+
+### 2026-12-28 驗收範圍
+
+- main 的 [a647ad3 檢查通過](https://github.com/Chien0922/fellowship-games/actions/runs/52248770467)，合併的是原稿。新版抽題、遊戲平衡和玩法說明另在分支。此時 main 仍須 PR 和 check，必要核准人數為零。正式站另走版本標籤與手動發布。
+- 題庫在本機取回 77 個節位的 NIV、CCB、RCUV、CNV、CUNP 對照資料，77 組各有五份內容。檢視答案關鍵詞與譯名差異，例如 [路加福音 19:4 NIV](https://www.bible.com/bible/111/LUK.19.4.NIV) 和 [中文對照](https://www.bible.com/zh-TW/bible/compare/LUK.19.4) 的樹名。目錄題另依 [NIV 目錄](https://www.biblegateway.com/versions/New-International-Version-NIV-Bible/)。題庫只保存自寫題解與引用。這項查核不代表五個版本全文逐字審訂。原稿的同工複核建議仍保留。
+- `npm test` 通過 44 項，`npm run build` 成功。固定亂數抽題可覆蓋全部 60 題。涵蓋隱藏正解與書卷、四幅名畫各有獨立選項、代表跨關輪替、私人題及抽卡保留、零分投入限制、對稱取整、任務門檻及縮題後分數。冒險者、觀察者和終局的試玩參數見 [規格](GAME.md)。
+- `node tests/layout.mjs` 檢查兩種投影尺寸各 276 個畫面、四種手機尺寸各 608 個畫面，含全部 60 題和揭曉，未發現溢位。`node tests/rules.mjs` 在 1280、320、390 三種寬度各查 13 頁說明。1280 首頁三個按鈕同列。
+- 依 README 的兩人 `--local-signal --recover` 指令，Chrome 本機模擬配對、WebRTC 連線，1 位主持與 2 個玩家分頁。127 次畫面檢查、65 次送件、2 次抽卡，縮題、開說明暫停、手機切換語言保留草選、主持重整、玩家回座及結算榜一致，頁面錯誤 0。未測真實手機、外部配對、場地網路、多人負載或真人答對率。
+
+## 天選之夜分支驗收（v0.2.0 發布前）
+
+以下保留發布前的歷史狀態。Claude 審查後推送 `codex/scripture-challenges` 分支。當時正式站仍為《同行小島》。當時 main 受保護，管理員也須經 PR、一位合資格審查者核准及 check 通過。Pages 另需手動發布與 main 完全相符的版本標籤。
 - [x] 審查 b81d47d 的遊戲與發布流程，核實並修正阻斷問題
 - [x] 重跑規則、雙端操作、回座與建置
 - 分支遠端結果見 [Actions](https://github.com/Chien0922/fellowship-games/actions/workflows/pages.yml?query=branch%3Acodex%2Fscripture-challenges)。本次未變更正式站。

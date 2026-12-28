@@ -2,6 +2,8 @@ import { chromium } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { create, screen, advance, submit, eligible, seal, reveal } from '../src/engine.js'
+import { hans } from '../src/hans.js'
+import { drawHans } from '../src/deck.js'
 import { mobile, board, pageCount } from '../src/views.js'
 const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
 const p = await browser.newPage({ reducedMotion: 'reduce' })
@@ -58,6 +60,27 @@ while (true) {
     if (['cube', 'port', 'memory', 'bible', 'mix', 'guess', 'side', 'art'].includes(g.r.kind)) collect()
   }
   assert(advance(g, 8))
+}
+// Check every translation in play and reveal, independent of the random draw.
+for (const row of hans) {
+  const q = drawHans(row)
+  for (const phase of ['play', 'result']) {
+    const s = {
+      ...q,
+      kind: 'bible',
+      round: '4/4',
+      unlock: true,
+      phase,
+      can: true,
+      ref: q.citation,
+      verse: q.ref,
+      distribution: [8, 9, 8, 5],
+      qualified: 6,
+      mine: { name: '測試', score: 0, team: 0 },
+    }
+    stages.push(['bible', phase, board(s)])
+    for (const lang of [false, true]) phones.push(['bible', phase, mobile(s, lang, { selection: [] })])
+  }
 }
 try {
   await p.setContent('<main id="app"></main>')

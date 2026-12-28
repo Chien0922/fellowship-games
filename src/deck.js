@@ -1,15 +1,17 @@
+import { hans } from './hans.js'
 import { shuffle } from './game.js'
 export const cards = {
-  cut: ['排除一項', 'Eliminate one'],
-  half: ['二選一', 'Fifty-fifty'],
+  cut: ['刪掉一個錯項', 'Remove one wrong option'],
+  half: ['二選一 · 刪掉兩個錯項', 'Fifty-fifty · Remove two'],
   clue: ['取得提示', 'Get a clue'],
-  retry: ['答錯再試一次', 'Second chance'],
-  focus: ['提前清晰一階', 'Sharper image'],
-  replay: ['重看前畫 3 秒', 'Replay for 3s'],
+  retry: ['先發動，答錯再試一次', 'Activate first, retry on a miss'],
+  focus: ['名畫鎖分前看清一階', 'Sharper image before locking'],
+  replay: ['傳畫中棒多看 3 秒', 'Middle artists get 3s more'],
   ref: ['查經文出處', 'Scripture reference'],
-  redraw: ['下次重新抽卡', 'Redraw next offer'],
+  redraw: ['下次抽卡可重抽一次', 'Reroll the next offer once'],
 }
 export const refs = {
+  ...Object.fromEntries(hans.map((row) => [row.ref, row.citation])),
   'EXO.7.7': '出埃及記 7:7 · Exodus 7:7',
   'GEN.25.26': '創世記 25:26 · Genesis 25:26',
   'JHN.21.11': '約翰福音 21:11 · John 21:11',
@@ -117,7 +119,7 @@ export function scripture() {
     },
     item(
       'JHN.21.11',
-      '彼得的網裡有幾條大魚？|How many large fish were in Peter’s net?',
+      '彼得拉上岸的網裡有幾條大魚？|How many large fish were in Peter’s net?',
       nums(153, 144, 120, 160),
       '網裡有 153 條大魚，網卻沒有破。|The net held 153 large fish without tearing.',
     ),
@@ -217,6 +219,7 @@ export const art = [
     '彼得不認主|The Denial of Saint Peter',
     '主回頭看彼得，他想起自己會三次不認主。|Peter recalled the prediction of three denials.',
     '看火光旁的手勢。|Look at the accusing hands.',
+    '猶大出賣耶穌|Judas betrays Jesus/耶穌受審|Jesus on trial/彼得蒙召|The calling of Peter',
   ],
   [
     436966,
@@ -225,6 +228,7 @@ export const art = [
     '牧羊人來訪|The Adoration of the Shepherds',
     '牧羊人找到臥在馬槽裡的嬰孩。|The shepherds found the baby in a manger.',
     '留意地上的嬰孩。|Look for a baby.',
+    '博士來訪|The Magi visit/耶穌在聖殿奉獻|Jesus presented at the temple/逃往埃及|The flight to Egypt',
   ],
   [
     437007,
@@ -233,6 +237,7 @@ export const art = [
     '耶穌被釘十字架|The Crucifixion',
     '耶穌和兩名犯人被釘十字架。|Jesus was crucified with two criminals.',
     '注意垂直的木架。|Look for upright beams.',
+    '耶穌背十字架|Jesus carries the cross/耶穌被安葬|The burial of Jesus/耶穌復活|The resurrection',
   ],
   [
     437821,
@@ -241,14 +246,15 @@ export const art = [
     '五餅二魚|The Miracle of the Loaves and Fishes',
     '故事中孩子帶來餅和魚。|A child brought loaves and fish.',
     '一大群人等著吃飯。|A crowd needs food.',
+    '最後的晚餐|The Last Supper/迦拿婚宴|The wedding at Cana/山上寶訓|The Sermon on the Mount',
   ],
 ]
 export function paintings() {
-  return shuffle(art).map(([id, author, ref, title, why, hint]) => ({
+  return shuffle(art).map(([id, author, ref, title, why, hint, alternatives]) => ({
     ...item(
       ref,
       '這幅畫描繪哪個故事？|Which story is depicted?',
-      [title, ...art.map((a) => a[3]).filter((t) => t !== title)].map(pair),
+      [title, ...alternatives.split('/')].map(pair),
       why,
       hint,
     ),
@@ -274,3 +280,148 @@ export const words = [
     '狗追公車|Dog chasing a bus',
   ],
 ].map((a) => a.map(pair))
+
+export function alternates() {
+  return [
+    item(
+      null,
+      '桌上有紅、藍、白杯各兩個。閉眼至少拿幾個，一定有同色？|Two cups each of red, blue and white. How many draws guarantee a pair?',
+      nums(4, 2, 3, 5),
+      '前三個可能不同色，第四個一定重複。|Three different colors can appear first. The fourth must match.',
+      '先想最不走運的抽法。|Start with the worst possible draw.',
+    ),
+    item(
+      null,
+      '四人互相握手，每兩人握一次。共幾次？|Four people shake hands once per pair. How many handshakes?',
+      nums(6, 4, 8, 12),
+      '第一人握三次，接著只剩兩次和一次。|There are three new pairs, then two, then one.',
+      '甲乙和乙甲是同一對。|A with B is the same pair as B with A.',
+    ),
+    item(
+      null,
+      '面向北，右轉、再右轉、最後左轉。面向哪裡？|Face north. Turn right, right, then left. Which way do you face?',
+      '東|East/西|West/南|South/北|North',
+      '最後兩次轉向抵消，只剩一次右轉。|The last two turns cancel, leaving one right turn.',
+      '每次轉四分之一圈。|Each turn is a quarter turn.',
+    ),
+    item(
+      null,
+      '船旗依序重複 ○ △ □ △。第 11 面是什麼？|Flags repeat ○ △ □ △. What is flag 11?',
+      '□|□/△|△/○|○/◇|◇',
+      '八面排完兩輪，第十一面是下一輪第三面。|Two cycles take eight flags. The eleventh is third in the next cycle.',
+      '四面一輪。|Each cycle has four flags.',
+    ),
+    item(
+      null,
+      '今天是星期六。再過 10 天是星期幾？|Today is Saturday. What day will it be in ten days?',
+      '星期二|Tuesday/星期一|Monday/星期三|Wednesday/星期四|Thursday',
+      '過七天仍是週六，再往後數三天。|After a week it is Saturday again. Count three more days.',
+      '先扣掉一整週。|Take away a full week first.',
+    ),
+    item(
+      null,
+      '四人站一排。甲在乙左邊，丙最左，丁最右。誰在右數第二？|A is left of B. C is first and D is last from the left. Who is second from the right?',
+      '乙|B/甲|A/丙|C/丁|D',
+      '由左至右是丙、甲、乙、丁。|From the left the order is C, A, B, D.',
+      '先把兩端的位置填好。|Fill in the ends first.',
+    ),
+  ]
+}
+
+// The host draws once. A reconnect always uses the saved plan, including option order.
+export function drawHans(row) {
+  const options = shuffle(row.options)
+  return { ...row, options, key: options.indexOf(row.options[0]) }
+}
+
+export function roundDeck(extra) {
+  const [age, twins, silent, testament, wedding] = sides()
+  const [prison, ...old] = scripture()
+  const mixedPool = mixed()
+  const [tree, dove, baskets, fish] = mixedPool.filter((q) => q.ref)
+  const classic = shuffle([...old, fish])[0]
+  // The relay can reveal the number of fish. Ask that only before it.
+  const returning = shuffle(classic === fish ? [tree, dove] : [tree, dove, baskets])[0]
+  const excluded = new Set()
+  if (classic.ref === 'DAN.6.22') excluded.add(4)
+  if (returning === tree) excluded.add(3)
+  if (returning === dove) excluded.add(8)
+  if (returning === baskets || classic === fish) excluded.add(1)
+  const comparisons = shuffle(
+    classic.ref === 'JHN.21.11' ? [age, testament, wedding] : [age, twins, testament, wedding],
+  ).slice(0, 2)
+  if (comparisons.includes(wedding)) excluded.add(9)
+  if (comparisons.includes(testament)) excluded.add(23)
+  if (comparisons.includes(twins) || classic.ref === 'JHN.21.11') excluded.add(41)
+  // Different clues on different phones. Two stories rotate through this slot.
+  const usePrison = Math.random() < 0.5
+  excluded.add(usePrison ? 7 : 46)
+  const brook = {
+    ...drawHans(hans.find((row) => row.id === 46)),
+    q: ['交換線索，哪種鳥送來食物？', 'Share your clues. Which birds delivered food?'],
+    clues: [
+      '一位先知獨處。|A prophet was alone.',
+      '他住在溪旁。|He lived by a brook.',
+      '早晚各有一次。|It happened morning and evening.',
+      '那時很久沒有下雨。|There was a drought.',
+      '食物是餅和肉。|The food was bread and meat.',
+      '這人是以利亞。|The man was Elijah.',
+    ].map(pair),
+  }
+  const pool = shuffle(hans.filter((row) => !excluded.has(row.id)))
+  const warmup = new Set([
+    1, 2, 3, 4, 5, 6, 8, 9, 11, 13, 14, 15, 16, 17, 18, 20, 24, 27, 28, 29, 30, 32, 34, 35, 36, 40, 48, 51,
+    52, 53, 54, 59,
+  ])
+  function take(easy, late = false, needRef = false) {
+    const i = pool.findIndex(
+      (row) =>
+        warmup.has(row.id) === easy &&
+        (!late || ![6, 35, 53].includes(row.id)) &&
+        (!needRef || !row.hideReference),
+    )
+    if (i < 0) throw Error('可用題目不足')
+    const selected = pool.splice(i, 1)[0]
+    // One answer should not serve as a hint for the next item.
+    const related = [
+      [12, 35],
+      [39, 59],
+      [17, 40],
+      [13, 14, 15],
+      [28, 53],
+      [19, 41],
+    ]
+    const group = related.find((ids) => ids.includes(selected.id))
+    if (group) {
+      for (let j = pool.length - 1; j >= 0; j--) if (group.includes(pool[j].id)) pool.splice(j, 1)
+    }
+    return drawHans(selected)
+  }
+  // Do not place two questions from John 21 in a single game.
+  const verse =
+    classic.ref === 'JHN.21.11'
+      ? item(
+          'GEN.25.26',
+          '創世記 25:26 提到雅各抓住哪裡？|What did Jacob grasp in Genesis 25:26?',
+          '腳跟|A heel/手掌|A hand/本節沒交代|Not stated',
+          '雅各出生時抓住以掃的腳跟。|Jacob held Esau’s heel at birth.',
+        )
+      : silent
+  const side = shuffle([verse, ...comparisons, take(true), take(true)])
+  const bible = [usePrison ? prison : brook, classic, take(false), take(true)]
+  const other = alternates()
+  const general = shuffle(mixedPool.filter((q) => !q.ref).map((q, i) => (Math.random() < 0.5 ? q : other[i])))
+  const mix = [
+    general[0],
+    take(false, true),
+    general[1],
+    general[2],
+    take(true, true),
+    general[3],
+    take(false, true, true),
+    general[4],
+    general[5],
+    returning,
+  ]
+  return { side: shuffle([...side.slice(extra.length), ...extra]), bible, mix }
+}

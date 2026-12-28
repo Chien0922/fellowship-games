@@ -35,6 +35,15 @@ footer button {
   border: 1px solid var(--paper);
   padding: 0.7em 1.1em;
 }
+#stage.home .actions {
+  font-size: 1.4cqw;
+}
+#stage.home .actions button {
+  padding-inline: 0.65em;
+}
+#stage.home .actions #resume {
+  flex-basis: 100%;
+}
 #stage .actions button:hover,
 footer button:hover {
   background: var(--blue);
@@ -474,4 +483,109 @@ body:has(#warn:not([hidden])) #stage {
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
+}
+
+/* Printed rule pages use the same ink and paper as the lobby poster. */
+.rules {
+  width: min(95vw, 1080px);
+  max-width: none;
+  max-height: 94dvh;
+  color: var(--ink);
+  background: var(--paper);
+  border: 0;
+  border-top: 6px solid var(--signal);
+  padding: 0;
+}
+.rules[open] {
+  display: flex;
+  flex-direction: column;
+}
+.rules::backdrop {
+  background: rgb(4 12 22 / 84%);
+}
+.rules header,
+.rules nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 3%;
+}
+.rules header {
+  border-bottom: 1px solid #0c1a2b44;
+}
+.rules nav {
+  background: var(--ink);
+  color: var(--paper);
+}
+.rules select {
+  min-width: 0;
+  background: #203248;
+}
+.rules select,
+.rules button {
+  min-height: 48px;
+  font-weight: 600;
+}
+.rules button {
+  flex: none;
+}
+.rules section {
+  padding: 2.5% 5%;
+  overflow-y: auto;
+}
+.rules h2 {
+  font: 800 clamp(26px, 3.4vw, 48px) / 1.2 var(--serif);
+}
+.rules ol {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+  counter-reset: step;
+}
+.rules li {
+  position: relative;
+  margin-top: 0.9em;
+  padding-left: 2.2em;
+  counter-increment: step;
+  font-size: clamp(18px, min(2vw, 3.15vh), 30px);
+}
+.rules li::before {
+  position: absolute;
+  left: 0;
+  color: #ad351d;
+  font-weight: bold;
+  content: counter(step, decimal-leading-zero);
+}
+.rules small {
+  display: block;
+  color: #36516a;
+  font-size: 0.82em;
+}
+.rules p {
+  padding: 8px;
+  text-align: center;
+  background: #203248;
+  color: var(--paper);
+}
+@media (max-width: 540px) {
+  .rules section {
+    padding: 22px 5% 28px;
+  }
+  .rules nav {
+    font-size: 14px;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .rules button {
+    padding-inline: 6px;
+  }
+  #player header {
+    padding-inline: 3cqw;
+  }
+  #player header button {
+    padding-inline: 5px;
+    min-height: 48px;
+  }
 }

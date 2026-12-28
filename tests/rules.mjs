@@ -1,0 +1,48 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
+try {
+  await mkdir('output/rules', { recursive: true })
+  for (const width of [1280, 320, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: width === 1280 ? 720 : 760 } })
+    await page.goto(process.argv[2] || 'http://127.0.0.1:4196/')
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    if (width === 1280) {
+      const rows = await page
+        .locator('.home .actions button')
+        .evaluateAll((buttons) => buttons.map((b) => b.offsetTop))
+      assert.equal(new Set(rows).size, 1, 'home actions share one row')
+      await page.screenshot({ path: 'output/rules/home.png' })
+    }
+    if (width === 320) await page.click('#language')
+    await page.click('#rules')
+    const dialog = page.locator('dialog')
+    const n = await dialog.locator('option').count()
+    assert.equal(n, 13)
+    for (let i = 0; i < n; i++) {
+      await dialog.locator('select').selectOption(String(i))
+      const dims = await dialog.evaluate((d) => {
+        const section = d.querySelector('section')
+        return {
+          x: d.scrollWidth - d.clientWidth,
+          y: section.scrollHeight - section.clientHeight,
+          body: document.documentElement.scrollWidth - innerWidth,
+        }
+      })
+      assert(
+        dims.x <= 1 && dims.body <= 1 && (width !== 1280 || dims.y <= 1),
+        JSON.stringify([width, i, dims]),
+      )
+      if (i === 5) await page.screenshot({ path: 'output/rules/harbor-' + width + '.png' })
+    }
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    assert.deepEqual(errors, [])
+    console.log(width, n, 'pages OK')
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}

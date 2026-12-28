@@ -115,6 +115,8 @@ const prompt = (s) => {
       ]
     case 'draft':
       return [teamName(s.team) + ' 隊選一位船員', 'Team ' + teamName(s.team) + ', draft one player']
+    case 'teams':
+      return ['各隊首位是隊長，請和隊員坐在一起。', 'Captains are listed first. Sit with your team.']
     case 'offer':
       return ['答對的隊伍，由隊長選一張能力卡。', 'Captains of qualifying teams, pick one card.']
     case 'paint':
@@ -284,8 +286,8 @@ export function board(s, page = 0) {
     body +=
       '<p>' +
       bi([
-        '等機率返還投入額的 0、0.5、1.5 或 2 倍。',
-        'Equal odds of returning 0, 0.5, 1.5 or 2 times your stake.',
+        '投入額可能增減 25% 或 50%，各有四分之一機會。',
+        'Equal odds of gaining or losing 25% or 50% of your stake.',
       ]) +
       '</p>'
   else if (k === 'paint' && s.phase === 'retry')
@@ -294,15 +296,20 @@ export function board(s, page = 0) {
       '<p>' +
       s.missing.map(teamName).join(' · ') +
       '</p>'
-  const label = s.paused
-    ? '暫停 / Paused'
-    : s.phase === 'sealed'
-      ? '已收題 / Closed'
-      : s.phase === 'end'
-        ? '完場 / End'
-        : result
-          ? '結算 / Result'
-          : '已收 / Received　' + s.received + ' / ' + s.total
+  const label =
+    result && s.unlock
+      ? s.qualified
+        ? s.qualified + ' 隊抽卡 / Teams drawing'
+        : '無隊抽卡 / No cards earned'
+      : s.paused
+        ? '暫停 / Paused'
+        : s.phase === 'sealed'
+          ? '已收題 / Closed'
+          : s.phase === 'end'
+            ? '完場 / End'
+            : result
+              ? '結算 / Result'
+              : '已收 / Received　' + s.received + ' / ' + s.total
   return (
     '<div class="board"><header>' +
     mark +
@@ -419,6 +426,17 @@ export function mobile(s, lang, d) {
   if (s.void) return content + line(['本題已取消', 'Question voided'])
   if (rankKinds.includes(k)) {
     const f = s.final
+    if (f && s.teams.length > 1)
+      content +=
+        '<p>' +
+        t('隊伍排名', 'Team standings') +
+        '　' +
+        s.teams
+          .slice()
+          .sort((a, b) => b.score - a.score)
+          .map((team) => teamName(team.id) + ' ' + team.score)
+          .join(' · ') +
+        '</p>'
     if (f && profile.mission) content += text(profile.mission)
     if (f)
       content +=
@@ -455,6 +473,8 @@ export function mobile(s, lang, d) {
       content +
       h(['你在 ' + teamName(profile.team) + ' 隊', 'You are on team ' + teamName(profile.team)]) +
       '<p>' +
+      t('隊長排第一位', 'Captain listed first') +
+      '<br>' +
       names(s, s.teams[profile.team]) +
       '</p>'
     )
@@ -462,7 +482,14 @@ export function mobile(s, lang, d) {
     if (profile.mission) content += text(profile.mission)
     if (k === 'port' && Number.isInteger(s.value))
       content += text(['最終選擇 · ' + letters[s.value] + ' 港', 'Final choice · Port ' + letters[s.value]])
-    if (s.gain != null) content += h(['本題 · ' + s.gain + ' 原始分', 'Raw points · ' + s.gain])
+    if (s.gain != null) {
+      content += h(['本題實得 +' + s.awarded + ' 分', 'Points earned +' + s.awarded])
+      if (s.gain !== s.awarded)
+        content += text([
+          '原始分 ' + s.gain + '，按關卡上限換算。',
+          'Raw score ' + s.gain + ', scaled to the chapter limit.',
+        ])
+    }
     if (s.options || s.word || k === 'memory' || k === 'cube') {
       content += text([0, 1].map((i) => ['正解　', 'Answer　'][i] + answerText(s)[i]))
       if (Number.isInteger(s.value) && s.options)
@@ -471,13 +498,24 @@ export function mobile(s, lang, d) {
     if (s.why) content += text(s.why)
     if (s.source) content += text(s.source)
     if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
-    if (s.verse && Object.hasOwn(refs, s.verse))
+    if (s.verse === 'NIV-TOC')
+      content +=
+        '<a target="_blank" rel="noopener" href="https://www.biblegateway.com/versions/New-International-Version-NIV-Bible/">' +
+        t('查看 NIV 目錄', 'NIV book list') +
+        ' ↗</a>'
+    else if (s.verse && Object.hasOwn(refs, s.verse))
       content +=
         '<a target="_blank" rel="noopener" href="https://www.bible.com/' +
         (lang ? 'bible/111/' + s.verse + '.NIV' : 'zh-TW/bible/compare/' + s.verse) +
         '">' +
         t('對照經文', 'Read NIV') +
         ' ↗</a>'
+    if (s.unlock)
+      content += text(
+        s.gain > 0
+          ? ['答對！下一步由隊長選卡。', 'Correct! Your captain picks a card next.']
+          : ['這題未取得卡片。', 'No card earned this time.'],
+      )
     if (profile.cards?.length)
       content += text([0, 1].map((i) => profile.cards.map((key) => cards[key][i]).join(' · ')))
     return content + line(['等待下一步', 'Waiting for host'])
@@ -486,6 +524,11 @@ export function mobile(s, lang, d) {
   if (k === 'intro') return content + h(['請看大螢幕', 'Watch the big screen'])
   if (s.done) return content + line(['已收到，請等待揭曉', 'Received. Waiting for results.'])
   if (s.offer?.length === 0) return content + line(['本輪沒有抽卡資格', 'No card this round'])
+  if (s.used === 'retry' && s.disabled?.length)
+    content += text([
+      '第一次未答對，請在倒數結束前再選一次。',
+      'First try missed. Choose again before time runs out.',
+    ])
   if (s.unlock) content += text(['本題答對可選能力卡', 'Correct answer unlocks a card'])
   if (s.clues) for (const clue of s.clues) content += text(clue)
   if (s.used) content += text(cards[s.used])
@@ -558,8 +601,14 @@ export function mobile(s, lang, d) {
     mode = ''
   if (k === 'mission') {
     items = [
-      plain('observe', t('觀察者 · 方塊、記憶各對一題', 'Observer · Solve a cube and a memory puzzle')),
-      plain('risk', t('冒險者 · 兩次在 A 或 B 港得分', 'Explorer · Score in A or B twice')),
+      plain(
+        'observe',
+        t('觀察者 · 方塊、記憶各答對至少一半', 'Observer · Get at least half right in both Cube and Memory'),
+      ),
+      plain(
+        'risk',
+        t('冒險者 · 港口得分兩次，至少一次在 A 或 B', 'Explorer · Score twice in Harbor, once in A or B'),
+      ),
       ...s.targets.map(([id, n]) => plain(id, t('預測前 25% · ', 'Predict top 25% · ') + n)),
     ]
   }
@@ -582,10 +631,18 @@ export function mobile(s, lang, d) {
     )
   if (k === 'stake') {
     content += text([
-      '等機率返還 0、0.5、1.5、2 倍，未交保留原分。',
-      'Equal odds: 0, 0.5, 1.5 or 2 times the stake. Default: hold.',
+      '投入額可能增減 25% 或 50%，機會均等。未交不投入。',
+      'Gain or lose 25% or 50% of your stake. Equal odds. No pick means no risk.',
     ])
-    items = s.stakes.map((n) => plain(n, n + '% · ' + Math.round((n * profile.score) / 100) + ' pt'))
+    items = s.stakes.map((n) => {
+      const amount = Math.round((n * profile.score) / 100)
+      return plain(
+        n,
+        n === 0
+          ? t('保留全部積分', 'Keep all points')
+          : n + '% · ' + amount + ' pt · ' + t('最多', 'up to ') + '±' + Math.round(amount / 2),
+      )
+    })
   }
   if (k === 'draft')
     items = s.free.map((i) => ({

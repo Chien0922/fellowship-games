@@ -25,6 +25,14 @@ npm start
 
 主機在瀏覽器記憶體判定與計分。PeerJS Cloud 負責配對，WebRTC 需允許直連，現場要能上網。未設自有 TURN 或雲端資料庫。同一分頁使用 sessionStorage 暫存本場。題庫隨前端公開，適合團契聚會。請用暱稱並避免在畫裡透露個資。
 
+## 現場帶法
+
+開場用「玩法」的第一頁講勝負。先說每人可得 400 分，分隊後每人再加上所屬隊伍的得分，最多 500 分。等到個人榜再講選秀，抽卡題出現才講能力，最後公布暫定榜再解釋投入比例。完整規則見 [GAME.md](GAME.md)。
+
+- **主持人**可在上一關結算時打開「玩法」預告下一關，投影同時顯示繁中及英文。遊戲中開啟會暫停，關閉後要另外按「繼續」。可用下拉選單切換 13 頁說明。
+- **玩家**可在自己手機看目前關卡的說明，保留草選，倒數照走。先確認誰的手機能送出，再一起討論。抽卡題有標記，答對的隊由隊長選一張。沒人答對就直接進入下一題。
+- **調整時間**在關卡開始前按「縮減…1 題」並確認。保留抽卡、分散線索及私人題。縮題不改變關卡上限。已經開始的關卡只能在收題後、揭曉前取消有爭議的題目。
+
 ## 斷線或誤按重新整理
 
 - **主持人**在原分頁重新整理會自動恢復同一房號。若離開到別的網頁，在原分頁回到首頁選「回到房間」。進行中的回合會暫停並保留剩餘時間。等投影的在線人數到齊，再按 P 或「繼續」。已收題、已揭曉和最終排名維持原狀。大廳有人待回座時，先等人到齊再開始。
@@ -33,7 +41,7 @@ npm start
 
 ## 題庫和私人題包
 
-公開題在 [src/deck.js](src/deck.js)。每題使用繁中與英文成對的選項，第一個為正解，進房後由房主洗牌。章節與查核方式見 [規格第七節](GAME.md)。畫作出處見 [館藏清單](src/art/README.md)。
+[Hans 的 60 題原稿](questions.json) 依出處對應 [雙語題幹、選項、提示和解釋](src/hans.js)。其餘題目及各關抽題方式在 [src/deck.js](src/deck.js)。原稿第一項為正解。主持端開局洗牌一次，回座沿用同一份題目和選項。章節與查核方式見 [規格第七節](GAME.md)。畫作出處見 [館藏清單](src/art/README.md)。
 
 團契題事前做好即可。主持人在大廳按「私人題包」讀取本機 JSON，1–5 題，檔案上限 64 KB，依題數替換選邊站。每欄依序為繁中、英文，每段 1–90 字，每題 2–4 個不重複選項。以下是虛構統計示例。題目和解說會傳給在場玩家，請勿放原始名單、生日或未同意展示的資訊。免核對出席。不匯入也能玩。
 
@@ -55,7 +63,9 @@ GAME.md、STATUS.md         規格及驗收紀錄
 src/app.js                開房、回座、主持控制與手機操作
 src/room.js               主持人分頁存檔、回復時鐘與畫作
 src/engine.js、draft.js    房間判定、分隊、計分、個人資料篩選
-src/deck.js、art/          雙語題庫、名畫與來源
+questions.json、src/content.js   原稿與資料入口
+src/hans.js、deck.js、art/  雙語題庫、抽題、名畫與來源
+src/rules.js              投影和手機的分關玩法說明
 src/views.js、graphics.js  投影與手機畫面、方塊、繪圖、馬賽克
 src/index.html、style.css  網站入口與響應式排版
 prototypes/v2/            主圖、共用舞台樣式與 17 幕離線樣機
@@ -63,7 +73,7 @@ prototypes/night.html     舊星盤稿
 tests/                    規則與瀏覽器流程
 build.js                  建置 dist 並附授權資料
 .github/workflows/        分支檢查與手動發布工作流程
-questions.json、src/content.js、game.js、island.svg   前版資料，沿用洗牌與畫筆驗證
+src/game.js、island.svg    前版檔案，沿用洗牌與畫筆驗證
 ~~~
 
 ## 重跑瀏覽器測試
@@ -72,6 +82,7 @@ questions.json、src/content.js、game.js、island.svg   前版資料，沿用�
 
 ~~~sh
 node tests/layout.mjs
+node tests/rules.mjs http://127.0.0.1:4173/
 node tests/party.mjs http://127.0.0.1:4173/
 node tests/live.mjs 2 http://127.0.0.1:4173/
 node tests/live.mjs 30 http://127.0.0.1:4173/

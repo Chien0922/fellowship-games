@@ -11,10 +11,25 @@ import {
   pause,
   screen,
   retryPaint,
+  trimTarget,
+  trimRound,
+  riskDelta,
 } from '../src/engine.js'
 import { mobile } from '../src/views.js'
 import { sizes } from '../src/draft.js'
-import { privatePack, sides, scripture, mixed, paintings, refs, cards } from '../src/deck.js'
+import { hans } from '../src/hans.js'
+import {
+  drawHans,
+  roundDeck,
+  alternates,
+  privatePack,
+  sides,
+  scripture,
+  mixed,
+  paintings,
+  refs,
+  cards,
+} from '../src/deck.js'
 const room = (n = 8, m = Math.floor(n / 2)) =>
   create(
     Array.from({ length: n }, (_, i) => ({ online: true, name: 'P' + i, gender: i < m ? 'm' : 'f' })),
@@ -528,5 +543,184 @@ test('unanswered questions render in both languages when PeerJS transmits a miss
         assert.match(mobile({ ...s, value: 0 }, lang, {}), lang ? /Your pick/ : /已選/)
       }
     }
+  }
+})
+
+test('Hans deck has 60 complete bilingual answers and consistent shuffled keys', () => {
+  assert.deepEqual(
+    hans.map((q) => q.id).sort((a, b) => a - b),
+    Array.from({ length: 60 }, (_, i) => i + 1),
+  )
+  for (const row of hans) {
+    const q = drawHans(row)
+    assert.equal(q.citation, row.citation)
+    assert(q.citation && refs[q.ref])
+    assert.deepEqual(q.options[q.key], row.options[0])
+    assert.equal(q.options.length, 4)
+    for (const pair of [q.q, q.why, q.hint, ...q.options]) {
+      assert.equal(pair.length, 2)
+      assert(
+        pair.every((x) => typeof x === 'string' && x.trim()),
+        String(q.id),
+      )
+    }
+    for (const i of [0, 1]) assert.equal(new Set(q.options.map((x) => x[i])).size, 4)
+  }
+  assert.equal(alternates().length, 6)
+})
+test('deals keep clue and reward slots, avoid duplicate verses and admit every Hans question', (t) => {
+  let seed = 11
+  t.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647)
+  const seen = new Set()
+  for (let n = 0; n < 128; n++) {
+    const { side, bible, mix } = roundDeck([])
+    assert.deepEqual([side.length, bible.length, mix.length], [5, 4, 10])
+    assert.equal(bible[0].clues.length, 6)
+    assert(bible.at(-1).ref && mix[4].ref)
+    assert.equal(mix.filter((q) => q.ref).length, 4)
+    assert(mix[6].ref && !mix[6].hideReference)
+    const all = [...side, ...bible, ...mix].filter((q) => q.ref)
+    assert.equal(new Set(all.map((q) => q.ref)).size, all.length)
+    for (const q of all) if (q.id) seen.add(q.id)
+  }
+  assert.equal(seen.size, 60)
+})
+test('references and answers stay hidden before reveal on book questions', () => {
+  const g = room()
+  start(g, 'bible')
+  const t = g.teams[0],
+    id = t.ids[0]
+  t.cards = ['ref']
+  Object.assign(g.r, drawHans(hans.find((row) => row.id === 31)))
+  assert(!screen(g, id).allowed.includes('ref'))
+  assert(!answer(g, id, 'ref', 'use'))
+  for (const s of [screen(g, id), screen(g)])
+    for (const key of ['ref', 'key', 'why', 'verse']) assert(!(key in s))
+  close(g)
+  assert.equal(screen(g, id).ref, g.r.citation)
+  assert.deepEqual(screen(g).why, g.r.why)
+})
+test('only unstarted chapters shorten, pairs stay together and scaled points add to the same cap', () => {
+  const g = room()
+  g.plan = g.plan.filter((r) => r.kind !== 'relay')
+  const awarded = []
+  while (g.r.kind !== 'standings') {
+    const kind = g.r.kind
+    assert.notEqual(kind, 'offer')
+    if (g.phase === 'play') {
+      assert(!trimRound(g))
+      if (kind === 'cube') assert(answer(g, 0, g.r.key))
+      close(g)
+      if (kind === 'cube') awarded.push(screen(g, 0).awarded)
+    }
+    while (trimTarget(g)) assert(trimRound(g))
+    assert(advance(g, sizes(g.players.length)[0]))
+  }
+  assert.deepEqual(awarded, [33, 34, 33])
+  assert.equal(g.players[0].personal, 100)
+  for (const k of ['cube', 'side', 'watch', 'memory', 'first', 'port', 'bible', 'art', 'mix', 'offer']) {
+    const rounds = g.plan.filter((q) => q.kind === k)
+    assert.equal(rounds.length, k === 'mix' ? 7 : k === 'offer' ? 2 : 3, k)
+    if (k === 'bible') assert(rounds[0].clues)
+    if (k === 'mix') assert.equal(rounds.filter((q) => q.ref).length, 4)
+    if (k === 'offer') for (const q of rounds) assert(g.plan[g.plan.indexOf(q) - 1].ref)
+  }
+})
+test('imported questions survive trimming and started sets cannot change size', () => {
+  const g = room()
+  start(g, 'cube')
+  close(g)
+  assert(!trimRound(g))
+  for (let i = 0; i < 3; i++) {
+    advance(g)
+    close(g)
+  }
+  const side = g.plan.filter((r) => r.kind === 'side')
+  side.slice(1).forEach((q) => (q.source = ['自備', 'Private']))
+  assert(trimRound(g))
+  assert(!trimRound(g))
+  assert.equal(g.plan.filter((q) => q.source).length, 4)
+})
+test('fifth crew member gets the first painting after four Scripture speakers', () => {
+  const g = room(10)
+  start(g, 'art')
+  for (const t of g.teams) assert(eligible(g, g.players[t.ids[4]]))
+})
+test('stakes respect tied ranks and symmetric rounding, missions settle after staking', () => {
+  for (const amount of [0, 1, 2, 3, 7, 104, 270]) {
+    for (const change of [0.25, 0.5])
+      assert.equal(riskDelta(amount, 1 - change) + riskDelta(amount, 1 + change), 0)
+  }
+  assert.equal(riskDelta(104, 1.5), 52)
+  const g = room()
+  g.plan = g.plan.filter((q) => q.kind !== 'relay')
+  start(g, 'mission')
+  assert(answer(g, 0, 'risk'))
+  assert(answer(g, 1, 'risk'))
+  start(g, 'first')
+  for (const port of [0, 4]) {
+    assert(answer(g, 0, port))
+    assert(answer(g, 1, 3))
+    close(g)
+    advance(g)
+    close(g)
+    advance(g)
+  }
+  start(g, 'standings')
+  g.players.forEach((p, i) => (p.base = [520, 480, 400, 300, 300, 230, 160, 0][i]))
+  advance(g)
+  assert.deepEqual(screen(g, 4).stakes, [0, 10, 20])
+  assert.deepEqual(screen(g, 5).stakes, [0, 10, 20, 30])
+  assert.deepEqual(screen(g, 7).stakes, [0])
+  assert(!answer(g, 4, 30))
+  assert(!answer(g, 4, 50))
+  assert(!answer(g, 7, 20))
+  assert(answer(g, 5, 30))
+  assert(answer(g, 0, 20))
+  close(g)
+  advance(g)
+  assert.equal(g.players[0].bonus, 60)
+  assert.equal(g.players[1].bonus, 0)
+  assert.equal(g.players[0].score, 580 + g.players[0].delta)
+})
+test('the last painting cannot be solved by eliminating the previous paintings', () => {
+  const gallery = paintings()
+  const correct = gallery.map((q) => q.options[q.key][0])
+  for (const q of gallery) {
+    assert.equal(q.options.length, 4)
+    assert.equal(q.options.filter(([zh]) => correct.includes(zh)).length, 1)
+  }
+})
+
+test('Observer needs at least half right in each valid set, even when rounds are voided or shortened', () => {
+  for (const [n, correct, expected] of [
+    [4, 1, 0],
+    [4, 2, 60],
+    [3, 1, 0],
+    [3, 2, 60],
+    [2, 1, 60],
+    [1, 1, 60],
+    [1, 0, 0],
+  ]) {
+    const g = room(2)
+    g.plan = g.plan.filter((q) => q.kind !== 'relay')
+    start(g, 'mission')
+    assert(answer(g, 0, 'observe'))
+    close(g)
+    if (n < 4) assert(trimRound(g))
+    advance(g)
+    const counts = { cube: 0, memory: 0 }
+    while (g.r.kind !== 'reveal') {
+      if (g.phase === 'play') {
+        if (g.r.kind in counts) {
+          const index = counts[g.r.kind]++
+          if (index < (g.r.kind === 'cube' ? n : correct)) assert(answer(g, 0, g.r.key))
+          assert(seal(g))
+          assert(reveal(g, index >= n))
+        } else close(g)
+      }
+      assert(advance(g, 1))
+    }
+    assert.equal(g.players[0].bonus, expected, 'rounds ' + n + ' correct ' + correct)
   }
 })

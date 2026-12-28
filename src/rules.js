@@ -1,0 +1,274 @@
+// The projector shows both languages. A phone uses its selected language.
+const chapters = [
+  [
+    ['intro'],
+    ['怎麼贏？', 'How to win'],
+    [
+      '手機選答案，再按「確認送出」。看到「已收到」才算完成。',
+      'Choose on your phone and confirm. Wait for “Received”.',
+    ],
+    [
+      '前半各自爭取 400 分。分隊後一起拚 500 分，每人都加整隊的分數。',
+      'Earn up to 400 on your own. After the draft everyone adds their team’s score, up to 500.',
+    ],
+    [
+      '終局再算風險與秘密任務。總分最高者獲勝，同分並列。',
+      'Final returns and mission bonuses decide the winner. Equal scores share a rank.',
+    ],
+  ],
+  [
+    ['mission'],
+    ['秘密任務', 'Secret mission'],
+    [
+      '30 秒內私選一項，完成加 60 分。沒選或失敗不扣分。',
+      'Pick one in 30 seconds for a 60-point bonus. No penalty for missing it.',
+    ],
+    [
+      '觀察者在方塊、記憶各答對至少一半。冒險者要在港口得分兩次，至少一次在 A 或 B。',
+      'Observers need at least half right in both Cube and Memory. Explorers score twice in Harbor, once in A or B.',
+    ],
+    [
+      '預言者要猜中一位在終局投入前排進前四分之一的其他玩家。',
+      'Predictor: choose someone else who will be in the top quarter before final stakes.',
+    ],
+  ],
+  [
+    ['cube'],
+    ['立體推理', 'Cube count'],
+    ['看大螢幕上的旋轉方塊，數出全部小方塊。', 'Count every small cube in the rotating structure.'],
+    [
+      '每一柱都從底部堆滿，背後和下方被遮住的也要算。',
+      'Columns are solid from the ground up. Include hidden cubes.',
+    ],
+    [
+      '例如三柱高 1、2、3，就在手機輸入 6。不比手速。',
+      'For columns of heights 1, 2 and 3, enter 6. Speed earns no bonus.',
+    ],
+  ],
+  [
+    ['side'],
+    ['選邊站', 'Take a side'],
+    [
+      '20 秒內自己選一邊。可以移動表態，計分只認手機送出的答案。',
+      'Choose a side in 20 seconds. Move if you like. Only phone submissions count.',
+    ],
+    [
+      '「本節沒交代」也可能是正解。只看題目指定的經節。',
+      '“Not stated” can be right. Consider only the passage named.',
+    ],
+    [
+      '收題後公布分布與解釋。經文以 NIV 為準，手機可開啟出處。',
+      'After the vote, see the split and explanation. NIV is the reference. Open the source on your phone.',
+    ],
+  ],
+  [
+    ['watch', 'memory'],
+    ['目擊記憶', 'Witness'],
+    [
+      '先看九宮格 12 秒，記住圖案、位置與順序。',
+      'Study the nine squares for 12 seconds. Remember objects, positions and order.',
+    ],
+    [
+      '圖消失後才答題。看清楚題目要的是格號、圖案或原來的順序。',
+      'After the grid disappears, check whether to choose a square, an object or the original sequence.',
+    ],
+    [
+      '順序題由左往右選三項，點已選項目可以取消。全部正確才得分。',
+      'For a sequence, tap three in order from the left. Tap again to undo. All three must match.',
+    ],
+  ],
+  [
+    ['first', 'port'],
+    ['心理博弈', 'Safe harbor'],
+    [
+      '先用 15 秒秘密選港。看完人數後有 10 秒可改一次，沒改就留在原港。',
+      'Pick secretly in 15 seconds. After the counts appear you have 10 seconds to switch once or stay.',
+    ],
+    [
+      'A 到 E 依序值 25、18、12、7、3 分。超額就全港零分，E 不限人數。',
+      'A to E pay 25, 18, 12, 7 and 3. An overcrowded port pays nobody. E has no limit.',
+    ],
+    [
+      '例如 A 限 2 人，最後 3 人就都沒分。第一輪沒選不能補選。',
+      'If A holds two and three stay, all three score zero. Miss the first vote and you sit out this round.',
+    ],
+  ],
+  [
+    ['rank', 'draft', 'teams'],
+    ['選船員', 'Draft your crew'],
+    [
+      '8 人起，個人榜末段玩家當隊長。依序選人，再倒序選回來。2–7 人一起玩同一隊。',
+      'With 8+ players the lowest scorers captain teams. Pick forward, then backward. Groups of 2–7 play as one team.',
+    ],
+    [
+      '每手 8 秒。隊長從亮起的名字選一人，超時會自動選。',
+      'Captains have 8 seconds per pick. Choose an enabled name or the game picks for you.',
+    ],
+    [
+      '灰色名字會使分隊失衡。各隊總人數、男女人數各自最多差一人。',
+      'Grey names would prevent a balanced draft. Total size and each gender count differ by at most one.',
+    ],
+  ],
+  [
+    ['bible'],
+    ['智慧之門', 'Scripture'],
+    [
+      '隊員先讀出各自的線索，再一起推理。線索可能分散在不同手機上。',
+      'Read your clues aloud, then reason together. Different phones can have different clues.',
+    ],
+    [
+      '每隊每題只送一份答案，只有輪到的代表能送出。',
+      'Discuss as a team. Only the current representative sends your answer.',
+    ],
+    [
+      '看見「抽卡題」就把握機會，每個答對的隊伍都能選卡。',
+      'On a card question every team with a correct answer earns a pick.',
+    ],
+  ],
+  [
+    ['offer'],
+    ['能力三選一', 'Pick a card'],
+    [
+      '隊員一起討論，隊長 20 秒內選一張。逾時自動拿第一張。',
+      'Discuss the three choices. The captain has 20 seconds to pick. The first is the default.',
+    ],
+    [
+      '適用時代表手機會出現按鈕。每張用一次，每題最多一張。',
+      'When eligible, the representative sees a button. One use per card, one card per question.',
+    ],
+    [
+      '「再試一次」要先發動，第一次答錯才可重選，倒數不延長。',
+      'Use Second Chance before submitting. A miss gives one retry on the same clock.',
+    ],
+  ],
+  [
+    ['art'],
+    ['畫中線索', 'Mosaic'],
+    [
+      '看投影猜故事。每 2 秒清楚一階，原始分從 100 逐階降到 30。',
+      'Identify the story on screen. Every 2 seconds the picture clears and the raw value drops from 100 to 30.',
+    ],
+    [
+      '代表在前 19 秒內鎖分，才看得到選項。各隊獨立鎖定。',
+      'Your representative must lock within 19 seconds to see the options. Teams lock independently.',
+    ],
+    [
+      '鎖定後 5 秒內送出。答錯、未鎖或逾時都得零分。',
+      'Submit within 5 seconds of locking. A miss, no lock or a timeout scores zero.',
+    ],
+  ],
+  [
+    ['paint', 'guess'],
+    ['傳畫接力', 'Drawing relay'],
+    [
+      '首棒看詞畫圖 45 秒。不能寫字、數字或注音，也不能說出答案。',
+      'The first artist has 45 seconds. No writing, numbers, phonetic symbols or spoken hints.',
+    ],
+    [
+      '中棒先看前畫 6 秒，再憑記憶重畫 35 秒。記得按送出。',
+      'Middle artists study the last drawing for 6 seconds, then redraw for 35. Remember to send it.',
+    ],
+    [
+      '末棒看最後一幅，20 秒內四選一。每輪猜中 50 分，共兩輪。',
+      'The last player gets 20 seconds to pick one of four answers. Two relays, 50 points each.',
+    ],
+  ],
+  [
+    ['mix'],
+    ['綜合挑戰', 'Mixed challenge'],
+    [
+      '生活推理、圖像和聖經題輪流出現。一起討論，每題換代表送出。',
+      'Solve everyday puzzles, visual challenges and Bible questions. Take turns submitting.',
+    ],
+    [
+      '第 5 題答對還能選卡，手上的舊卡也可以保留到最後。',
+      'Question 5 earns a card if correct. You can save unused cards for later.',
+    ],
+    [
+      '這關最多 200 分。其他計分關各 100 分，縮題後按有效題數換算。',
+      'This chapter is worth 200. Other scoring chapters are worth 100 each. Shorter sets are scaled.',
+    ],
+  ],
+  [
+    ['standings', 'stake', 'reveal', 'end'],
+    ['最後抉擇', 'Final call'],
+    [
+      '每人用自己的暫定總分選擇投入 0%、10% 或 20%。後半名次可選 30%。',
+      'Risk 0%, 10% or 20% of your own score. The lower half can also choose 30%.',
+    ],
+    [
+      '投入額等機率增加或減少 25% 或 50%。例如投入 100 分，最多賺或虧 50 分。',
+      'Gain or lose 25% or 50% of your stake with equal odds. Risk 100 to gain or lose at most 50.',
+    ],
+    [
+      '沒選就保留原分。最後加任務獎勵。隊伍榜不受個人投入影響。',
+      'No choice means no risk. Mission bonuses come last. Personal stakes do not affect team standings.',
+    ],
+  ],
+]
+
+export function showRules(kind, lang, paused) {
+  const dialog = document.createElement('dialog')
+  dialog.className = 'rules'
+  const label = (pair) => (lang === null ? pair.join(' / ') : pair[+lang])
+  let page = Math.max(
+    0,
+    chapters.findIndex(([kinds]) => kinds.includes(kind)),
+  )
+  function render() {
+    const [, title, ...lines] = chapters[page]
+    dialog.innerHTML =
+      '<header><strong>' +
+      label(['玩法', 'How to play']) +
+      '　' +
+      (page + 1) +
+      ' / ' +
+      chapters.length +
+      '</strong><button id="exitRules">' +
+      label(['返回', 'Back']) +
+      ' ×</button></header>' +
+      '<section><h2 id="ruleTitle">' +
+      label(title) +
+      '</h2><ol>' +
+      lines
+        .map(
+          ([zh, en]) =>
+            '<li>' + (lang === null ? zh + '<small>' + en + '</small>' : lang ? en : zh) + '</li>',
+        )
+        .join('') +
+      '</ol></section>' +
+      '<nav><button id="prevRule" ' +
+      (page === 0 ? 'disabled' : '') +
+      '>‹ ' +
+      label(['上一頁', 'Prev']) +
+      '</button><select aria-label="' +
+      label(['選擇關卡', 'Chapter']) +
+      '">' +
+      chapters
+        .map(
+          ([, name], i) =>
+            '<option value="' + i + '" ' + (i === page ? 'selected' : '') + '>' + label(name) + '</option>',
+        )
+        .join('') +
+      '</select><button id="nextRule" ' +
+      (page === chapters.length - 1 ? 'disabled' : '') +
+      '>' +
+      label(['下一頁', 'Next']) +
+      ' ›</button></nav>' +
+      (paused ? '<p>遊戲已暫停，返回後按「繼續」 / Paused. Resume after closing.</p>' : '')
+    dialog.querySelector('#exitRules').onclick = () => dialog.close()
+    dialog.querySelector('#prevRule').onclick = () => go(page - 1)
+    dialog.querySelector('#nextRule').onclick = () => go(page + 1)
+    dialog.querySelector('select').onchange = (e) => go(Number(e.target.value))
+  }
+  function go(i) {
+    page = i
+    render()
+    dialog.querySelector('select').focus()
+  }
+  dialog.setAttribute('aria-labelledby', 'ruleTitle')
+  dialog.onclose = () => dialog.remove()
+  render()
+  document.body.append(dialog)
+  dialog.showModal()
+}

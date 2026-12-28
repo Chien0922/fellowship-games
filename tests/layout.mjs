@@ -1,0 +1,109 @@
+import { chromium } from 'playwright'
+import { readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { create, screen, advance, submit, eligible, seal, reveal } from '../src/engine.js'
+import { mobile, board, pageCount } from '../src/views.js'
+const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
+const p = await browser.newPage({ reducedMotion: 'reduce' })
+const g = create(
+  Array.from({ length: 40 }, (_, i) => ({
+    online: true,
+    name: '投影測試' + String(i + 1),
+    gender: i % 2 ? 'm' : 'f',
+  })),
+  [],
+  () => 0,
+)
+const stages = [],
+  phones = []
+function collect() {
+  const s = screen(g)
+  for (let i = 0; i < pageCount(s); i++) stages.push([s.kind, s.phase, board(s, i)])
+  const actors = g.players.filter((p) => eligible(g, p))
+  for (const id of new Set([0, actors[0]?.id ?? 0])) {
+    for (const en of [false, true])
+      phones.push([s.kind, s.phase, mobile(screen(g, id), en, { selection: [], lines: [], number: '' })])
+  }
+}
+while (true) {
+  collect()
+  if (g.phase === 'end') break
+  if (g.phase === 'play') {
+    if (g.r.kind === 'paint' && g.r.leg) g.deadline -= 10000
+    for (const p of g.players.filter((p) => eligible(g, p))) {
+      const r = g.r,
+        t = g.teams[p.team]
+      if (r.kind === 'art')
+        assert(submit(g, p.id, { type: 'lock', value: null, seq: g.seq, uid: 'lock' + g.seq }))
+      const value =
+        {
+          mission: 'observe',
+          first: 4,
+          port: 4,
+          draft: r.pick?.ids[0],
+          offer: t?.offer?.[0],
+          paint: [
+            [
+              [1, 2],
+              [3, 4],
+            ],
+          ],
+          guess: 0,
+          stake: 0,
+        }[r.kind] ?? r.key
+      assert(submit(g, p.id, { type: 'submit', value, seq: g.seq, uid: 'test' + g.seq }))
+    }
+    assert(seal(g))
+    assert(reveal(g))
+    if (['cube', 'port', 'memory', 'bible', 'mix', 'guess', 'side', 'art'].includes(g.r.kind)) collect()
+  }
+  assert(advance(g, 8))
+}
+try {
+  await p.setContent('<main id="app"></main>')
+  for (const file of ['stage.css', 'style.css'])
+    await p.addStyleTag({ content: await readFile('dist/' + file, 'utf8') })
+  for (const [width, height] of [
+    [1280, 720],
+    [1920, 1080],
+    [320, 660],
+    [375, 740],
+    [430, 930],
+    [740, 375],
+  ]) {
+    await p.setViewportSize({ width, height })
+    const desktop = width >= 1280
+    const rows = desktop ? stages : phones
+    const bad = await p.evaluate(
+      ({ desktop, rows }) => {
+        const app = document.querySelector('#app'),
+          bad = []
+        for (const [kind, phase, html] of rows) {
+          app.innerHTML = desktop
+            ? '<article id="stage" data-kind="' + kind + '">' + html + '</article><footer></footer>'
+            : '<aside id="player"><form>' + html + '</form></aside>'
+          const root = app.firstChild
+          if (
+            root.scrollWidth > root.clientWidth + 1 ||
+            document.documentElement.scrollWidth > innerWidth ||
+            (desktop &&
+              (root.scrollHeight > root.clientHeight + 1 ||
+                document.documentElement.scrollHeight > innerHeight))
+          )
+            bad.push([
+              kind,
+              phase,
+              root.scrollWidth - root.clientWidth,
+              root.scrollHeight - root.clientHeight,
+            ])
+        }
+        return bad
+      },
+      { desktop, rows },
+    )
+    console.log(width, rows.length, bad.length, bad.slice(0, 4))
+    assert.equal(bad.length, 0)
+  }
+} finally {
+  await browser.close()
+}

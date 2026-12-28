@@ -1,0 +1,68 @@
+import { time } from './engine.js'
+
+// Store only in the host tab. Each coordinate fits in one UTF-16 code unit.
+function compact(image) {
+  return image.map((line) => String.fromCharCode(...line.flat().map((n) => n + 256)))
+}
+function expand(image) {
+  return image.map((line) =>
+    Array.from({ length: line.length / 2 }, (_, i) => [
+      line.charCodeAt(i * 2) - 256,
+      line.charCodeAt(i * 2 + 1) - 256,
+    ]),
+  )
+}
+function convertDrawings(g, convert) {
+  const teams = g.teams.map((t) => (t.images ? { ...t, images: t.images.map(convert) } : t))
+  const answers = g.r.kind === 'paint' ? new Map([...g.answers].map(([k, v]) => [k, convert(v)])) : g.answers
+  return { ...g, teams, answers }
+}
+export function encodeRoom({ game, players, seats, ...room }) {
+  let saved
+  if (game) {
+    const { clock, players: roster, deadline, ...data } = convertDrawings(game, compact)
+    // Draft picks and the team summary are generated outside the plan.
+    if (game.r === game.plan[game.pos]) delete data.r
+    saved = { ...data, left: time(game) }
+  }
+  return JSON.stringify(
+    { ...room, v: 1, players, seats: players.map((p) => seats.get(p)), game: saved },
+    (_, v) => (v instanceof Map ? { entriesOfMap: [...v] } : v),
+  )
+}
+export function decodeRoom(raw, clock = () => performance.now()) {
+  const room = JSON.parse(raw, (_, v) => (Array.isArray(v?.entriesOfMap) ? new Map(v.entriesOfMap) : v))
+  if (
+    room?.v !== 1 ||
+    !/^[A-Z2-9]{6}$/.test(room.code) ||
+    typeof room.token !== 'string' ||
+    !Array.isArray(room.players) ||
+    room.players.length > 40 ||
+    !Array.isArray(room.seats) ||
+    room.players.length !== room.seats.length ||
+    !room.seats.every((s) => typeof s === 'string' && s.length > 0) ||
+    !Array.isArray(room.extra) ||
+    !Number.isSafeInteger(room.revision)
+  )
+    throw Error('Invalid room')
+  for (const p of room.players) p.online = false
+  if (room.game) {
+    const { left, ...data } = room.game
+    if (
+      !Number.isFinite(left) ||
+      left < 0 ||
+      !data.plan?.[data.pos] ||
+      !(data.answers instanceof Map) ||
+      !(data.receipts instanceof Map)
+    )
+      throw Error('Invalid round')
+    data.r ??= data.plan[data.pos]
+    // Guess scoring compares the bilingual option by reference.
+    for (const t of data.teams) if (t.word) t.word = t.options.find((pair) => pair[0] === t.word[0])
+    const game = convertDrawings(data, expand)
+    Object.assign(game, { players: room.players, clock, deadline: clock() + left })
+    if (game.phase === 'play') game.paused = left
+    room.game = game
+  }
+  return room
+}

@@ -177,8 +177,11 @@ try {
       }
       for (const pl of players)
         if (await pl.locator('[data-use=double]').count()) {
+          await p.getByText(/隊可宣告加倍/).waitFor()
           await click(pl, '[data-use=double]')
           await pl.getByText(/已宣告|Declared/).waitFor()
+          await p.getByText(/隊加倍！/).waitFor()
+          if (!report.cards.includes('double')) await p.screenshot({ path: out + '/double.png' })
           report.cards.push('double')
         }
       await click(p, '#next')

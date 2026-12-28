@@ -723,17 +723,24 @@ test('the last painting cannot be solved by eliminating the previous paintings',
   }
 })
 
-test('Observer needs at least half right in each valid set, even when rounds are voided or shortened', () => {
-  for (const [n, correct, expected] of [
-    [4, 1, 0],
-    [4, 2, 60],
-    [3, 1, 0],
-    [3, 2, 60],
-    [2, 1, 60],
-    [1, 1, 60],
-    [1, 0, 0],
+test('Observer may miss one valid round per set, and v0.5.0 rooms still need only half', () => {
+  for (const [version, n, correct, expected] of [
+    [4, 4, 2, 0],
+    [4, 4, 3, 60],
+    [4, 3, 1, 0],
+    [4, 3, 2, 60],
+    [4, 2, 1, 60],
+    [4, 2, 0, 0],
+    [4, 1, 1, 60],
+    [4, 1, 0, 0],
+    [3, 4, 1, 0],
+    [3, 4, 2, 60],
+    [3, 3, 1, 0],
+    [3, 1, 1, 60],
+    [3, 1, 0, 0],
   ]) {
     const g = room(2)
+    g.scoringVersion = version
     g.plan = g.plan.filter((q) => q.kind !== 'relay')
     start(g, 'mission')
     assert(answer(g, 0, 'observe'))
@@ -752,7 +759,7 @@ test('Observer needs at least half right in each valid set, even when rounds are
       }
       assert(advance(g, 1))
     }
-    assert.equal(g.players[0].bonus, expected, 'rounds ' + n + ' correct ' + correct)
+    assert.equal(g.players[0].bonus, expected, 'version ' + version + ' rounds ' + n + ' correct ' + correct)
   }
 })
 
@@ -876,12 +883,16 @@ test('a missed card question hands out one random card, a voided one none', () =
   )
 })
 test('double is declared before the question, once, by the next representative only', () => {
-  for (const [outcome, gain, score] of [
-    ['right', 40, 60],
-    ['wrong', -10, 10],
-    ['silent', -10, 10],
+  for (const [version, outcome, gain, score] of [
+    [4, 'right', 40, 60],
+    [4, 'wrong', -20, 0],
+    [4, 'silent', -20, 0],
+    [3, 'right', 40, 60],
+    [3, 'wrong', -10, 10],
+    [3, 'silent', -10, 10],
   ]) {
     const g = room()
+    g.scoringVersion = version
     g.plan = g.plan.filter((r) => r.kind !== 'relay')
     start(g, 'mix')
     const [t, other] = g.teams
@@ -894,7 +905,13 @@ test('double is declared before the question, once, by the next representative o
     const able = g.players.filter((p) => screen(g, p.id).arm)
     assert.equal(able.length, 1)
     assert(!answer(g, other.ids[0], 'double', 'use'))
+    assert.deepEqual([screen(g).arming, screen(g).doubled], [[t.id], []])
+    assert.match(board(screen(g)), /隊可宣告加倍/)
+    assert.match(mobile(screen(g, able[0].id), false, { selection: [] }), version === 3 ? /扣 10 分/ : /扣 20 分/)
     assert(answer(g, able[0].id, 'double', 'use'))
+    assert.deepEqual([screen(g).arming, screen(g).doubled], [[], [t.id]])
+    assert.match(board(screen(g)), /隊加倍！/)
+    assert.equal(screen(g, other.ids[0]).doubled, undefined)
     assert(!answer(g, able[0].id, 'double', 'use'))
     assert.deepEqual(t.cards, [])
     assert(t.ids.every((id) => screen(g, id).armed))
@@ -902,6 +919,8 @@ test('double is declared before the question, once, by the next representative o
     advance(g)
     assert.equal(captainOf(g, t), able[0].id)
     assert.equal(screen(g, able[0].id).used, 'double')
+    assert.match(board(screen(g)), /隊加倍！/)
+    assert.match(mobile(screen(g, able[0].id), false, { selection: [] }), version === 3 ? /扣 10 分/ : /扣 20 分/)
     if (outcome !== 'silent') assert(answer(g, able[0].id, (g.r.key + (outcome === 'wrong')) % 4))
     close(g)
     assert.equal(g.gains[t.id], gain)
@@ -909,6 +928,7 @@ test('double is declared before the question, once, by the next representative o
     assert.equal(t.score, score)
     advance(g)
     assert(!screen(g, captainOf(g, t)).used)
+    assert.deepEqual(screen(g).doubled, [])
   }
 })
 test('a doubled miss never pushes a chapter below zero and a void returns the card', () => {
@@ -930,7 +950,7 @@ test('a doubled miss never pushes a chapter below zero and a void returns the ca
   advance(g)
   close(g)
   assert.equal(t.score, 0)
-  assert.match(mobile(screen(g, t.ids[0]), false, { selection: [] }), /原始分 -10/)
+  assert.match(mobile(screen(g, t.ids[0]), false, { selection: [] }), /原始分 -20/)
 })
 test('insurance pays half for a wrong answer, not for silence, and does not count as correct', () => {
   for (const [kind, half] of [

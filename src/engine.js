@@ -83,9 +83,10 @@ export function create(players, extra = [], clock = () => performance.now()) {
   add('stake', 25)
   add('reveal', 0)
   add('end', 0)
-  // Rooms saved by older releases keep their own rules. v0.2.0 has no version, v0.3.0 is 2.
+  // Rooms saved by older releases keep their own rules. v0.2.0 has no version, v0.3.0 is 2,
+  // v0.4.0 and v0.5.0 are 3.
   const g = {
-    scoringVersion: 3,
+    scoringVersion: 4,
     players,
     teams: [],
     plan,
@@ -471,8 +472,9 @@ function count(map) {
   return range(5).map((i) => [...map.values()].filter((v) => v === i).length)
 }
 function gain(g, i, v) {
-  const r = g.r
-  if (v === undefined) return group(g) && g.used.get(i) === 'double' ? -10 : 0
+  const r = g.r,
+    miss = g.scoringVersion >= 4 ? -20 : -10
+  if (v === undefined) return group(g) && g.used.get(i) === 'double' ? miss : 0
   if (r.kind === 'port') {
     const n = count(g.answers)[v]
     return n > (g.limits[v] ?? Infinity) ? 0 : (r.pays ?? [25, 18, 12, 7, 3])[v]
@@ -482,7 +484,7 @@ function gain(g, i, v) {
   const card = g.used.get(i)
   if (right(g, i)) return group(g) && card === 'double' ? worth * 2 : worth
   if (!group(g)) return 0
-  return card === 'double' ? -10 : card === 'insure' ? Math.floor(worth / 2) : 0
+  return card === 'double' ? miss : card === 'insure' ? Math.floor(worth / 2) : 0
 }
 const right = (g, i) => g.answers.has(i) && JSON.stringify(g.answers.get(i)) === JSON.stringify(g.r.key)
 function refreshScores(g) {
@@ -591,7 +593,10 @@ function finish(g) {
     const observed = (kind) => {
       const rounds = g.history.filter((h) => h.kind === kind)
       const right = rounds.filter((h) => h.gains[p.id] > 0).length
-      return legacy ? right > 0 : rounds.length > 0 && right * 2 >= rounds.length
+      if (legacy) return right > 0
+      // One miss per set. A set cut to a single round must be right.
+      if (g.scoringVersion >= 4) return right > 0 && right >= rounds.length - 1
+      return rounds.length > 0 && right * 2 >= rounds.length
     }
     const ports = g.history.filter((h) => h.kind === 'port' && h.gains[p.id] > 0)
     const highPorts = ports.filter((h) => h.gains[p.id] >= (h.high ?? 18)).length
@@ -650,6 +655,9 @@ export function screen(g, id = null) {
           : members(g).filter((p) => eligible(g, p)).length
     if (k === 'rank' || k === 'teams')
       out.minority = Math.min(...['m', 'f'].map((v) => members(g).filter((p) => p.gender === v).length))
+    // The projector announces a double so the host can wait and the room can watch.
+    out.arming = g.teams.filter((t) => t.ids.some((i) => canArm(g, g.players[i]))).map((t) => t.id)
+    out.doubled = g.teams.filter((t) => t.armed || g.used.get(t.id) === 'double').map((t) => t.id)
     out.online = active(g).length
     out.present = members(g).length
     out.remaining = g.plan

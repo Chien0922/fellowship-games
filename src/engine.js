@@ -15,6 +15,8 @@ export const cap = {
   guess: 100,
   mix: 200,
 }
+// A doubled question must be declared before it is shown.
+const doubles = ['bible', 'mix']
 const points = { cube: 25, side: 20, memory: 25, port: 25, bible: 25, art: 100, guess: 50, mix: 20 }
 export const teamKinds = ['bible', 'offer', 'art', 'paint', 'guess', 'mix']
 export const time = (g) => Math.max(0, g.paused ?? g.deadline - g.clock())
@@ -58,28 +60,32 @@ export function create(players, extra = [], clock = () => performance.now()) {
       grid,
     })
   }
+  // Harbor values are final points. The last round pays double, 100 at most in total.
   for (let i = 0; i < 4; i++) {
-    add('first', 15)
-    add('port', 10)
+    const double = i === 3
+    const pays = [20, 15, 10, 8, 4].map((n) => (double ? n * 2 : n))
+    add('first', 15, { pays, double })
+    add('port', 25, { pays, double })
   }
   add('rank', 0)
   deck.bible.forEach((q, i) => {
     add('bible', 25, q)
     if (i === 3) add('offer', 20, { batch: 1 })
   })
-  paintings().forEach((q) => add('art', 24, q))
+  paintings().forEach((q) => add('art', 20, q))
+  add('offer', 20, { batch: 2 })
   for (let i = 0; i < 2; i++) add('relay', 0, { batch: i })
   deck.mix.forEach((q, i) => {
     add('mix', 25, q)
-    if (i === 4) add('offer', 20, { batch: 2 })
+    if (i === 4) add('offer', 20, { batch: 3 })
   })
   add('standings', 0)
   add('stake', 25)
   add('reveal', 0)
   add('end', 0)
-  // Unversioned v0.2.0 checkpoints keep their original missions and payouts.
+  // Rooms saved by older releases keep their own rules. v0.2.0 has no version, v0.3.0 is 2.
   const g = {
-    scoringVersion: 2,
+    scoringVersion: 3,
     players,
     teams: [],
     plan,
@@ -111,7 +117,16 @@ function paintPlan(g, batch, skipShort) {
   plan.push({ kind: 'guess', seconds: 20, leg: count - 1, batch })
   return plan
 }
-function roll(t, batch, relayLength) {
+const current = (g) => g.scoringVersion >= 3
+function roll(g, t, batch) {
+  const relayLength = Math.min(...g.teams.map((t) => online(g, t).length))
+  if (current(g)) {
+    const pool = ['half', 'retry', 'clue', 'insure', 'double']
+    if (g.teams.length > 1) pool.push('peek')
+    if (batch === 1) pool.push('focus')
+    if (batch < 3 && relayLength >= 3) pool.push('replay')
+    return shuffle(pool.filter((k) => !t.cards.includes(k))).slice(0, 3)
+  }
   const pool = ['cut', 'half', 'retry', 'clue', 'ref']
   if (batch === 1) pool.push('focus', 'redraw')
   if (batch === 1 && relayLength >= 3) pool.push('replay')
@@ -142,6 +157,13 @@ function begin(g, r) {
   g.awarded = []
   g.void = false
   const kind = r.kind
+  for (const t of g.teams) {
+    delete t.gift
+    if (t.armed && doubles.includes(kind)) {
+      g.used.set(t.id, 'double')
+      t.armed = false
+    }
+  }
   if (kind === 'first') {
     g.limits = [2, 4, 6, 10].map((n) => Math.max(1, Math.round((active(g).length * n) / 30)))
     g.initial = new Map()
@@ -149,7 +171,7 @@ function begin(g, r) {
   if (kind === 'standings') for (const p of members(g)) p.base = p.score
   if (kind === 'offer')
     for (const t of g.teams)
-      t.offer = t.canDraw ? roll(t, r.batch, Math.min(...g.teams.map((t) => online(g, t).length))) : []
+      t.offer = t.canDraw ? roll(g, t, r.batch) : []
   if (['bible', 'mix', 'art'].includes(kind))
     for (const t of g.teams) {
       // Keep one speaking order across chapters so the same members do not always start.
@@ -181,13 +203,14 @@ export function advance(g, k, drop = false, skipShort = false) {
     begin(g, { kind: 'teams', seconds: 0 })
     return true
   }
+  const from = g.pos
   g.pos = nextIndex(g)
   const r = g.plan[g.pos]
   if (!r) return false
   if (r.kind === 'relay') {
     const plan = paintPlan(g, r.batch, skipShort)
     if (!plan.length) {
-      g.pos--
+      g.pos = from
       return false
     }
     g.plan.splice(g.pos, 1, ...plan)
@@ -222,6 +245,7 @@ export function trimTarget(g) {
       r.kind === kind &&
       !r.source &&
       !r.clues &&
+      !r.double &&
       g.plan[i + 1]?.kind !== 'offer' &&
       (kind !== 'mix' || (i > g.plan.findLastIndex((q) => q.kind === 'offer') && !r.ref)),
   )
@@ -290,11 +314,26 @@ function abilities(g, t) {
     if (k === 'focus') return r.kind === 'art' && !g.locks.has(t.id) && elapsed(g) < 19000
     if (k === 'redraw') return r.kind === 'offer' && r.batch === 2 && t.canDraw
     if (k === 'replay') return r.kind === 'paint' && r.leg > 0 && elapsed(g) < 6000
-    if (!['bible', 'mix', 'art'].includes(r.kind) || (r.kind === 'art' && !g.locks.has(t.id))) return false
+    if (!['bible', 'mix', 'art'].includes(r.kind) || (r.kind === 'art' && !current(g) && !g.locks.has(t.id)))
+      return false
+    if (k === 'double') return false
+    if (k === 'insure' || k === 'peek') return true
     if (k === 'ref') return !!r.ref && !r.hideReference
     if (k === 'clue') return !!r.hint
     return r.options.length === 4
   })
+}
+// Between questions the next representative may stake a double on what comes next.
+function canArm(g, p) {
+  const t = g.teams[p.team]
+  return (
+    g.phase === 'result' &&
+    !!t &&
+    !t.armed &&
+    t.cards.includes('double') &&
+    doubles.includes(g.plan[nextIndex(g)]?.kind) &&
+    (t.queue ?? t.ids).find((i) => g.players[i].online) === p.id
+  )
 }
 function hiddenFor(g, t) {
   const key = g.used.get(t.id)
@@ -306,7 +345,7 @@ function costs(g, t, k) {
   t.cards.splice(t.cards.indexOf(k), 1)
   g.used.set(t.id, k)
   if (k === 'redraw') {
-    const same = roll(t, 2)
+    const same = roll(g, t, 2)
     if (same.every((v) => t.offer.includes(v)))
       same[0] = random(['cut', 'half', 'retry', 'clue', 'ref'].filter((x) => !t.offer.includes(x)))
     t.offer = same
@@ -390,11 +429,19 @@ export function receive(g, id, msg) {
   g.receipts.set(key, { payload, reason })
   return reason
 }
+function lock(g, a) {
+  g.locks.set(a, { at: elapsed(g), pts: 100 - level(g) * 10 })
+}
 function applyCommand(g, p, msg) {
   const r = g.r,
     t = g.teams[p.team]
   const a = actor(g, p),
     v = msg.value
+  if (msg.type === 'use' && v === 'double' && canArm(g, p)) {
+    t.cards.splice(t.cards.indexOf(v), 1)
+    t.armed = true
+    return null
+  }
   if (g.paused !== null || g.phase !== 'play') return 'WRONG_PHASE'
   if (!time(g)) return 'LATE'
   if (!eligible(g, p)) return 'FORBIDDEN'
@@ -404,14 +451,16 @@ function applyCommand(g, p, msg) {
     if (!group(g) || !abilities(g, t).includes(v)) return 'FORBIDDEN'
     costs(g, t, v)
   } else if (msg.type === 'lock') {
-    if (r.kind !== 'art' || g.locks.has(a)) return 'INVALID'
+    if (r.kind !== 'art' || current(g) || g.locks.has(a)) return 'INVALID'
     if (elapsed(g) >= 19000) return 'LATE'
-    g.locks.set(a, { at: elapsed(g), pts: 100 - level(g) * 10 })
+    lock(g, a)
   } else if (msg.type === 'submit') {
-    if ((r.kind === 'art' && !g.locks.has(a)) || !valid(g, p, v)) return 'INVALID'
+    if ((r.kind === 'art' && !current(g) && !g.locks.has(a)) || !valid(g, p, v)) return 'INVALID'
     if (g.used.get(a) === 'retry' && !g.misses.has(a) && v !== r.key) g.misses.set(a, v)
     else {
       g.answers.set(a, v)
+      // The answer itself fixes the value, so waiting for a clearer picture always costs points.
+      if (r.kind === 'art' && current(g)) lock(g, a)
       if (['bible', 'mix', 'art'].includes(r.kind)) t.sender = p.id
       if (r.kind === 'paint') t.substitutes.set(p.id, r.leg)
     }
@@ -423,24 +472,29 @@ function count(map) {
 }
 function gain(g, i, v) {
   const r = g.r
-  if (v === undefined) return 0
+  if (v === undefined) return group(g) && g.used.get(i) === 'double' ? -10 : 0
   if (r.kind === 'port') {
     const n = count(g.answers)[v]
-    return n > (g.limits[v] ?? Infinity) ? 0 : [25, 18, 12, 7, 3][v]
+    return n > (g.limits[v] ?? Infinity) ? 0 : (r.pays ?? [25, 18, 12, 7, 3])[v]
   }
   if (r.kind === 'guess') return g.teams[i].options[v] === g.teams[i].word ? 50 : 0
-  if (JSON.stringify(v) !== JSON.stringify(r.key)) return 0
-  return r.kind === 'art' ? g.locks.get(i).pts : points[r.kind]
+  const worth = r.kind === 'art' ? g.locks.get(i).pts : points[r.kind]
+  const card = g.used.get(i)
+  if (right(g, i)) return group(g) && card === 'double' ? worth * 2 : worth
+  if (!group(g)) return 0
+  return card === 'double' ? -10 : card === 'insure' ? Math.floor(worth / 2) : 0
 }
+const right = (g, i) => g.answers.has(i) && JSON.stringify(g.answers.get(i)) === JSON.stringify(g.r.key)
 function refreshScores(g) {
   const totals = (i, team) =>
     Object.entries(cap).reduce((s, [k, max]) => {
       if (teamKinds.includes(k) !== team) return s
       const rounds = g.history.filter((h) => h.kind === k)
-      const divisor =
-        g.plan.filter((r) => r.kind === k).length - g.plan.filter((r) => r.kind === k && r.void).length
-      const n = k === 'guess' ? 2 - g.plan.filter((r) => r.kind === 'guess' && r.void).length : divisor
-      return s + (n ? Math.round((sum(rounds.map((h) => h.gains[i] || 0)) * max) / (n * points[k])) : 0)
+      const valid = g.plan.filter((r) => r.kind === k && !r.void)
+      const most = k === 'guess' ? 2 * points[k] : sum(valid.map((r) => r.pays?.[0] ?? points[k]))
+      const score = most ? Math.round((sum(rounds.map((h) => h.gains[i] || 0)) * max) / most) : 0
+      // Doubled questions can overshoot either end. A chapter never leaves 0 to its cap.
+      return s + Math.min(max, Math.max(0, score))
     }, 0)
   for (const t of g.teams) t.score = totals(t.id, true)
   for (const p of members(g)) {
@@ -497,7 +551,7 @@ export function reveal(g, voided = false) {
     const actors = group(g) ? g.teams : g.players
     const previous = actors.map((actor) => actor.score)
     g.gains = actors.map((_, i) => gain(g, i, g.answers.get(i)))
-    g.history.push({ kind, seq: g.seq, gains: g.gains })
+    g.history.push({ kind, seq: g.seq, gains: g.gains, ...(r.pays ? { high: r.pays[1] } : {}) })
     refreshScores(g)
     g.awarded = actors.map((actor, i) => actor.score - previous[i])
   }
@@ -509,7 +563,16 @@ export function reveal(g, voided = false) {
     g.turn++
   }
   if (kind === 'paint') for (const t of g.teams) if (!t.skipped) t.images.push(g.answers.get(t.id))
-  if (['bible', 'mix'].includes(kind)) for (const t of g.teams) t.canDraw = !g.void && g.gains[t.id] > 0
+  if (['bible', 'mix', 'art'].includes(kind)) {
+    const drawing = g.plan[g.pos + 1]
+    for (const t of g.teams) {
+      t.canDraw = !g.void && right(g, t.id)
+      if (current(g) && drawing?.kind === 'offer' && !g.void && !t.canDraw) {
+        t.gift = roll(g, t, drawing.batch)[0]
+        t.cards.push(t.gift)
+      }
+    }
+  }
   if (kind === 'offer')
     for (const t of g.teams)
       if (t.canDraw) {
@@ -531,7 +594,7 @@ function finish(g) {
       return legacy ? right > 0 : rounds.length > 0 && right * 2 >= rounds.length
     }
     const ports = g.history.filter((h) => h.kind === 'port' && h.gains[p.id] > 0)
-    const highPorts = ports.filter((h) => h.gains[p.id] >= 18).length
+    const highPorts = ports.filter((h) => h.gains[p.id] >= (h.high ?? 18)).length
     const target = players.find((t) => t.id === p.mission)
     const ok =
       p.mission === 'observe'
@@ -614,6 +677,11 @@ export function screen(g, id = null) {
       if (out.used === 'clue') out.hint = r.hint
       if (out.used === 'ref') out.ref = r.citation ?? refs[r.ref]
       out.disabled = hiddenFor(g, t)
+      if (canArm(g, p)) out.arm = true
+      if (t.armed) out.armed = true
+      if (t.gift) out.gift = t.gift
+      if (out.used === 'peek' && g.phase === 'play')
+        out.peek = r.options.map((_, i) => [...g.answers].filter(([id, v]) => id !== t.id && v === i).length)
     }
   }
   if (['rank', 'teams', 'draft', 'standings', 'end', 'reveal'].includes(k)) {
@@ -654,7 +722,11 @@ export function screen(g, id = null) {
     if (r.mode === 0 || r.mode === 2) out.target = r.target
     if (host) out.grid = result ? r.grid : r.after
   }
-  if (k === 'first' || k === 'port') out.limits = g.limits
+  if (k === 'first' || k === 'port') {
+    out.limits = g.limits
+    out.pays = r.pays
+    out.double = r.double
+  }
   if (k === 'port') {
     out.initial = count(g.initial)
     if (p) out.original = g.initial.get(p.id)
@@ -664,7 +736,7 @@ export function screen(g, id = null) {
     out.q = r.q
     out.unlock = g.plan[g.pos + 1]?.kind === 'offer'
     if (result && out.unlock) out.qualified = g.teams.filter((t) => t.canDraw).length
-    if (k !== 'art' || result || g.locks.has(a)) out.options = r.options
+    if (k !== 'art' || current(g) || result || g.locks.has(a)) out.options = r.options
     if (result) {
       out.ref = r.citation ?? refs[r.ref]
       out.why = r.why
@@ -718,6 +790,7 @@ export function screen(g, id = null) {
       out.gain = g.gains[a]
       out.awarded = g.awarded?.[a] ?? out.gain
       out.value = g.answers.get(a)
+      out.correct = right(g, a)
     }
   }
   if (k === 'end' && p)

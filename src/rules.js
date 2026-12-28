@@ -81,12 +81,12 @@ const chapters = [
     ['first', 'port'],
     ['心理博弈', 'Safe harbor'],
     [
-      '先用 15 秒秘密選港。看完人數後有 10 秒可改一次，沒改就留在原港。',
-      'Pick secretly in 15 seconds. After the counts appear you have 10 seconds to switch once or stay.',
+      '先用 15 秒秘密選港。看完人數後有 25 秒談判，真話假話都行，可改選一次。',
+      'Pick secretly in 15 seconds. Then see the counts, negotiate or bluff for 25 seconds, and switch once if you like.',
     ],
     [
-      'A 到 E 依序值 25、18、12、7、3 分。超額就全港零分，E 不限人數。',
-      'A to E pay 25, 18, 12, 7 and 3. An overcrowded port pays nobody. E has no limit.',
+      'A 到 E 依序值 20、15、10、8、4 分，最後一輪加倍。超額就全港零分，E 不限人數。',
+      'A to E pay 20, 15, 10, 8 and 4, doubled in the last round. An overcrowded port pays nobody. E has no limit.',
     ],
     [
       '例如 A 限 2 人，最後 3 人就都沒分。第一輪沒選不能補選。',
@@ -121,8 +121,8 @@ const chapters = [
       'Discuss as a team. Only the current representative sends your answer.',
     ],
     [
-      '看見「抽卡題」就把握機會，每個答對的隊伍都能選卡。',
-      'On a card question every team with a correct answer earns a pick.',
+      '看見「抽卡題」就把握機會，答對的隊伍三選一，沒答對的隨機拿一張。',
+      'On a card question, teams with the right answer pick one of three. The rest get a random card.',
     ],
   ],
   [
@@ -133,12 +133,12 @@ const chapters = [
       'Discuss the three choices. The captain has 20 seconds to pick. The first is the default.',
     ],
     [
-      '適用時代表手機會出現按鈕。每張用一次，每題最多一張。',
-      'When eligible, the representative sees a button. One use per card, one card per question.',
+      '代表手機會出現按鈕，每題最多一張。「保險」答錯仍得一半，「偷看」能看他隊目前的選擇。',
+      'Your representative sees a button. One card per question. Insurance pays half on a wrong answer. Peek shows other teams’ picks.',
     ],
     [
-      '「再試一次」要先發動，第一次答錯才可重選，倒數不延長。',
-      'Use Second Chance before submitting. A miss gives one retry on the same clock.',
+      '「加倍」要在上一題揭曉後、看題前宣告，用於智慧之門或綜合挑戰。沒答對扣 10 分，每關最低 0 分。',
+      'Declare Double after the previous result, before seeing a Scripture or Mixed question. A miss costs 10, never below 0 for the chapter.',
     ],
   ],
   [
@@ -149,12 +149,12 @@ const chapters = [
       'Identify the story on screen. Every 2 seconds the picture clears and the raw value drops from 100 to 30.',
     ],
     [
-      '代表在前 19 秒內鎖分，才看得到選項。各隊獨立鎖定。',
-      'Your representative must lock within 19 seconds to see the options. Teams lock independently.',
+      '選項一開始就在手機上。代表送出的那一刻決定分值，各隊互不影響。',
+      'The options are on your phone from the start. Your value is fixed when your representative submits.',
     ],
     [
-      '鎖定後 5 秒內送出。答錯、未鎖或逾時都得零分。',
-      'Submit within 5 seconds of locking. A miss, no lock or a timeout scores zero.',
+      '共 20 秒。搶快可能猜錯，答錯或沒送出都是零分。最後一幅是抽卡題。',
+      'You have 20 seconds. Rushing risks a miss, and a miss or no answer scores zero. The last picture is a card question.',
     ],
   ],
   [
@@ -181,8 +181,8 @@ const chapters = [
       'Solve everyday puzzles, visual challenges and Bible questions. Take turns submitting.',
     ],
     [
-      '第 5 題答對還能選卡，手上的舊卡也可以保留到最後。',
-      'Question 5 earns a card if correct. You can save unused cards for later.',
+      '第 5 題是最後一次抽卡。手上的卡留到結束沒有加分，記得用完。',
+      'Question 5 is the last card question. Unused cards are worth nothing, so spend them.',
     ],
     [
       '這關最多 200 分。其他計分關各 100 分，縮題後按有效題數換算。',
@@ -207,7 +207,54 @@ const chapters = [
   ],
 ]
 
-export function showRules(kind, lang, paused, legacy = false) {
+// Rooms restored from v0.3.0 or earlier keep these lines, by chapter and line number.
+const earlier = {
+  first: {
+    0: [
+      '先用 15 秒秘密選港。看完人數後有 10 秒可改一次，沒改就留在原港。',
+      'Pick secretly in 15 seconds. After the counts appear you have 10 seconds to switch once or stay.',
+    ],
+    1: [
+      'A 到 E 依序值 25、18、12、7、3 分。超額就全港零分，E 不限人數。',
+      'A to E pay 25, 18, 12, 7 and 3. An overcrowded port pays nobody. E has no limit.',
+    ],
+  },
+  bible: {
+    2: [
+      '看見「抽卡題」就把握機會，每個答對的隊伍都能選卡。',
+      'On a card question every team with a correct answer earns a pick.',
+    ],
+  },
+  offer: {
+    1: [
+      '適用時代表手機會出現按鈕。每張用一次，每題最多一張。',
+      'When eligible, the representative sees a button. One use per card, one card per question.',
+    ],
+    2: [
+      '「再試一次」要先發動，第一次答錯才可重選，倒數不延長。',
+      'Use Second Chance before submitting. A miss gives one retry on the same clock.',
+    ],
+  },
+  art: {
+    1: [
+      '代表在前 19 秒內鎖分，才看得到選項。各隊獨立鎖定。',
+      'Your representative must lock within 19 seconds to see the options. Teams lock independently.',
+    ],
+    2: [
+      '鎖定後 5 秒內送出。答錯、未鎖或逾時都得零分。',
+      'Submit within 5 seconds of locking. A miss, no lock or a timeout scores zero.',
+    ],
+  },
+  mix: {
+    1: [
+      '第 5 題答對還能選卡，手上的舊卡也可以保留到最後。',
+      'Question 5 earns a card if correct. You can save unused cards for later.',
+    ],
+  },
+}
+
+export function showRules(kind, lang, paused, version = 3) {
+  const legacy = version === 1
   const dialog = document.createElement('dialog')
   dialog.className = 'rules'
   const label = (pair) => (lang === null ? pair.join(' / ') : pair[+lang])
@@ -217,6 +264,7 @@ export function showRules(kind, lang, paused, legacy = false) {
   )
   function render() {
     const [kinds, title, ...lines] = chapters[page]
+    if (version < 3) Object.assign(lines, earlier[kinds[0]])
     if (legacy && kinds.includes('mission')) {
       lines[1] = [
         '本局觀察者方塊、記憶各對一題。冒險者在 A 或 B 港得分兩次。',

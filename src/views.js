@@ -107,8 +107,15 @@ const prompt = (s) => {
               'Which square originally held the ' + icons[s.target][1].toLowerCase() + '?',
             ]
     case 'first':
+      if (s.double)
+        return ['最後一輪，分數加倍。超過容量，全港零分。', 'Last round pays double. Over capacity scores zero.']
       return ['選一港。超過容量，全港零分。', 'Pick a port. Over capacity, everyone there scores zero.']
     case 'port':
+      if (s.pays)
+        return [
+          '開口談判吧，虛張聲勢也行。可改選一次，或留下。',
+          'Talk it out. Bluffing is fair play. Switch once or stay.',
+        ]
       return [
         '改選一次，或留下。沒改就維持原選。',
         'Switch once or keep your first pick. No action means stay.',
@@ -155,7 +162,7 @@ function resultInfo(s) {
 }
 const bins = (s, counts) =>
   '<div class="tiles">' +
-  ports
+  (s.pays ?? ports)
     .map(
       (pts, i) =>
         '<div><b>' +
@@ -268,7 +275,12 @@ export function board(s, page = 0) {
       '<section><div>' +
       (result
         ? resultInfo(s) + '<p class="small">' + esc(s.author) + ' · The Met ' + s.art + '</p>'
-        : body + '<p class="mosaic" id="pts"></p><p>手機鎖分再回答 / Lock first, then answer</p>') +
+        : body +
+          '<p class="mosaic" id="pts"></p><p>' +
+          (s.scoringVersion >= 3
+            ? '手機選答案，越早送出分越高 / Answer sooner to score more'
+            : '手機鎖分再回答 / Lock first, then answer') +
+          '</p>') +
       '</div><div id="art"></div></section>'
   else if (k === 'guess' && result) {
     const chain = s.chains[page]
@@ -305,19 +317,21 @@ export function board(s, page = 0) {
       s.missing.map(teamName).join(' · ') +
       '</p>'
   const label =
-    result && s.unlock
-      ? s.qualified
-        ? s.qualified + ' 隊抽卡 / Teams drawing'
-        : '無隊抽卡 / No cards earned'
-      : s.paused
-        ? '暫停 / Paused'
-        : s.phase === 'sealed'
-          ? '已收題 / Closed'
-          : s.phase === 'end'
-            ? '完場 / End'
-            : result
-              ? '結算 / Result'
-              : '已收 / Received　' + s.received + ' / ' + s.total
+    result && s.unlock && s.scoringVersion >= 3 && !s.void
+      ? s.qualified + ' 隊三選一，其餘隨機 / Teams choosing. Others get a random card.'
+      : result && s.unlock && !s.void
+        ? s.qualified
+          ? s.qualified + ' 隊抽卡 / Teams drawing'
+          : '無隊抽卡 / No cards earned'
+        : s.paused
+          ? '暫停 / Paused'
+          : s.phase === 'sealed'
+            ? '已收題 / Closed'
+            : s.phase === 'end'
+              ? '完場 / End'
+              : result
+                ? '結算 / Result'
+                : '已收 / Received　' + s.received + ' / ' + s.total
   return (
     '<div class="board"><header>' +
     mark +
@@ -383,6 +397,8 @@ export function pageCount(s) {
 export function mobile(s, lang, d) {
   const k = s.kind
   const legacy = (s.scoringVersion ?? 1) === 1
+  const latest = s.scoringVersion >= 3
+  const signed = (n) => (n < 0 ? '' : '+') + n
   const t = (zh, en) => (lang ? en : zh)
   const local = (pair) => esc(pair[+lang])
   const h = (a) => '<h2>' + local(a) + '</h2>'
@@ -495,12 +511,12 @@ export function mobile(s, lang, d) {
       const earned = s.awarded ?? s.gain
       content +=
         s.awarded == null
-          ? h(['原始分 +' + earned, 'Raw points +' + earned])
-          : h(['本題實得 +' + earned + ' 分', 'Points earned +' + earned])
+          ? h(['原始分 ' + signed(earned), 'Raw points ' + signed(earned)])
+          : h(['本題實得 ' + signed(earned) + ' 分', 'Points earned ' + signed(earned)])
       if (s.gain !== earned)
         content += text([
-          '原始分 ' + s.gain + '，按關卡上限換算。',
-          'Raw score ' + s.gain + ', scaled to the chapter limit.',
+          '原始分 ' + s.gain + '，按關卡上下限換算。',
+          'Raw score ' + s.gain + ', scaled within the chapter limits.',
         ])
     }
     if (s.options || s.word || k === 'memory' || k === 'cube') {
@@ -525,26 +541,57 @@ export function mobile(s, lang, d) {
         ' ↗</a>'
     if (s.unlock)
       content += text(
-        s.gain > 0
+        s.correct
           ? ['答對！下一步由隊長選卡。', 'Correct! Your captain picks a card next.']
-          : ['這題未取得卡片。', 'No card earned this time.'],
+          : s.gift
+            ? ['沒答對，隨機拿到一張：' + cards[s.gift][0], 'Missed. Your random card: ' + cards[s.gift][1]]
+            : ['這題未取得卡片。', 'No card earned this time.'],
       )
     if (profile.cards?.length)
       content += text([0, 1].map((i) => profile.cards.map((key) => cards[key][i]).join(' · ')))
+    if (s.armed) content += text(['已宣告，下一題加倍。', 'Declared. The next question counts double.'])
+    if (s.arm)
+      content +=
+        text(['下一題由你送出。要在看題前宣告加倍嗎？', 'You submit next. Double it before seeing it?']) +
+        '<button type="button" class="ability" data-use="double">' +
+        local(cards.double) +
+        '</button>'
     return content + line(['等待下一步', 'Waiting for host'])
   }
   if (s.phase !== 'play') return content + line(['已收題，請看大螢幕', 'Closed. Watch the screen.'])
   if (k === 'intro') return content + h(['請看大螢幕', 'Watch the big screen'])
+  if (s.done && s.pts)
+    return content + line(['已收到，答對可得 ' + s.pts + ' 原始分', 'Received. Worth ' + s.pts + ' raw points if right.'])
   if (s.done) return content + line(['已收到，請等待揭曉', 'Received. Waiting for results.'])
-  if (s.offer?.length === 0) return content + line(['本輪沒有抽卡資格', 'No card this round'])
+  if (s.offer?.length === 0)
+    return (
+      content +
+      line(
+        latest
+          ? ['你們已拿到隨機卡，等其他隊選卡', 'You have a random card. Others are choosing.']
+          : ['本輪沒有抽卡資格', 'No card this round'],
+      )
+    )
   if (s.used === 'retry' && s.disabled?.length)
     content += text([
       '第一次未答對，請在倒數結束前再選一次。',
       'First try missed. Choose again before time runs out.',
     ])
-  if (s.unlock) content += text(['本題答對可選能力卡', 'Correct answer unlocks a card'])
+  if (s.unlock)
+    content += text(
+      latest
+        ? ['抽卡題。答對三選一，沒答對隨機一張。', 'Card question. Pick one of three if right, random if not.']
+        : ['本題答對可選能力卡', 'Correct answer unlocks a card'],
+    )
   if (s.clues) for (const clue of s.clues) content += text(clue)
-  if (s.used) content += text(cards[s.used])
+  if (s.used)
+    content += text(
+      s.used === 'double' ? ['本題加倍，沒答對扣 10 分。', 'Double. Lose 10 on a miss.'] : cards[s.used],
+    )
+  if (s.peek) {
+    const picks = s.peek.map((n, i) => letters[i] + ' ' + n).join('　')
+    content += text(['他隊已選　' + picks, 'Other teams　' + picks])
+  }
   if (s.hint) content += text(s.hint)
   if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
   if (k === 'offer' && s.offer?.length && !s.can)
@@ -582,7 +629,7 @@ export function mobile(s, lang, d) {
         )
         .join('') +
       '</div>'
-  if (k === 'art' && !s.pts)
+  if (k === 'art' && !s.pts && !latest)
     return (
       content +
       h(prompt(s)) +
@@ -590,7 +637,10 @@ export function mobile(s, lang, d) {
       text(['鎖定後有五秒作答。', 'Answer within five seconds of locking.']) +
       '<button class="cta" type="button" id="freeze"></button>'
     )
-  if (k === 'art' && s.pts) content += '<strong>' + Number(s.pts) + ' pts</strong>'
+  if (k === 'art' && latest) {
+    if (s.focus) content += '<img id="focus" class="answerpic" alt="">'
+    content += text(['送出那一刻決定分值，越早越高。', 'The value locks when you submit. Sooner is higher.'])
+  } else if (k === 'art' && s.pts) content += '<strong>' + Number(s.pts) + ' pts</strong>'
   if (k === 'paint') {
     if (s.image)
       return (
@@ -643,7 +693,7 @@ export function mobile(s, lang, d) {
   if (k === 'port' && Number.isInteger(s.original))
     content += text(['原選擇 · ' + letters[s.original] + ' 港', 'Your pick · Port ' + letters[s.original]])
   if (k === 'first' || k === 'port')
-    items = ports.map((v, i) =>
+    items = (s.pays ?? ports).map((v, i) =>
       plain(
         i,
         letters[i] + ' · ' + v + ' pt　' + (s.initial ? s.initial[i] + ' / ' : '') + (s.limits[i] ?? '∞'),

@@ -145,7 +145,7 @@ function hostRules() {
     game?.phase === 'result' && !['rank', 'draft', 'end'].includes(kind)
       ? game.plan[nextIndex(game)]?.kind
       : null
-  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, !!game && !game.scoringVersion)
+  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 3)
 }
 function shell(body, footer) {
   app.innerHTML = '<article id="stage">' + body + '</article><footer>' + footer + '</footer>'
@@ -355,7 +355,7 @@ function hostView() {
   click('next', () => {
     if (k === 'rank' && drop && !confirm('確定移除尚未回座的離線玩家？')) return
     if (!advance(game, pickSize, drop)) {
-      if (game.plan[game.pos + 1]?.kind !== 'relay') return alert('至少需要兩名玩家。')
+      if (game.plan[nextIndex(game)]?.kind !== 'relay') return alert('至少需要兩名玩家。')
       const short = game.teams.filter((t) => t.ids.filter((id) => game.players[id].online).length < 2)
       if (
         !confirm(
@@ -532,8 +532,13 @@ function accept(c) {
         if (q.team === p.team) send(channel, playerState(q))
       }
     else send(c, playerState(p))
+    // Peeking teams follow the other teams' picks as they arrive.
+    if (msg.type === 'submit' && p.team >= 0)
+      for (const [q, channel] of peers)
+        if (q.team !== p.team && game.used.get(q.team) === 'peek') send(channel, playerState(q))
     const strip = $('#stage .strip span')
-    if (strip) strip.textContent = '已收 / Received　' + game.answers.size + ' / ' + screen(game).total
+    if (strip && game.phase === 'play')
+      strip.textContent = '已收 / Received　' + game.answers.size + ' / ' + screen(game).total
   })
 }
 // Opening many new cloud sockets at once can hit the signaling service's rate limit.
@@ -655,7 +660,7 @@ function frame(inner) {
     '</header>' +
     inner +
     '</aside>'
-  click('rules', () => showRules(state?.kind, en, false, !!state?.kind && (state.scoringVersion ?? 1) === 1))
+  click('rules', () => showRules(state?.kind, en, false, state?.kind ? state.scoringVersion || 1 : 3))
   click('language', setLang)
 }
 function joinForm() {
@@ -977,7 +982,8 @@ function tick() {
       return
     }
     const left = time(game),
-      ms = game.duration - left
+      ms = game.duration - left,
+      locking = game.r.kind === 'art' && !(game.scoringVersion >= 3)
     if ($('#elapsed'))
       $('#elapsed').textContent =
         '已用 ' +
@@ -991,10 +997,10 @@ function tick() {
         ) +
         ' 分純作答'
     if ($('#stage time')) {
-      const seconds = game.r.kind === 'art' && left > 5000 ? left - 5000 : left
+      const seconds = locking && left > 5000 ? left - 5000 : left
       $('#stage time').textContent = game.phase === 'play' ? Math.ceil(seconds / 1000) + 's' : ''
     }
-    if (game.r.kind === 'art' && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止 · Closed'
+    if (locking && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止 · Closed'
     if (game.paused !== null) return
     if (['intro', 'cube', 'art'].includes(game.r.kind)) stageGraphics(screen(game), ms, page)
     if (game.r.kind === 'art' && game.phase === 'play' && Math.floor(ms / 2000) !== mediaLevel) {
@@ -1011,10 +1017,12 @@ function tick() {
       drawMobile()
     }
     let remaining = left
-    if (state.kind === 'art') remaining = state.pts ? state.answerLeft - ms : left - 5000
+    const pts = 100 - Math.min(7, Math.floor(elapsed / 2000)) * 10 + ' pts'
+    if (state.kind === 'art' && !(state.scoringVersion >= 3))
+      remaining = state.pts ? state.answerLeft - ms : left - 5000
+    else if (state.kind === 'art' && $('#submit')) $('#submit').textContent = tr('送出 ', 'Submit ') + pts
     if ($('#freeze')) {
-      $('#freeze').textContent =
-        tr('鎖定 ', 'Lock ') + (100 - Math.min(7, Math.floor(elapsed / 2000)) * 10) + ' pts'
+      $('#freeze').textContent = tr('鎖定 ', 'Lock ') + pts
       $('#freeze').disabled = remaining <= 0
     }
     if (remaining <= 0 && $('#submit')) $('#submit').disabled = true

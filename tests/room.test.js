@@ -112,6 +112,7 @@ test('40 人十隊的最大合法畫作可還原，無法識別的存檔拒絕�
 test('舊局投入後重整仍按原本任務、倍率及取整方式結算', (t) => {
   const old = start(2)
   delete old.scoringVersion
+  for (const r of old.plan) delete r.pays
   old.pos = old.plan.findIndex((r) => r.kind === 'standings')
   old.r = old.plan[old.pos]
   old.phase = 'result'
@@ -141,4 +142,59 @@ test('舊局投入後重整仍按原本任務、倍率及取整方式結算', (t
   Math.random.mock.mockImplementation(() => 0.3)
   assert(advance(low))
   assert.equal(low.players[0].delta, -12)
+})
+
+test('v0.3.0 進行中的房間還原後沿用原港口、名畫鎖分與能力卡，新局保留加倍宣告', () => {
+  const old = start(8)
+  old.scoringVersion = 2
+  old.plan = old.plan.filter((r, i) => !(r.kind === 'offer' && old.plan[i - 1].kind === 'art'))
+  for (const r of old.plan) {
+    delete r.pays
+    delete r.double
+    if (r.kind === 'port') r.seconds = 10
+    if (r.kind === 'art') r.seconds = 24
+  }
+  let g = decodeRoom(save(old), () => 0).game
+  g.players.forEach((p) => (p.online = true))
+  const go = (kind) => {
+    while (g.r.kind !== kind) {
+      if (g.phase === 'play') {
+        g.paused = null
+        seal(g)
+        reveal(g)
+      }
+      assert(advance(g, 2))
+    }
+  }
+  const send = (id, type, value) => receive(g, id, { type, value, seq: g.seq, uid: type + g.seq + id })
+  go('first')
+  assert.equal(send(0, 'submit', 1), null)
+  go('port')
+  assert.match(board(screen(g)), /18 pt/)
+  seal(g)
+  reveal(g)
+  assert.equal(g.gains[0], 18)
+  go('art')
+  const id = g.teams[0].ids.find((i) => screen(g, i).can)
+  assert.equal(screen(g, id).options, undefined)
+  assert.match(mobile(screen(g, id), false, { selection: [] }), /id="freeze"/)
+  assert.equal(send(id, 'submit', g.r.key), 'INVALID')
+  assert.equal(send(id, 'lock', null), null)
+  assert.equal(screen(g, id).options.length, 4)
+  assert.deepEqual(g.teams.map((t) => t.cards), [[], []])
+
+  g = start(8)
+  g.plan = g.plan.filter((r) => r.kind !== 'relay')
+  go('mix')
+  const t = g.teams[0]
+  t.cards = ['double']
+  seal(g)
+  reveal(g)
+  const next = t.ids.find((i) => screen(g, i).arm)
+  assert.equal(send(next, 'use', 'double'), null)
+  g = decodeRoom(save(g), () => 0).game
+  g.players.forEach((p) => (p.online = true))
+  assert(screen(g, next).armed)
+  assert(advance(g))
+  assert.equal(screen(g, next).used, 'double')
 })

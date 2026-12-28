@@ -21,6 +21,7 @@ const report = {
   base,
   errors: [],
   rounds: [],
+    cards: [],
   joins: 0,
   idRequests: 0,
   recover,
@@ -169,6 +170,12 @@ try {
         await p.screenshot({ path: out + '/answer-host.png' })
         report.side = true
       }
+      for (const pl of players)
+        if (await pl.locator('[data-use=double]').count()) {
+          await click(pl, '[data-use=double]')
+          await pl.getByText(/已宣告|Declared/).waitFor()
+          report.cards.push('double')
+        }
       await click(p, '#next')
       continue
     }
@@ -301,8 +308,25 @@ try {
         }),
       )
     }
+    // Spend one card per team so every effect crosses the real channel. Second try needs two sends.
+    if (['mix', 'art'].includes(h.kind) && !(h.kind === 'art' && !heavy))
+      await Promise.all(
+        players.map(async (pl) => {
+          for (const key of ['peek', 'insure', 'clue', 'half', 'focus']) {
+            const use = pl.locator('[data-use=' + key + ']')
+            if (!(await use.count())) continue
+            await use.click()
+            await use.waitFor({ state: 'detached' })
+            await pl.waitForSelector('#submit')
+            if (key === 'peek') await pl.getByText(/他隊已選|Other teams/).waitFor()
+            if (key === 'focus') await pl.waitForSelector('#focus[src^="data:image"]')
+            report.cards.push(key)
+            break
+          }
+        }),
+      )
     // Only the test host knows the randomized answer. Select it for both card checkpoints.
-    const cardKey = ['bible', 'mix'].includes(h.kind)
+    const cardKey = ['bible', 'mix', 'art'].includes(h.kind)
       ? await p.evaluate(() => {
           const g = JSON.parse(sessionStorage.getItem('chosen-night-host-v1')).game
           return g.plan[g.pos + 1]?.kind === 'offer' ? g.plan[g.pos].key : null
@@ -424,7 +448,7 @@ try {
   assert.equal(report.idRequests, 0)
   assert.deepEqual(report.errors, [])
 
-  console.log('complete', report.rounds.length, report.submissions)
+  console.log('complete', report.rounds.length, report.submissions, 'cards', report.cards.join(' '))
   await p.screenshot({ path: out + '/end.png' })
   if (recover && localSignal) {
     const finalPage = await p.locator('.places div').allInnerTexts()

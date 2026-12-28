@@ -35,8 +35,6 @@ while (true) {
     for (const p of g.players.filter((p) => eligible(g, p))) {
       const r = g.r,
         t = g.teams[p.team]
-      if (r.kind === 'art')
-        assert(submit(g, p.id, { type: 'lock', value: null, seq: g.seq, uid: 'lock' + g.seq }))
       const value =
         {
           mission: 'observe',
@@ -61,6 +59,33 @@ while (true) {
   }
   assert(advance(g, 8))
 }
+// Every new card message at its longest, whatever this draw dealt.
+for (const patch of [
+  { used: 'double' },
+  { used: 'insure' },
+  { used: 'peek', peek: [7, 7, 7, 7] },
+  { allowed: ['half', 'insure', 'peek'] },
+  { phase: 'result', unlock: true, gift: 'double', correct: false, gain: -10, awarded: -10, arm: true },
+  { phase: 'result', armed: true, gain: 12, awarded: 12, correct: false },
+])
+  for (const lang of [false, true])
+    phones.push([
+      'mix',
+      patch.phase ?? 'play',
+      mobile(
+        {
+          ...drawHans(hans[0]),
+          kind: 'mix',
+          scoringVersion: 3,
+          phase: 'play',
+          can: true,
+          mine: { name: '測試', score: 0, team: 0, cards: ['double', 'peek', 'insure'] },
+          ...patch,
+        },
+        lang,
+        { selection: [] },
+      ),
+    ])
 // Check every translation in play and reveal, independent of the random draw.
 for (const row of hans) {
   const q = drawHans(row)
@@ -68,6 +93,7 @@ for (const row of hans) {
     const s = {
       ...q,
       kind: 'bible',
+      scoringVersion: 3,
       round: '4/4',
       unlock: true,
       phase,

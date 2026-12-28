@@ -15,7 +15,7 @@ import {
   trimRound,
   riskDelta,
 } from '../src/engine.js'
-import { mobile } from '../src/views.js'
+import { mobile, board } from '../src/views.js'
 import { sizes } from '../src/draft.js'
 import { hans } from '../src/hans.js'
 import {
@@ -178,7 +178,6 @@ test('all chapters, all ages of rooms, ledgers and no redraw on final', () => {
         if (r.kind === 'paint' && r.leg > 0) g.deadline -= 10000
         for (const p of g.players.filter((p) => eligible(g, p))) {
           const t = g.teams[p.team]
-          if (r.kind === 'art') assert(answer(g, p.id, null, 'lock'))
           const value =
             {
               mission: 'observe',
@@ -202,9 +201,9 @@ test('all chapters, all ages of rooms, ledgers and no redraw on final', () => {
       assert(advance(g, sizes(n)[0]))
     }
     for (const p of g.players) {
-      assert.equal(p.score, 300 + 12 + 500 + 60)
+      assert.equal(p.score, 300 + 20 + 500 + 60)
       assert.equal(screen(g, p.id).final.rank, 1)
-      assert.equal(g.teams[p.team].cards.length, 2)
+      assert.equal(g.teams[p.team].cards.length, 3)
     }
     assert(!advance(g))
   }
@@ -355,11 +354,12 @@ test('offers are earned, unique, stable on reconnect and claimed only once', () 
   assert(!answer(g, captain, offer[2]))
   close(g)
   assert.deepEqual(a.cards, [offer[1]])
-  assert.deepEqual(b.cards, [])
+  assert.equal(b.cards.length, 1)
 })
 test('each card affects only its own team, within a single round', () => {
   for (const card of ['cut', 'half', 'retry', 'focus', 'ref', 'clue']) {
     const g = room()
+    g.scoringVersion = 2
     start(g, 'art')
     const [a, b] = g.teams
     const id = a.ids[0]
@@ -394,7 +394,10 @@ test('each card affects only its own team, within a single round', () => {
 })
 test('mosaic clock pauses and separately enforces each lock deadline', () => {
   const g = room()
+  g.scoringVersion = 2
   start(g, 'art')
+  g.duration = 24000
+  g.deadline = 24000
   const [a, b] = g.teams.map((t) => t.ids[0])
   g.deadline -= 4000
   assert(answer(g, a, null, 'lock'))
@@ -438,8 +441,10 @@ test('rejected retries cannot become actions, successful draft retry cannot pick
 })
 test('mosaic lock deadline has an explicit late reason', () => {
   const g = room()
+  g.scoringVersion = 2
   start(g, 'art')
-  g.deadline -= 19000
+  g.duration = 24000
+  g.deadline = 24000 - 19000
   assert.equal(receive(g, g.teams[0].ids[0], { seq: g.seq, uid: 'late', type: 'lock', value: null }), 'LATE')
 })
 test('both languages share one answer, explanation and reference across the public deck', () => {
@@ -645,9 +650,10 @@ test('only unstarted chapters shorten, pairs stay together and scaled points add
   assert.equal(g.players[0].personal, 100)
   for (const k of ['cube', 'side', 'watch', 'memory', 'first', 'port', 'bible', 'art', 'mix', 'offer']) {
     const rounds = g.plan.filter((q) => q.kind === k)
-    assert.equal(rounds.length, k === 'mix' ? 7 : k === 'offer' ? 2 : 3, k)
+    assert.equal(rounds.length, k === 'mix' ? 7 : 3, k)
     if (k === 'bible') assert(rounds[0].clues)
     if (k === 'mix') assert.equal(rounds.filter((q) => q.ref).length, 4)
+    if (k === 'port') assert.deepEqual(rounds.map((q) => q.double), [false, false, true])
     if (k === 'offer') for (const q of rounds) assert(g.plan[g.plan.indexOf(q) - 1].ref)
   }
 })
@@ -759,5 +765,215 @@ test('no shortening after the first grid or harbor vote has started', () => {
     assert.equal(trimTarget(g), null, kind)
     assert(!trimRound(g))
     assert.deepEqual(g.plan, plan)
+  }
+})
+
+const captainOf = (g, t) => t.ids.find((id) => eligible(g, g.players[id]))
+const next = (g) => {
+  close(g)
+  assert(advance(g))
+}
+test('harbor pays 20 to 4, doubles the last round and tops out at exactly 100', () => {
+  for (const [port, total] of [
+    [0, 100],
+    [3, 40],
+    [4, 20],
+  ]) {
+    const g = room()
+    start(g, 'first')
+    const seen = []
+    while (g.r.kind === 'first') {
+      answer(g, 0, port)
+      next(g)
+      assert.equal(g.r.seconds, 25)
+      close(g)
+      seen.push(screen(g, 0).awarded)
+      advance(g)
+    }
+    assert.equal(seen[3], seen[0] * 2)
+    assert.equal(g.players[0].personal, total)
+  }
+})
+test('Explorer needs a real A or B score, a doubled D or E does not count', () => {
+  for (const [last, bonus] of [
+    [3, 0],
+    [4, 0],
+    [1, 60],
+  ]) {
+    const g = room()
+    g.plan = g.plan.filter((r) => r.kind !== 'relay')
+    start(g, 'mission')
+    assert(answer(g, 0, 'risk'))
+    start(g, 'first')
+    for (let i = 0; i < 4; i++) {
+      answer(g, 0, i < 3 ? 4 : last)
+      next(g)
+      next(g)
+    }
+    start(g, 'reveal')
+    assert.equal(g.players[0].bonus, bonus)
+  }
+})
+test('mosaic shows options at once and the submission alone fixes the value', () => {
+  const g = room()
+  start(g, 'art')
+  const [a, b] = g.teams
+  assert.equal(screen(g, a.ids[0]).options.length, 4)
+  assert.equal(screen(g).pts, undefined)
+  assert.equal(receive(g, a.ids[0], { type: 'lock', value: null, seq: g.seq, uid: 'no' }), 'INVALID')
+  g.deadline -= 4000
+  assert(answer(g, a.ids[0], g.r.key))
+  assert.equal(screen(g, a.ids[0]).pts, 80)
+  g.deadline -= 12000
+  assert(answer(g, b.ids[0], g.r.key))
+  close(g)
+  assert.deepEqual(g.gains, [80, 30])
+})
+test('second try in the mosaic is worth the value at the second submission', () => {
+  const g = room()
+  start(g, 'art')
+  const t = g.teams[0],
+    id = t.ids[0]
+  t.cards = ['retry']
+  assert(answer(g, id, 'retry', 'use'))
+  assert(answer(g, id, (g.r.key + 1) % 4))
+  assert(!screen(g, id).done)
+  g.deadline -= 6000
+  assert(answer(g, id, g.r.key))
+  close(g)
+  assert.equal(g.gains[0], 70)
+})
+test('a missed card question hands out one random card, a voided one none', () => {
+  const g = room()
+  g.plan = g.plan.filter((r) => r.kind !== 'relay')
+  let draws = 0
+  while (g.r.kind !== 'standings') {
+    assert.notEqual(g.r.kind, 'offer')
+    if (g.phase === 'play') {
+      close(g)
+      if (g.plan[g.pos + 1].kind === 'offer') {
+        draws++
+        for (const t of g.teams) {
+          assert.equal(t.cards.length, draws)
+          assert.equal(new Set(t.cards).size, draws)
+          assert.equal(screen(g, t.ids[0]).gift, t.cards.at(-1))
+          for (const old of ['cut', 'ref', 'redraw']) assert(!t.cards.includes(old))
+        }
+      }
+    }
+    assert(advance(g, sizes(g.players.length)[0]))
+  }
+  assert.equal(draws, 3)
+  const h = room()
+  start(h, 'bible')
+  for (let i = 0; i < 3; i++) next(h)
+  seal(h)
+  assert(reveal(h, true))
+  assert.doesNotMatch(board(screen(h)), /undefined/)
+  assert.deepEqual(
+    h.teams.map((t) => t.cards),
+    [[], []],
+  )
+})
+test('double is declared before the question, once, by the next representative only', () => {
+  for (const [outcome, gain, score] of [
+    ['right', 40, 60],
+    ['wrong', -10, 10],
+    ['silent', -10, 10],
+  ]) {
+    const g = room()
+    g.plan = g.plan.filter((r) => r.kind !== 'relay')
+    start(g, 'mix')
+    const [t, other] = g.teams
+    other.cards = []
+    t.cards = ['double']
+    assert(!screen(g, captainOf(g, t)).allowed.includes('double'))
+    assert(!answer(g, captainOf(g, t), 'double', 'use'))
+    assert(answer(g, captainOf(g, t), g.r.key))
+    close(g)
+    const able = g.players.filter((p) => screen(g, p.id).arm)
+    assert.equal(able.length, 1)
+    assert(!answer(g, other.ids[0], 'double', 'use'))
+    assert(answer(g, able[0].id, 'double', 'use'))
+    assert(!answer(g, able[0].id, 'double', 'use'))
+    assert.deepEqual(t.cards, [])
+    assert(t.ids.every((id) => screen(g, id).armed))
+    assert(!screen(g, other.ids[0]).armed)
+    advance(g)
+    assert.equal(captainOf(g, t), able[0].id)
+    assert.equal(screen(g, able[0].id).used, 'double')
+    if (outcome !== 'silent') assert(answer(g, able[0].id, (g.r.key + (outcome === 'wrong')) % 4))
+    close(g)
+    assert.equal(g.gains[t.id], gain)
+    assert.equal(g.gains[other.id], 0)
+    assert.equal(t.score, score)
+    advance(g)
+    assert(!screen(g, captainOf(g, t)).used)
+  }
+})
+test('a doubled miss never pushes a chapter below zero and a void returns the card', () => {
+  const g = room()
+  g.plan = g.plan.filter((r) => r.kind !== 'relay')
+  start(g, 'mix')
+  const t = g.teams[0]
+  g.teams[1].cards = []
+  t.cards = ['double']
+  close(g)
+  assert(answer(g, g.players.find((p) => screen(g, p.id).arm).id, 'double', 'use'))
+  advance(g)
+  seal(g)
+  assert(reveal(g, true))
+  assert.deepEqual(t.cards, ['double'])
+  advance(g)
+  close(g)
+  assert(answer(g, g.players.find((p) => screen(g, p.id).arm).id, 'double', 'use'))
+  advance(g)
+  close(g)
+  assert.equal(t.score, 0)
+  assert.match(mobile(screen(g, t.ids[0]), false, { selection: [] }), /原始分 -10/)
+})
+test('insurance pays half for a wrong answer, not for silence, and does not count as correct', () => {
+  for (const [kind, half] of [
+    ['bible', 12],
+    ['mix', 10],
+    ['art', 50],
+  ]) {
+    const g = room()
+    g.plan = g.plan.filter((r) => r.kind !== 'relay')
+    start(g, kind)
+    for (const t of g.teams) t.cards = ['insure']
+    const [a, b] = g.teams.map((t) => captainOf(g, t))
+    assert(answer(g, a, 'insure', 'use'))
+    assert(answer(g, b, 'insure', 'use'))
+    assert(answer(g, a, (g.r.key + 1) % 4))
+    close(g)
+    assert.deepEqual(g.gains, [half, 0])
+    assert.equal(g.teams[0].canDraw, false)
+    assert.equal(screen(g, a).correct, false)
+  }
+})
+test('peek shows anonymous counts to its own team only, and only while the question runs', () => {
+  const g = room()
+  start(g, 'bible')
+  const [a, b] = g.teams
+  a.cards = ['peek']
+  assert(answer(g, captainOf(g, a), 'peek', 'use'))
+  assert.deepEqual(screen(g, a.ids[1]).peek, [0, 0, 0, 0])
+  assert(answer(g, captainOf(g, b), 2))
+  assert.deepEqual(screen(g, a.ids[1]).peek, [0, 0, 1, 0])
+  for (const id of [null, ...b.ids]) assert.equal(screen(g, id).peek, undefined)
+  assert.match(mobile(screen(g, a.ids[1]), false, { selection: [] }), /他隊已選.*C 1/)
+  seal(g)
+  assert.equal(screen(g, a.ids[1]).peek, undefined)
+})
+test('peek is never offered when there is no other team', () => {
+  const g = room(4)
+  start(g, 'bible')
+  for (let i = 0; i < 3; i++) next(g)
+  for (let i = 0; i < 40; i++) {
+    g.teams[0].cards = []
+    g.phase = 'sealed'
+    reveal(g)
+    assert.notEqual(g.teams[0].gift, 'peek')
   }
 })

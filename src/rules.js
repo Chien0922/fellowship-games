@@ -207,7 +207,7 @@ const chapters = [
   ],
 ]
 
-export function showRules(kind, lang, paused) {
+export function showRules(kind, lang, paused, legacy = false) {
   const dialog = document.createElement('dialog')
   dialog.className = 'rules'
   const label = (pair) => (lang === null ? pair.join(' / ') : pair[+lang])
@@ -216,7 +216,23 @@ export function showRules(kind, lang, paused) {
     chapters.findIndex(([kinds]) => kinds.includes(kind)),
   )
   function render() {
-    const [, title, ...lines] = chapters[page]
+    const [kinds, title, ...lines] = chapters[page]
+    if (legacy && kinds.includes('mission')) {
+      lines[1] = [
+        '本局觀察者方塊、記憶各對一題。冒險者在 A 或 B 港得分兩次。',
+        'Observers solve one cube and one memory puzzle. Explorers score twice at A or B.',
+      ]
+    }
+    if (legacy && kinds.includes('stake')) {
+      lines[0] = [
+        '本局可投入 0%、20% 或 50%。後半名次也可選 100%。',
+        'Risk 0%, 20% or 50%. The lower half can also choose 100%.',
+      ]
+      lines[1] = [
+        '投入額等機率增加或減少 50% 或 100%。',
+        'Gain or lose 50% or 100% of your stake with equal odds.',
+      ]
+    }
     dialog.innerHTML =
       '<header><strong>' +
       label(['玩法', 'How to play']) +

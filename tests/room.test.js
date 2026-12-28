@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create, advance, seal, reveal, screen, receive, pause, time, eligible } from '../src/engine.js'
+import { board, mobile } from '../src/views.js'
 import { encodeRoom, decodeRoom } from '../src/room.js'
 function save(game) {
   const players = game.players
@@ -106,4 +107,38 @@ test('40 人十隊的最大合法畫作可還原，無法識別的存檔拒絕�
   assert(raw.length < 2000000)
   assert.deepEqual(decodeRoom(raw).game.teams[9].images[2], img)
   assert.throws(() => decodeRoom('{}'))
+})
+
+test('舊局投入後重整仍按原本任務、倍率及取整方式結算', (t) => {
+  const old = start(2)
+  delete old.scoringVersion
+  old.pos = old.plan.findIndex((r) => r.kind === 'standings')
+  old.r = old.plan[old.pos]
+  old.phase = 'result'
+  old.history = ['cube', 'memory'].flatMap((kind) =>
+    [25, 0, 0, 0].map((score) => ({ kind, gains: [score, 0] })),
+  )
+  old.history.push({ kind: 'port', gains: [0, 18] }, { kind: 'port', gains: [0, 3] })
+  Object.assign(old.players[0], { mission: 'observe', base: 50, score: 50 })
+  Object.assign(old.players[1], { mission: 'risk', base: 21, score: 21 })
+  assert(advance(old))
+  const phone = screen(old, 0)
+  assert.match(mobile(phone, true, { selection: [] }), /50% or 100%/)
+  assert.match(mobile(phone, false, { selection: [] }), /±25/)
+  assert.match(board(screen(old)), /本局沿用原規則/)
+  old.answers.set(0, 50)
+  old.answers.set(1, 100)
+  assert(seal(old) && reveal(old))
+  const g = decodeRoom(save(old), () => 0).game
+  t.mock.method(Math, 'random', () => 0.99)
+  assert(advance(g))
+  assert.equal(g.players[0].score, 135)
+  assert.equal(g.players[1].bonus, 0)
+  assert.equal(g.players[1].score, 42)
+  assert.deepEqual(screen(old, 0).stakes, [0, 20, 50])
+  assert.deepEqual(screen(old, 1).stakes, [0, 20, 50, 100])
+  const low = decodeRoom(save(old), () => 0).game
+  Math.random.mock.mockImplementation(() => 0.3)
+  assert(advance(low))
+  assert.equal(low.players[0].delta, -12)
 })

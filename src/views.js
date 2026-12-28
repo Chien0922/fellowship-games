@@ -171,6 +171,10 @@ const bins = (s, counts) =>
     )
     .join('') +
   '</div>'
+const legacyStake = [
+  '本局沿用原規則。投入額可能增減 50% 或 100%，機會均等。',
+  'Original rules for this game. Gain or lose 50% or 100% of the stake with equal odds.',
+]
 export function board(s, page = 0) {
   const k = s.kind,
     result = s.phase === 'result',
@@ -285,10 +289,14 @@ export function board(s, page = 0) {
   } else if (k === 'stake')
     body +=
       '<p>' +
-      bi([
-        '投入額可能增減 25% 或 50%，各有四分之一機會。',
-        'Equal odds of gaining or losing 25% or 50% of your stake.',
-      ]) +
+      bi(
+        s.scoringVersion === 1
+          ? legacyStake
+          : [
+              '投入額可能增減 25% 或 50%，各有四分之一機會。',
+              'Equal odds of gaining or losing 25% or 50% of your stake.',
+            ],
+      ) +
       '</p>'
   else if (k === 'paint' && s.phase === 'retry')
     body =
@@ -374,6 +382,7 @@ export function pageCount(s) {
 }
 export function mobile(s, lang, d) {
   const k = s.kind
+  const legacy = (s.scoringVersion ?? 1) === 1
   const t = (zh, en) => (lang ? en : zh)
   const local = (pair) => esc(pair[+lang])
   const h = (a) => '<h2>' + local(a) + '</h2>'
@@ -483,8 +492,12 @@ export function mobile(s, lang, d) {
     if (k === 'port' && Number.isInteger(s.value))
       content += text(['最終選擇 · ' + letters[s.value] + ' 港', 'Final choice · Port ' + letters[s.value]])
     if (s.gain != null) {
-      content += h(['本題實得 +' + s.awarded + ' 分', 'Points earned +' + s.awarded])
-      if (s.gain !== s.awarded)
+      const earned = s.awarded ?? s.gain
+      content +=
+        s.awarded == null
+          ? h(['原始分 +' + earned, 'Raw points +' + earned])
+          : h(['本題實得 +' + earned + ' 分', 'Points earned +' + earned])
+      if (s.gain !== earned)
         content += text([
           '原始分 ' + s.gain + '，按關卡上限換算。',
           'Raw score ' + s.gain + ', scaled to the chapter limit.',
@@ -603,11 +616,18 @@ export function mobile(s, lang, d) {
     items = [
       plain(
         'observe',
-        t('觀察者 · 方塊、記憶各答對至少一半', 'Observer · Get at least half right in both Cube and Memory'),
+        legacy
+          ? t('觀察者 · 方塊、記憶各對一題', 'Observer · Solve a cube and a memory puzzle')
+          : t(
+              '觀察者 · 方塊、記憶各答對至少一半',
+              'Observer · Get at least half right in both Cube and Memory',
+            ),
       ),
       plain(
         'risk',
-        t('冒險者 · 港口得分兩次，至少一次在 A 或 B', 'Explorer · Score twice in Harbor, once in A or B'),
+        legacy
+          ? t('冒險者 · 在 A 或 B 港得分兩次', 'Explorer · Score twice at A or B')
+          : t('冒險者 · 港口得分兩次，至少一次在 A 或 B', 'Explorer · Score twice in Harbor, once in A or B'),
       ),
       ...s.targets.map(([id, n]) => plain(id, t('預測前 25% · ', 'Predict top 25% · ') + n)),
     ]
@@ -630,17 +650,27 @@ export function mobile(s, lang, d) {
       ),
     )
   if (k === 'stake') {
-    content += text([
-      '投入額可能增減 25% 或 50%，機會均等。未交不投入。',
-      'Gain or lose 25% or 50% of your stake. Equal odds. No pick means no risk.',
-    ])
+    content += text(
+      legacy
+        ? legacyStake
+        : [
+            '投入額可能增減 25% 或 50%，機會均等。未交不投入。',
+            'Gain or lose 25% or 50% of your stake. Equal odds. No pick means no risk.',
+          ],
+    )
     items = s.stakes.map((n) => {
       const amount = Math.round((n * profile.score) / 100)
       return plain(
         n,
         n === 0
           ? t('保留全部積分', 'Keep all points')
-          : n + '% · ' + amount + ' pt · ' + t('最多', 'up to ') + '±' + Math.round(amount / 2),
+          : n +
+              '% · ' +
+              amount +
+              ' pt · ' +
+              t('最多', 'up to ') +
+              '±' +
+              (legacy ? amount : Math.round(amount / 2)),
       )
     })
   }

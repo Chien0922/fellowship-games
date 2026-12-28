@@ -77,7 +77,18 @@ export function create(players, extra = [], clock = () => performance.now()) {
   add('stake', 25)
   add('reveal', 0)
   add('end', 0)
-  const g = { players, teams: [], plan, clock, seq: 0, pos: -1, history: [], receipts: new Map() }
+  // Unversioned v0.2.0 checkpoints keep their original missions and payouts.
+  const g = {
+    scoringVersion: 2,
+    players,
+    teams: [],
+    plan,
+    clock,
+    seq: 0,
+    pos: -1,
+    history: [],
+    receipts: new Map(),
+  }
   players.forEach((p, id) => Object.assign(p, { id, team: -1, score: 0, personal: 0, left: false }))
   advance(g)
   return g
@@ -112,7 +123,9 @@ export function riskDelta(amount, mult) {
 }
 function stakeOptions(g, p) {
   if (!p.base) return [0]
-  return rank(members(g), p, 'base') <= Math.ceil(members(g).length / 2) ? [0, 10, 20] : [0, 10, 20, 30]
+  const leading = rank(members(g), p, 'base') <= Math.ceil(members(g).length / 2)
+  if (!g.scoringVersion) return leading ? [0, 20, 50] : [0, 20, 50, 100]
+  return leading ? [0, 10, 20] : [0, 10, 20, 30]
 }
 function begin(g, r) {
   g.r = r
@@ -509,22 +522,26 @@ export function reveal(g, voided = false) {
 }
 function finish(g) {
   const players = members(g)
+  const legacy = !g.scoringVersion
+  const returns = legacy ? [0, 0.5, 1.5, 2] : [0.5, 0.75, 1.25, 1.5]
   for (const p of players) {
-    const halfRight = (kind) => {
+    const observed = (kind) => {
       const rounds = g.history.filter((h) => h.kind === kind)
-      return rounds.length > 0 && rounds.filter((h) => h.gains[p.id] > 0).length * 2 >= rounds.length
+      const right = rounds.filter((h) => h.gains[p.id] > 0).length
+      return legacy ? right > 0 : rounds.length > 0 && right * 2 >= rounds.length
     }
     const ports = g.history.filter((h) => h.kind === 'port' && h.gains[p.id] > 0)
+    const highPorts = ports.filter((h) => h.gains[p.id] >= 18).length
     const target = players.find((t) => t.id === p.mission)
     const ok =
       p.mission === 'observe'
-        ? halfRight('cube') && halfRight('memory')
+        ? observed('cube') && observed('memory')
         : p.mission === 'risk'
-          ? ports.length >= 2 && ports.some((h) => h.gains[p.id] >= 18)
+          ? ports.length >= 2 && highPorts >= (legacy ? 2 : 1)
           : target && rank(players, target, 'base') <= Math.ceil(players.length / 4)
     const amount = Math.round((p.base * p.bet) / 100),
-      mult = amount ? random([0.5, 0.75, 1.25, 1.5]) : 1
-    p.delta = riskDelta(amount, mult)
+      mult = amount ? random(returns) : 1
+    p.delta = legacy ? Math.round(amount * mult) - amount : riskDelta(amount, mult)
     p.bonus = ok ? 60 : 0
     p.amount = amount
     p.mult = mult
@@ -543,6 +560,7 @@ export function screen(g, id = null) {
   const result = g.phase === 'result' && !g.void
   const rounds = g.plan.filter((x) => x.kind === k)
   const out = {
+    scoringVersion: g.scoringVersion ?? 1,
     round: rounds.length > 1 ? rounds.indexOf(r) + 1 + '/' + rounds.length : '',
     phase: g.phase,
     seq: g.seq,

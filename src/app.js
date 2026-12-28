@@ -145,7 +145,7 @@ function hostRules() {
     game?.phase === 'result' && !['rank', 'draft', 'end'].includes(kind)
       ? game.plan[nextIndex(game)]?.kind
       : null
-  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing)
+  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, !!game && !game.scoringVersion)
 }
 function shell(body, footer) {
   app.innerHTML = '<article id="stage">' + body + '</article><footer>' + footer + '</footer>'
@@ -655,7 +655,7 @@ function frame(inner) {
     '</header>' +
     inner +
     '</aside>'
-  click('rules', () => showRules(state?.kind, en, false))
+  click('rules', () => showRules(state?.kind, en, false, !!state?.kind && (state.scoringVersion ?? 1) === 1))
   click('language', setLang)
 }
 function joinForm() {

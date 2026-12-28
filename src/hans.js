@@ -700,7 +700,7 @@ export const hans = quiz.map(([question, choices, source]) => {
     options: choices.map((label, i) => [i === 0 && t.answer ? t.answer : label, t.options[i]]),
     why: t.why,
     hint: t.hint,
-    // 書卷、章節與目錄題不可用出處卡直接破題。
-    hideReference: [13, 14, 15, 27, 31, 32].includes(t.id),
+    // 書名含正解人名，以及書卷、章節與目錄題，停用出處卡。
+    hideReference: [4, 5, 13, 14, 15, 23, 27, 31, 32].includes(t.id),
   }
 })

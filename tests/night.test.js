@@ -600,6 +600,31 @@ test('references and answers stay hidden before reveal on book questions', () =>
   assert.equal(screen(g, id).ref, g.r.citation)
   assert.deepEqual(screen(g).why, g.r.why)
 })
+test('a Scripture reference must not spell out the answer in either language', () => {
+  const revealedByTitle = hans.filter(
+    ({ citation, options: [[zh, en]] }) =>
+      citation.split(' ')[0].includes(zh) || citation.includes('· ' + en + ' '),
+  )
+  assert.deepEqual(
+    revealedByTitle.filter((q) => !q.hideReference).map((q) => q.id),
+    [],
+  )
+  for (const q of revealedByTitle) {
+    const g = room(2)
+    g.plan = g.plan.filter((r) => r.kind !== 'relay')
+    start(g, 'mix')
+    Object.assign(g.r, drawHans(q))
+    const team = g.teams[0]
+    const id = team.ids.find((pid) => eligible(g, g.players[pid]))
+    team.cards = ['ref']
+    assert(!screen(g, id).allowed.includes('ref'))
+    assert(!answer(g, id, 'ref', 'use'))
+    for (const pid of team.ids) assert.equal(screen(g, pid).ref, undefined)
+    assert.deepEqual(team.cards, ['ref'])
+    close(g)
+    for (const pid of team.ids) assert.equal(screen(g, pid).ref, q.citation)
+  }
+})
 test('only unstarted chapters shorten, pairs stay together and scaled points add to the same cap', () => {
   const g = room()
   g.plan = g.plan.filter((r) => r.kind !== 'relay')

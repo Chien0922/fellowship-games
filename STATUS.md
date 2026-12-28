@@ -1,8 +1,13 @@
 # 天選之夜・工作進度
 
-## 本輪題庫、玩法與規則
+## v0.3.0 發布與驗收
 
-正式版 [v0.2.0](https://github.com/Chien0922/fellowship-games/actions/runs/52247294947) 已發布《天選之夜》。此次先整合 Hans 原稿，後續以 `codex/night-rules` 分支製作。先不部署，不跑壓力測試，語音、故事及動畫留到最後。
+- 2026-12-28 起，main 允許通過 GitHub Actions 的 `check` 後直接推送，管理員也適用。禁止強推、禁止刪除。發布仍須從 main 指定同一提交的版本標籤。可在 [Pages 工作流程](https://github.com/Chien0922/fellowship-games/actions/workflows/pages.yml?query=event%3Aworkflow_dispatch) 核對發布結果。
+- 審查時確認第 4、5、23 題能透過書卷名稱得知正解。增加回歸測試，作答期間禁用會直接揭露人名的出處卡，揭曉後仍提供經文。舊版房間在更新後重整，仍按原任務門檻、投入比例、返還倍率及取整方式結算。發布驗收包括測試、建置、正式網址檔案比對及雙端操作。
+
+## 題庫、玩法與規則（v0.3.0 發布前紀錄）
+
+正式版 [v0.2.0](https://github.com/Chien0922/fellowship-games/actions/runs/52247294947) 已發布《天選之夜》。當時先整合 Hans 原稿，後續以 `codex/night-rules` 分支製作。當時暫緩部署與壓力測試，語音、故事及動畫留到最後。
 
 - [x] 合併 [Hans 的 PR #3](https://github.com/Chien0922/fellowship-games/pull/3) 至 main，確認 60 題原稿完整。
 - [x] 完成 60 題繁中、英文的題幹、選項、提示、解說、引用與遊戲抽題。

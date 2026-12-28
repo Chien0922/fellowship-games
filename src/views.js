@@ -1,0 +1,593 @@
+import { cards, refs } from './deck.js'
+import { teamName } from './draft.js'
+import { picture, cubes, pixel } from './graphics.js'
+export const esc = (x) =>
+  String(x ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  )
+export const $ = (s) => document.querySelector(s)
+const bi = ([a, b]) => esc(a) + '<span class="en">' + esc(b) + '</span>'
+export const mark =
+  '<span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M15 1L3 22l12-3zM18 6v13l11 3zM1 24h30l-6 5H7z"/></svg>天選之夜</span>'
+export const art = '<img class="art" src="./voyage.png" alt="天選之夜">'
+export const story = [
+  ['入夜，一場風暴吹散了船隊。', 'At nightfall, a storm scattered the fleet.'],
+  [
+    '你記得星的位置。另一個人，記得回港的路。',
+    'You remember the stars. Someone else remembers the way home.',
+  ],
+  ['天亮以前，找到你的船員。', 'Find your crew before dawn.'],
+]
+export const titles = {
+  intro: ['序章', 'Prologue'],
+  mission: ['秘密任務', 'Secret mission'],
+  cube: ['立體推理', 'Cube count'],
+  side: ['選邊站', 'Take a side'],
+  watch: ['目擊記憶', 'Witness'],
+  memory: ['記憶挑戰', 'Recall'],
+  first: ['港口初選', 'Safe harbor'],
+  port: ['最後改選', 'Switch or stay'],
+  rank: ['個人排名', 'Individual standings'],
+  draft: ['蛇形選秀', 'Draft'],
+  teams: ['船員集合', 'Meet your crew'],
+  bible: ['智慧之門', 'Scripture'],
+  offer: ['能力三選一', 'Pick a card'],
+  art: ['畫中線索', 'Mosaic'],
+  paint: ['傳畫', 'Relay'],
+  guess: ['猜畫', 'Guess'],
+  mix: ['綜合挑戰', 'Mixed'],
+  standings: ['暫定排名', 'Standings'],
+  stake: ['最後抉擇', 'Final call'],
+  reveal: ['風險揭曉', 'Returns'],
+  end: ['天亮歸港', 'Final results'],
+}
+export const icons = [
+  '船|Boat',
+  '日|Sun',
+  '傘|Umbrella',
+  '花|Flower',
+  '星|Star',
+  '月|Moon',
+  '信|Letter',
+  '琴|Piano',
+  '心|Heart',
+  '樹|Tree',
+  '鐘|Bell',
+  '魚|Fish',
+].map((x) => x.split('|'))
+const letters = 'ABCDEFGHIJKL'
+const pair = (n) => [String(n), String(n)]
+const heading = (q) =>
+  '<h2 class="' + (q[0].length > 25 || q[1].length > 66 ? 'long' : '') + '">' + bi(q) + '</h2>'
+const rankKinds = ['rank', 'standings', 'reveal', 'end']
+const names = (s, t) =>
+  t.ids
+    .map((i) => s.players.find((x) => x.id === i)?.name)
+    .map(esc)
+    .join('　')
+const table = (s) =>
+  '<div class="roster">' +
+  s.teams.map((t) => '<div><b>' + teamName(t.id) + '　</b>' + names(s, t) + '</div>').join('') +
+  '</div>'
+const grid = (items, highlight = []) =>
+  '<div class="grid">' +
+  items
+    .map(
+      (i, j) =>
+        '<div class="' +
+        (highlight.includes(j) ? 'match' : '') +
+        '"><small>' +
+        (j + 1) +
+        '　</small>' +
+        (i === null ? '?' : bi(icons[i])) +
+        '</div>',
+    )
+    .join('') +
+  '</div>'
+export const ports = [25, 18, 12, 7, 3]
+const prompt = (s) => {
+  if (s.q) return s.q
+  switch (s.kind) {
+    case 'mission':
+      return ['在手機上選一個秘密任務，達成加 60 分。', 'Choose a secret mission for a 60-point bonus.']
+    case 'cube':
+      return ['共有幾顆方塊？藏起來的也算。', 'How many cubes, including hidden ones?']
+    case 'watch':
+      return s.mode === 3
+        ? ['記住最上排從左到右的順序', 'Remember the top row from left to right']
+        : ['記住九格的內容和位置', 'Remember the items and positions']
+    case 'memory':
+      return s.mode === 1
+        ? ['哪一項消失了？', 'Which item disappeared?']
+        : s.mode === 3
+          ? ['從左到右選出原本最上排的三項。', 'Select the original top row from left to right.']
+          : [
+              icons[s.target][0] + '原本在第幾格？',
+              'Which square originally held the ' + icons[s.target][1].toLowerCase() + '?',
+            ]
+    case 'first':
+      return ['選一港。超過容量，全港零分。', 'Pick a port. Over capacity, everyone there scores zero.']
+    case 'port':
+      return [
+        '改選一次，或留下。沒改就維持原選。',
+        'Switch once or keep your first pick. No action means stay.',
+      ]
+    case 'draft':
+      return [teamName(s.team) + ' 隊選一位船員', 'Team ' + teamName(s.team) + ', draft one player']
+    case 'offer':
+      return ['答對的隊伍，由隊長選一張能力卡。', 'Captains of qualifying teams, pick one card.']
+    case 'paint':
+      return [
+        '第 ' + (s.leg + 1) + ' 棒，只能畫圖，禁文字與數字。',
+        'Artist ' + (s.leg + 1) + ', draw without letters or numbers.',
+      ]
+    case 'guess':
+      return ['末棒猜題', 'Guess the original prompt']
+    case 'stake':
+      return ['願意投入多少積分？', 'How much will you risk?']
+    default:
+      return titles[s.kind]
+  }
+}
+function answerText(s) {
+  if (s.word) return s.word
+  if (s.kind === 'memory' && s.mode === 3) return [0, 1].map((i) => s.key.map((k) => icons[k][i]).join(' → '))
+  if (s.kind === 'memory' && s.mode === 1) return icons[s.key]
+  if (s.kind === 'memory') return pair(s.key + 1)
+  return s.options?.[s.key] ?? pair(s.key)
+}
+function resultInfo(s) {
+  const a = answerText(s)
+  return (
+    '<div class="answer">' +
+    (s.options ? letters[s.key] + '　' : '') +
+    bi(a) +
+    '</div>' +
+    (s.why ? '<p class="explain">' + bi(s.why) + '</p>' : '') +
+    '<div id="source">' +
+    esc(s.ref) +
+    (s.source ? bi(s.source) : '') +
+    '</div>'
+  )
+}
+const bins = (s, counts) =>
+  '<div class="tiles">' +
+  ports
+    .map(
+      (pts, i) =>
+        '<div><b>' +
+        letters[i] +
+        '　' +
+        pts +
+        ' pt</b><strong>' +
+        (counts ? counts[i] + ' / ' : '') +
+        (s.limits[i] ?? '∞') +
+        '</strong>' +
+        bi(counts ? ['人數 / 容量', 'Picks / limit'] : ['容量', 'Capacity']) +
+        '</div>',
+    )
+    .join('') +
+  '</div>'
+export function board(s, page = 0) {
+  const k = s.kind,
+    result = s.phase === 'result',
+    q = prompt(s)
+  if (k === 'intro' && result)
+    return (
+      '<div class="poster"><div>' +
+      mark +
+      '<h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></div>' +
+      art +
+      '</div>'
+    )
+  if (k === 'intro')
+    return (
+      '<div class="poster story"><div>' +
+      mark +
+      '<div id="story">' +
+      heading(story[0]) +
+      '</div><svg class="route" viewBox="0 0 400 48"><path d="M3 35Q65 0 130 20T267 20T396 8"/></svg></div>' +
+      art +
+      '</div>'
+    )
+  let body = heading(q)
+  if (s.void) body = heading(['本題已取消，能力已退還', 'Question voided. Cards refunded.'])
+  else if (rankKinds.includes(k)) {
+    body =
+      '<div class="places">' +
+      s.players
+        .slice(page * 10, page * 10 + 10)
+        .map(
+          (p) =>
+            '<div><b>' +
+            p.rank +
+            '</b><span>' +
+            esc(p.name) +
+            '</span><strong>' +
+            (k === 'reveal'
+              ? p.base + ' ' + (p.delta >= 0 ? '+' : '') + p.delta + ' +' + p.bonus + ' = '
+              : '') +
+            p.score +
+            '</strong></div>',
+        )
+        .join('') +
+      '</div>'
+    if (k === 'reveal') body = '<p>原分 ＋ 風險增減 ＋ 任務 / Base + return + bonus</p>' + body
+    if (k === 'end')
+      body =
+        heading(['天亮了。全員歸港。', 'Daybreak. The fleet is home.']) +
+        body +
+        '<p class="small">隊伍 / Teams　' +
+        s.teams
+          .slice()
+          .sort((a, b) => b.score - a.score)
+          .map((t) => teamName(t.id) + ' ' + t.score)
+          .join('　') +
+        '</p>'
+  } else if (k === 'draft' || k === 'teams')
+    body +=
+      table(s) +
+      (k === 'teams' && s.minority < s.teams.length
+        ? '<p>男女混合上限 / Mixed teams possible · ' + s.minority + '</p>'
+        : '')
+  else if (k === 'cube')
+    body =
+      '<section><div>' +
+      (result
+        ? resultInfo(s) +
+          '<p>' +
+          s.heights
+            .map((_, i) => s.heights.filter((h) => h > i).length)
+            .filter(Boolean)
+            .join(' + ') +
+          '</p>'
+        : body) +
+      '</div><canvas width="680" height="680"></canvas></section>'
+  else if (k === 'watch' || k === 'memory')
+    body =
+      '<section><div>' +
+      (result ? resultInfo(s) : body) +
+      '</div>' +
+      (s.grid
+        ? grid(
+            s.grid,
+            result ? (s.mode === 3 ? [0, 1, 2] : [s.mode === 1 ? s.grid.indexOf(s.key) : s.key]) : [],
+          )
+        : '') +
+      '</section>'
+  else if (k === 'first' || k === 'port') body += bins(s, s.counts || s.initial)
+  else if (k === 'art')
+    body =
+      '<section><div>' +
+      (result
+        ? resultInfo(s) + '<p class="small">' + esc(s.author) + ' · The Met ' + s.art + '</p>'
+        : body + '<p class="mosaic" id="pts"></p><p>手機鎖分再回答 / Lock first, then answer</p>') +
+      '</div><div id="art"></div></section>'
+  else if (k === 'guess' && result) {
+    const chain = s.chains[page]
+    body =
+      heading([teamName(page) + ' 隊 · ' + chain.word[0], 'Team ' + teamName(page) + ' · ' + chain.word[1]]) +
+      '<div class="row">' +
+      chain.images.map(() => '<canvas width="500" height="500"></canvas>').join('') +
+      '</div><p>' +
+      bi(chain.guess || ['未作答', 'No answer']) +
+      '</p>'
+  } else if (s.options) {
+    body = result
+      ? resultInfo(s) + '<p>' + s.distribution.map((n, i) => letters[i] + ' · ' + n).join('　　 ') + '</p>'
+      : body +
+        '<div class="list">' +
+        s.options.map((x, i) => '<div><b>' + letters[i] + '</b><span>' + bi(x) + '</span></div>').join('') +
+        '</div>'
+  } else if (k === 'stake')
+    body +=
+      '<p>' +
+      bi([
+        '等機率返還投入額的 0、0.5、1.5 或 2 倍。',
+        'Equal odds of returning 0, 0.5, 1.5 or 2 times your stake.',
+      ]) +
+      '</p>'
+  else if (k === 'paint' && s.phase === 'retry')
+    body = heading(['還有隊伍沒交畫，請重開這一棒。', 'Missing drawings. Restart this leg.'])
+  const label = s.paused
+    ? '暫停 / Paused'
+    : s.phase === 'sealed'
+      ? '已收題 / Closed'
+      : s.phase === 'end'
+        ? '完場 / End'
+        : result
+          ? '結算 / Result'
+          : '已收 / Received　' + s.received + ' / ' + s.total
+  return (
+    '<div class="board"><header>' +
+    mark +
+    '<span>' +
+    titles[k].join('　/　') +
+    '</span><b>' +
+    (s.round || '') +
+    (s.unlock ? ' · 抽卡題 / Card' : '') +
+    '</b><time class="timer"></time></header>' +
+    body +
+    '<div class="strip"><span>' +
+    label +
+    '</span><span>在線 / Online ' +
+    s.online +
+    ' / ' +
+    s.present +
+    '</span></div></div>'
+  )
+}
+export function stageGraphics(s, ms, page) {
+  const result = s.phase === 'result'
+  if (s.kind === 'cube') {
+    const c = $('#stage canvas')
+    if (c) {
+      c.style.visibility = !result && s.hide && ms > 15000 ? 'hidden' : 'visible'
+      cubes(c, s.heights, ms / 1000)
+    }
+  }
+  if (s.kind === 'intro') {
+    const el = $('#story'),
+      i = Math.min(2, Math.floor(ms / 4000))
+    if (el && el.dataset.index !== String(i)) {
+      el.dataset.index = i
+      el.innerHTML = heading(story[i])
+    }
+  }
+  if (s.kind === 'guess' && result && s.chains) {
+    document.querySelectorAll('#stage canvas').forEach((c, i) => {
+      if (!c.dataset.loaded) {
+        picture(c, s.chains[page].images[i], false)
+        c.dataset.loaded = '1'
+      }
+    })
+  }
+  if (s.kind === 'art' && $('#art')) {
+    const tier = result ? 7 : Math.min(7, Math.floor(ms / 2000))
+    if ($('#art').dataset.level === String(tier)) return
+    const c = pixel(s.art, tier),
+      ratio = c.width / c.height
+    c.className = 'pixel'
+    c.style.width = Math.min(48, 32 * ratio) + 'cqw'
+    c.style.height = Math.min(32, 48 / ratio) + 'cqw'
+    $('#art').dataset.level = tier
+    $('#art').replaceChildren(c)
+    if ($('#pts')) $('#pts').textContent = 100 - tier * 10 + ' pts'
+  }
+}
+export function pageCount(s) {
+  if (s.chains) return s.chains.length
+  if (rankKinds.includes(s.kind)) return Math.ceil(s.players.length / 10)
+  return 1
+}
+export function mobile(s, lang, d) {
+  const k = s.kind
+  const t = (zh, en) => (lang ? en : zh)
+  const local = (pair) => esc(pair[+lang])
+  const h = (a) => '<h2>' + local(a) + '</h2>'
+  const text = (a) => '<p>' + local(a) + '</p>'
+  const line = (a) => '<div class="status">' + local(a) + '</div>'
+  const plain = (v, label) => ({ v, label })
+  const namesById = (i) => s.players.find((p) => p.id === i)?.name
+  const num = () =>
+    '<input id="value" type="number" inputmode="numeric" min="0" max="99" required aria-label="Answer" value="' +
+    esc(d.number) +
+    '">'
+  const submit = '<button class="cta" id="submit" type="submit">' + t('確認送出', 'Submit') + '</button>'
+  function choices(items, mode = '') {
+    return (
+      '<div class="choices-live ' +
+      mode +
+      '">' +
+      items
+        .map(
+          ({ v, label, off }, i) =>
+            '<button type="button" data-i="' +
+            i +
+            '" class="option" aria-pressed="' +
+            d.selection.includes(v) +
+            '" ' +
+            (off ? 'disabled' : '') +
+            '><b>' +
+            (letters[i] ?? i + 1) +
+            '</b><span>' +
+            esc(label) +
+            '</span></button>',
+        )
+        .join('') +
+      '</div>'
+    )
+  }
+  const profile = s.mine
+  let content =
+    '<small>' +
+    local(titles[k]) +
+    '　·　' +
+    (profile.team >= 0 ? esc(teamName(profile.team)) + '　' : '') +
+    esc(profile.name) +
+    '　' +
+    Number(profile.score) +
+    ' pt</small>'
+  if (s.paused) return content + line(['主持人暫停中', 'Paused by host'])
+  if (s.void) return content + line(['本題已取消', 'Question voided'])
+  if (rankKinds.includes(k)) {
+    const f = s.final
+    if (f && profile.mission) content += text(profile.mission)
+    if (f)
+      content +=
+        h([
+          '第 ' + f.rank + ' 名 · ' + profile.score + ' 分',
+          'Rank ' + f.rank + ' · ' + profile.score + ' pts',
+        ]) +
+        text(['個人 ' + f.personal + '　團隊 ' + f.team, 'Individual ' + f.personal + '　Team ' + f.team]) +
+        text([
+          '投入 ' + f.amount + ' × ' + f.mult + '，增減 ' + f.delta,
+          'Stake ' + f.amount + ' × ' + f.mult + ', change ' + f.delta,
+        ]) +
+        text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus])
+    return (
+      content +
+      '<div class="ranks">' +
+      s.players
+        .map(
+          (p) =>
+            '<div><span>' +
+            Number(p.rank) +
+            '　' +
+            esc(p.name) +
+            '</span><b>' +
+            Number(p.score) +
+            '</b></div>',
+        )
+        .join('') +
+      '</div>'
+    )
+  }
+  if (k === 'teams')
+    return (
+      content +
+      h(['你在 ' + teamName(profile.team) + ' 隊', 'You are on team ' + teamName(profile.team)]) +
+      '<p>' +
+      names(s, s.teams[profile.team]) +
+      '</p>'
+    )
+  if (s.phase === 'result') {
+    if (profile.mission) content += text(profile.mission)
+    if (k === 'port' && s.value !== undefined)
+      content += text(['最終選擇 · ' + letters[s.value] + ' 港', 'Final choice · Port ' + letters[s.value]])
+    if (s.gain !== undefined) content += h(['本題 · ' + s.gain + ' 原始分', 'Raw points · ' + s.gain])
+    if (s.options || s.word || k === 'memory' || k === 'cube') {
+      content += text([0, 1].map((i) => ['正解　', 'Answer　'][i] + answerText(s)[i]))
+      if (s.value !== undefined && s.options)
+        content += text([0, 1].map((i) => ['已選　', 'Your pick　'][i] + s.options[s.value][i]))
+    }
+    if (s.why) content += text(s.why)
+    if (s.source) content += text(s.source)
+    if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
+    if (s.verse && Object.hasOwn(refs, s.verse))
+      content +=
+        '<a target="_blank" rel="noopener" href="https://www.bible.com/' +
+        (lang ? 'bible/111/' + s.verse + '.NIV' : 'zh-TW/bible/compare/' + s.verse) +
+        '">' +
+        t('對照經文', 'Read NIV') +
+        ' ↗</a>'
+    if (profile.cards?.length)
+      content += text([0, 1].map((i) => profile.cards.map((key) => cards[key][i]).join(' · ')))
+    return content + line(['等待下一步', 'Waiting for host'])
+  }
+  if (s.phase !== 'play') return content + line(['已收題，請看大螢幕', 'Closed. Watch the screen.'])
+  if (k === 'intro') return content + h(['請看大螢幕', 'Watch the big screen'])
+  if (s.done) return content + line(['已收到，請等待揭曉', 'Received. Waiting for results.'])
+  if (s.offer?.length === 0) return content + line(['本輪沒有抽卡資格', 'No card this round'])
+  if (s.unlock) content += text(['本題答對可選能力卡', 'Correct answer unlocks a card'])
+  if (s.clues) for (const clue of s.clues) content += text(clue)
+  if (s.used) content += text(cards[s.used])
+  if (s.hint) content += text(s.hint)
+  if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
+  if (k === 'offer' && s.offer?.length && !s.can)
+    content += text([0, 1].map((i) => s.offer.map((key) => cards[key][i]).join(' · ')))
+  if (!s.can) {
+    if (s.focus) content += '<img id="focus" class="answerpic" alt="">'
+    if (s.options && k !== 'guess')
+      content +=
+        '<ol type="A">' +
+        s.options
+          .map(
+            (pair, i) =>
+              '<li>' + (s.disabled?.includes(i) ? '<del>' + local(pair) + '</del>' : local(pair)) + '</li>',
+          )
+          .join('') +
+        '</ol>'
+    return (
+      content +
+      h(prompt(s)) +
+      line(s.rep ? ['由 ' + s.rep + ' 提交', 'Submitting: ' + s.rep] : ['請看大螢幕', 'Watch the screen'])
+    )
+  }
+  if (s.allowed?.length)
+    content +=
+      '<div class="row">' +
+      s.allowed
+        .map(
+          (key) =>
+            '<button type="button" class="ability" data-use="' +
+            esc(key) +
+            '">' +
+            t('使用 ', 'Use ') +
+            local(cards[key]) +
+            '</button>',
+        )
+        .join('') +
+      '</div>'
+  if (k === 'art' && !s.pts)
+    return (
+      content +
+      h(prompt(s)) +
+      '<img id="focus" class="answerpic" alt="">' +
+      text(['鎖定後有五秒作答。', 'Answer within five seconds of locking.']) +
+      '<button class="cta" type="button" id="freeze"></button>'
+    )
+  if (k === 'art' && s.pts) content += '<strong>' + Number(s.pts) + ' pts</strong>'
+  if (k === 'paint') {
+    if (s.image)
+      return (
+        content +
+        text(['記住畫面，稍後重畫', 'Memorize, then redraw']) +
+        '<canvas width="500" height="500"></canvas>'
+      )
+    return (
+      content +
+      h(s.prompt || ['憑記憶重畫', 'Redraw from memory']) +
+      '<canvas width="500" height="500"></canvas><button type="button" id="undo">' +
+      t('復原', 'Undo') +
+      '</button>' +
+      submit
+    )
+  }
+  if (s.image) content += '<canvas width="500" height="500"></canvas>'
+  content += h(prompt(s))
+  if (k === 'cube') return content + num() + submit
+  let items = [],
+    mode = ''
+  if (k === 'mission') {
+    items = [
+      plain('observe', t('觀察者 · 方塊、記憶各對一題', 'Observer · Solve a cube and a memory puzzle')),
+      plain('risk', t('冒險者 · 兩次在 A 或 B 港得分', 'Explorer · Score in A or B twice')),
+      ...s.targets.map(([id, n]) => plain(id, t('預測前 25% · ', 'Predict top 25% · ') + n)),
+    ]
+  }
+  if (k === 'memory') {
+    mode = 'numpad'
+    items =
+      s.mode === 0 || s.mode === 2
+        ? Array.from({ length: 9 }, (_, i) => plain(i, i + 1))
+        : icons.map((a, i) => plain(i, a[+lang]))
+    if (s.mode === 3) content += '<p id="order"></p>'
+  }
+  if (k === 'port' && s.original !== undefined)
+    content += text(['原選擇 · ' + letters[s.original] + ' 港', 'Your pick · Port ' + letters[s.original]])
+  if (k === 'first' || k === 'port')
+    items = ports.map((v, i) =>
+      plain(
+        i,
+        letters[i] + ' · ' + v + ' pt　' + (s.initial ? s.initial[i] + ' / ' : '') + (s.limits[i] ?? '∞'),
+      ),
+    )
+  if (k === 'stake') {
+    content += text([
+      '等機率返還 0、0.5、1.5、2 倍，未交保留原分。',
+      'Equal odds: 0, 0.5, 1.5 or 2 times the stake. Default: hold.',
+    ])
+    items = s.stakes.map((n) => plain(n, n + '% · ' + Math.round((n * profile.score) / 100) + ' pt'))
+  }
+  if (k === 'draft')
+    items = s.free.map((i) => ({
+      ...plain(i, namesById(i) + (s.legal.includes(i) ? '' : t(' · 比例限制', ' · Balance limit'))),
+      off: !s.legal.includes(i),
+    }))
+  if (k === 'offer') items = s.offer.map((key) => plain(key, cards[key][+lang]))
+  if (s.options) items = s.options.map((a, i) => ({ ...plain(i, a[+lang]), off: s.disabled?.includes(i) }))
+  d.items = items
+  return content + choices(items, k === 'offer' ? 'offers' : mode) + submit
+}

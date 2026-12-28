@@ -1,82 +1,76 @@
 # 天選之夜 The Chosen Night
 
-[完整遊戲規格與 Claude 交接](GAME.md) · [工作進度](STATUS.md) · [雙端前端設計](prototypes/v2/index.html)
+[玩法與雙端規格](GAME.md) · [驗收紀錄](STATUS.md) · [投影與手機樣機](prototypes/v2/index.html) · [操作規範](AGENTS.md)
 
-下載本分支後直接開啟 `prototypes/v2/index.html`，保留旁邊的 CSS、JS 及 PNG。桌面預設左投影右手機，窄螢幕預設手機。底列可切換、跳幕與暫停。用「經文挑戰」選 C、確認、下一幕揭曉、再下一幕選卡。全螢幕投影以方向右鍵推進、P 暫停、Esc 離開。
+電腦投影，手機選繁中或英文，前半個人競賽，後半由暫時落後的玩家組隊。8–40 人進行選秀，2–7 人同隊試玩。預留約 80 分鐘，依現場討論調整。這個分支可直接建置連線版。公開站使用的版本另見 [STATUS](STATUS.md)。
 
-~~~text
-GAME.md              玩法、兩端設計、資料契約及驗收
-prototypes/v2/       目前設計基準，離線單機預演
-prototypes/night.html  舊星盤稿，僅留作比較
+## 先試一場
+
+使用 Node.js 24、Python 3 及 Chrome，在專案根目錄執行以下指令。
+
+~~~sh
+npm ci --ignore-scripts
+npm test
+npm start
 ~~~
 
-## 既有線上版《同行小島》
+同機測試開 [主持頁](http://127.0.0.1:4173/)，按「主持開房」。點房號會另開玩家頁，用兩個獨立分頁加入。**127.0.0.1 只能供本機測試，手機掃這個 QR 會連到手機自己。**
 
-以下操作適用於原有遊戲。新設計尚未取代線上版。
+現場預演要用大家都能連到的網址。若使用 Mac 的可信任區網，可先執行 `npm run build`，再用 `python3 -m http.server 4173 --bind 電腦的區網IPv4 --directory dist`，將「電腦的區網IPv4」換成該電腦的實際位址。用同一個區網位址的 http 網址及 4173 埠開主持頁才會產生正確 QR。這個測試伺服器只供區網預演，結束按 Ctrl+C。僅在信任的網路使用，不要對外開埠。
 
-[開啟遊戲](https://chien0922.github.io/fellowship-games/)　·　[直接編輯題庫](https://github.com/Chien0922/fellowship-games/edit/main/questions.json)　·　[驗收進度](STATUS.md)
+1. 投影顯示房號及 QR。手機可掃碼或輸入六碼，選語言、暱稱、分隊性別。要更正性別，開局前在原分頁重整，保留暱稱再加入。主持人想玩也用手機加入。主持電腦不可休眠或重整。
+2. 開始後鎖定名單。投影看故事、題面與人數。空白鍵收題、揭曉或前進，P 暫停與繼續，也可按畫面下方按鈕。收題前要留意已收人數。已封存的一般題可以在揭曉前取消，會返還該題用掉的卡並重算比重。
+3. 個人榜確認隊數與離線席位。隊長每手 8 秒，逾時從合法人選補位。團隊輪流作答，投影下方可換代表。抽卡題答對後由隊長選一張。傳畫缺件使用「重開未交棒」，保留已交的畫。若沒有可用候補，要等原棒回座。
+4. 最後每人自行決定投入積分。用左右翻頁鈕看榜與回放，手機看個人明細。結束房間前自行截圖。多人同時斷線，先按 P 暫停。手機用原分頁、相同暱稱重新加入。投影在線人數恢復後再按 P 繼續。不要分享仍在使用的房號。
 
-為教會小組與團契設計的原創聚會遊戲。投影看題目，每人用自己的手機作答。網站直接提供遊戲，不必安裝 App。
+主機在瀏覽器記憶體判定與計分。PeerJS Cloud 負責配對，WebRTC 需允許直連，現場要能上網。未設自有 TURN 或雲端資料庫。房主重整無法復原。題庫隨前端公開，適合團契聚會。請用暱稱並避免在畫裡透露個資。
 
-## 主持一場
+## 題庫和私人題包
 
-1. 電腦開啟遊戲，選「我是主持人」。投影 QR Code，手機掃碼或輸入六碼房間碼，用暱稱加入。主持人也想玩就另用手機加入。
-2. 兩人到齊就能出發。完整旅程有五題問答，輕旅行有兩題，其餘關卡相同。開始後不能加入新玩家。
-3. 每步結束後由主持人按「下一步」。可以提前結算，但未送出的作答不計分。每題限交一次，畫作也要記得按送出。
-4. 結算後可截圖保存。主持人關閉或重新整理頁面就會失去整場資料。中途玩家掉線請在原分頁以原暱稱重連，瀏覽器需允許分頁儲存。已送達的答案保留，未送出的草稿不保留。
+公開題在 [src/deck.js](src/deck.js)。每題使用繁中與英文成對的選項，第一個為正解，進房後由房主洗牌。章節與查核方式見 [規格第七節](GAME.md)。畫作出處見 [館藏清單](src/art/README.md)。
 
-建議活動前在現場用兩支手機先試連。GitHub Pages 提供靜態網頁，PeerJS Cloud 協助配對，遊戲資料由主持人裝置處理。網路仍需允許 WebRTC 直接連線。若連線逾時，可換到相同且允許裝置互通的 Wi-Fi。沒有另設 TURN 中繼或資料庫。請勿公開仍在使用的房間碼，暱稱與圖畫請避免個人資訊。題庫和解答公開，適合輕鬆聚會。
+團契題事前做好即可。主持人在大廳按「私人題包」讀取本機 JSON，1–5 題，檔案上限 64 KB，依題數替換選邊站。每欄依序為繁中、英文，每段 1–90 字，每題 2–4 個不重複選項。以下是虛構統計示例。題目和解說會傳給在場玩家，請勿放原始名單、生日或未同意展示的資訊。免核對出席。不匯入也能玩。
 
-## 修改題目
-
-只換題目請改根目錄 [questions.json](questions.json)。兩位編輯者各自在任務分支修改，先約好各自負責的區段。JSON 請使用半形雙引號，最後一筆後面不加逗號。
-
-| 欄位 | 修改方法 |
-|---|---|
-| quiz | 每題依序填題目、四個不重複的選項、章節或解說。**第一個選項為正解**，遊戲會重新排列。至少保留五題。 |
-| pictures | 每個詞都是一個畫題，也可能出現在猜圖選項。至少四個不同的詞。 |
-| icons | 行囊的圖案。至少九個不同符號，請選手機能顯示的簡短文字。 |
-| supplies | 愛宴心算題的品名與每份單價。至少三組，單價用 1 至 555 的整數，份數由遊戲抽取。 |
-
-例如新增一筆問答時，在 quiz 陣列中放入下列格式，並用逗號和相鄰題目隔開。
-
-```json
-["誰在大魚腹中禱告？", ["約拿", "大衛", "保羅", "亞伯拉罕"], "約拿書 2:1"]
-```
-
-GitHub 的 Actions 會檢查題庫、執行測試並建置。格式測試無法判斷經文和答案是否相符，請另一位同工讀過題目。確認修改合入 main 後，從 GitHub 的 Releases 選擇 Create a new release，指定已驗證的版本，建立新的 v 開頭標籤並發布。接著進入 [Actions 發布頁](https://github.com/Chien0922/fellowship-games/actions/workflows/pages.yml)，按 Run workflow，分支選 main，輸入剛才建立的標籤（例如 v0.1.2）。**只改檔或建標籤還不會更新遊戲**。發布時會核對標籤和 main 指向同一版本。等 publish 通過後重新開房。
-
-## 一場的規則
-
-開場從兩個心願中私選一項。觀察心願要求小屋或尋寶至少答對一項，服事心願要求參與送餐和點燈。完成者在終點多得 20 分。
-
-| 挑戰 | 每人計分 |
-|---|---|
-| 山城瞭望 | 數出四層小屋總數，完全正確 40 分。 |
-| 行囊尋寶 | 先看九宮格，再找指定圖案的原來位置，正確 40 分。 |
-| 分送餐籃 | 送達 10 分，獨自去該碼頭再加 20 分，全碼頭都有送到時參與者各加 10 分。 |
-| 湊足旅費 | 六張票中選三張，總和正確 40 分。 |
-| 愛宴採買 | 計算三項小計的總和，正確 40 分，誤差 1 至 10 元得 20 分。 |
-| 畫一份禮物 | 每人作畫，再猜同隊上一棒的作品。每次猜中，畫家和猜題者各得 20 分。 |
-| 故事快問 | 每題四選一，答對 20 分。解答附參考章節。 |
-
-終局一起點燈。提燈與添油都有人選，參與者各得 20 分。人數再相差不超過一人，各再加 20 分。六人起自動分隊，所有人都有自己的分數，個人同分並列，隊伍另看平均分。
+~~~json
+[
+  {
+    "question": ["哪個英文名首字母較常見？", "Which first initial is more common?"],
+    "choices": [["J", "J"], ["K", "K"]],
+    "explanation": ["J 有 5 筆，K 有 3 筆。", "J occurs five times and K three times."],
+    "source": ["虛構示例，忽略大小寫", "Fictional sample, case insensitive"]
+  }
+]
+~~~
 
 ## 專案導覽
 
-```text
-questions.json          可修改的題目
-src/content.js          時間、玩法文字與心願
-src/game.js             主持端判定、分數與玩家可見資料
-src/app.js              房間、重連、投影、手機操作
-src/index.html          網站入口
-src/style.css           響應式排版
-src/island.svg          原創小島插畫
-tests/                  規則與瀏覽器流程測試
-build.js                產生 dist 網站與相依套件授權
-.github/workflows/      檢查與 GitHub Pages 發布
-```
+~~~text
+GAME.md、STATUS.md         規格及驗收紀錄
+src/app.js                開房、回座、主持控制與手機操作
+src/engine.js、draft.js    房間判定、分隊、計分、個人資料篩選
+src/deck.js、art/          雙語題庫、名畫與來源
+src/views.js、graphics.js  投影與手機畫面、方塊、繪圖、馬賽克
+src/index.html、style.css  網站入口與響應式排版
+prototypes/v2/            主圖、共用舞台樣式與 17 幕離線樣機
+prototypes/night.html     舊星盤稿
+tests/                    規則與瀏覽器流程
+build.js                  建置 dist 並附授權資料
+.github/workflows/        分支檢查與手動發布工作流程
+questions.json、src/content.js、game.js、island.svg   前版資料，沿用洗牌與畫筆驗證
+~~~
 
-使用 Node.js 24 和 Python 3。執行 npm ci --ignore-scripts、npm test、npm start 後開啟 http://127.0.0.1:4173/ 。瀏覽器測試需連網，另開終端機執行 CHANNEL=chrome node tests/party.mjs，或安裝 Playwright Chromium 後省略 CHANNEL。測公網時在命令末尾附上遊戲網址。畫面截圖寫入本機 output/，勿提交。
+## 重跑瀏覽器測試
 
-操作規範見 [AGENTS.md](AGENTS.md)。這個專案自行設計遊戲，不包含其他網站的程式、題庫、音效或後端設定。
+保持 npm start 執行，另開終端機。連線測試會使用 PeerJS 配對及本機 Chrome。每次只跑一場，產物在 output/。30 人為同機多個隔離環境。遇到配對服務波動，最後一條指令可分開驗證本機模擬配對與真實 WebRTC 資料通道。這條指令不驗證線上配對。
+
+~~~sh
+node tests/layout.mjs
+node tests/party.mjs http://127.0.0.1:4173/
+node tests/live.mjs 2 http://127.0.0.1:4173/
+node tests/live.mjs 30 http://127.0.0.1:4173/
+node tests/live.mjs 30 http://127.0.0.1:4173/ heavy
+CHANNEL=chrome node --test tests/preview.mjs
+node tests/live.mjs 30 http://127.0.0.1:4173/ heavy --local-signal
+~~~
+
+離線樣機直接開 `prototypes/v2/index.html`。樣機可跳幕，不開真實房間。原版另見 [main 的操作說明](https://github.com/Chien0922/fellowship-games/blob/main/README.md)。

@@ -1,0 +1,649 @@
+import { shuffle, validDrawing } from './game.js'
+import { sides, scripture, paintings, mixed, words, cards, refs } from './deck.js'
+import { assign, captains, turn, sizes } from './draft.js'
+const random = (a) => a[Math.floor(Math.random() * a.length)]
+const sum = (a) => a.reduce((a, b) => a + b, 0)
+const range = (n) => Array.from({ length: n }, (_, i) => i)
+const between = (v, max) => Number.isInteger(v) && v >= 0 && v < max
+export const cap = {
+  cube: 100,
+  side: 100,
+  memory: 100,
+  port: 100,
+  bible: 100,
+  art: 100,
+  guess: 100,
+  mix: 200,
+}
+const points = { cube: 25, side: 20, memory: 25, port: 25, bible: 25, art: 100, guess: 50, mix: 20 }
+export const teamKinds = ['bible', 'offer', 'art', 'paint', 'guess', 'mix']
+export const time = (g) => Math.max(0, g.paused ?? g.deadline - g.clock())
+const members = (g) => g.players.filter((p) => !p.left)
+const active = (g) => members(g).filter((p) => p.online)
+const online = (g, t) => t.ids.filter((id) => g.players[id].online)
+const leader = (g, t) => t.ids[0]
+export const rank = (list, p, key = 'score') => 1 + list.filter((x) => x[key] > p[key]).length
+const group = (g) => teamKinds.includes(g.r.kind)
+const actor = (g, p) => (group(g) ? p.team : p.id)
+const elapsed = (g) => g.duration - time(g)
+const level = (g) => Math.min(7, Math.floor(elapsed(g) / 2000))
+export function create(players, extra = [], clock = () => performance.now()) {
+  if (players.length < 2 || players.length > 40) throw Error('2–40 players')
+  const plan = []
+  function add(kind, seconds, props = {}) {
+    plan.push({ kind, seconds, ...props })
+  }
+  add('intro', 12)
+  add('mission', 30)
+  ;[20, 25, 30, 30].forEach((sec, i) => {
+    const side = i < 2 ? 3 : 4
+    const heights = range(side ** 2).map(() => Math.floor(Math.random() * (2 + i)) + (i < 2 ? 1 : 0))
+    heights[Math.floor(heights.length / 2)] = i + 2
+    add('cube', sec, { heights, key: sum(heights), hide: i === 3 })
+  })
+  const pool = shuffle(sides())
+  for (const q of shuffle([...pool.slice(0, 5 - extra.length), ...extra])) add('side', 20, q)
+  for (let i = 0; i < 4; i++) {
+    const grid = shuffle(range(12)).slice(0, 9)
+    const [a, b] = shuffle(range(9))
+    const after = [...grid]
+    if (i === 1) after[a] = null
+    if (i === 2) [after[a], after[b]] = [after[b], after[a]]
+    add('watch', 12, { grid, mode: i })
+    add('memory', 20, {
+      mode: i,
+      target: grid[a],
+      after: i === 1 || i === 2 ? after : null,
+      key: i === 3 ? grid.slice(0, 3) : i === 1 ? grid[a] : a,
+      grid,
+    })
+  }
+  for (let i = 0; i < 4; i++) {
+    add('first', 15)
+    add('port', 10)
+  }
+  add('rank', 0)
+  scripture().forEach((q, i) => {
+    add('bible', 25, q)
+    if (i === 3) add('offer', 20, { batch: 1 })
+  })
+  paintings().forEach((q) => add('art', 24, q))
+  for (let i = 0; i < 2; i++) add('relay', 0, { batch: i })
+  mixed().forEach((q, i) => {
+    add('mix', 25, q)
+    if (i === 4) add('offer', 20, { batch: 2 })
+  })
+  add('standings', 0)
+  add('stake', 25)
+  add('reveal', 0)
+  add('end', 0)
+  const g = { players, teams: [], plan, clock, seq: 0, pos: -1, history: [], receipts: new Map() }
+  players.forEach((p, id) => Object.assign(p, { id, team: -1, score: 0, personal: 0, left: false }))
+  advance(g)
+  return g
+}
+function paintPlan(g, batch) {
+  const count = Math.min(4, ...g.teams.map((t) => online(g, t).length))
+  if (count < 2) return []
+  for (const t of g.teams) {
+    const ids = online(g, t)
+    t.line = range(count).map((j) => ids[(batch * 4 + j) % ids.length])
+    t.substitutes = new Map()
+    t.images = []
+    t.word = random(words[batch])
+    t.options = shuffle([t.word, ...shuffle(words[batch].filter((v) => v !== t.word)).slice(0, 3)])
+  }
+  const plan = [{ kind: 'paint', seconds: 45, leg: 0, batch }]
+  for (let i = 1; i < count - 1; i++) plan.push({ kind: 'paint', seconds: 41, leg: i, batch })
+  plan.push({ kind: 'guess', seconds: 20, leg: count - 1, batch })
+  return plan
+}
+function roll(t, batch, relayLength) {
+  const pool = ['cut', 'half', 'retry', 'clue', 'ref']
+  if (batch === 1) pool.push('focus', 'redraw')
+  if (batch === 1 && relayLength >= 3) pool.push('replay')
+  return shuffle(pool.filter((k) => !t.cards.includes(k))).slice(0, 3)
+}
+function offerTeam(t) {
+  return t.canDraw
+}
+function stakeOptions(g, p) {
+  return rank(members(g), p, 'base') <= Math.ceil(members(g).length / 2) ? [0, 20, 50] : [0, 20, 50, 100]
+}
+function begin(g, r) {
+  g.r = r
+  g.seq++
+  g.paused = null
+  g.duration = r.seconds * 1000
+  g.deadline = g.clock() + g.duration
+  g.phase = r.seconds ? 'play' : r.kind === 'end' ? 'end' : 'result'
+  g.answers = new Map()
+  g.used = new Map()
+  g.misses = new Map()
+  g.locks = new Map()
+  g.gains = []
+  g.void = false
+  const kind = r.kind
+  if (kind === 'first') {
+    g.limits = [2, 4, 6, 10].map((n) => Math.max(1, Math.round((active(g).length * n) / 30)))
+    g.initial = new Map()
+  }
+  if (kind === 'standings') for (const p of members(g)) p.base = p.score
+  if (kind === 'offer')
+    for (const t of g.teams)
+      t.offer = t.canDraw ? roll(t, r.batch, Math.min(...g.teams.map((t) => online(g, t).length))) : []
+  if (['bible', 'mix', 'art'].includes(kind))
+    for (const t of g.teams) {
+      if (t.category !== kind) {
+        t.category = kind
+        t.queue = [...t.ids]
+      }
+      t.sender = undefined
+    }
+  if (kind === 'stake') for (const p of members(g)) p.bet = 0
+  if (kind === 'reveal') finish(g)
+}
+export function advance(g, k, drop = false) {
+  if (g.phase && g.phase !== 'result') return false
+  if (g.r?.kind === 'rank') {
+    const players = drop ? active(g) : members(g)
+    if (players.length < 2 || !sizes(players.length).includes(k)) return false
+    if (drop) for (const p of g.players) if (!p.online) p.left = true
+    captains(g, k)
+  }
+  if (g.r?.kind === 'rank' || g.r?.kind === 'draft') {
+    const pick = turn(g)
+    if (pick) {
+      begin(g, { kind: 'draft', seconds: 8, pick })
+      return true
+    }
+    begin(g, { kind: 'teams', seconds: 0 })
+    return true
+  }
+  const r = g.plan[++g.pos]
+  if (!r) return false
+  if (r.kind === 'relay') {
+    const plan = paintPlan(g, r.batch)
+    if (!plan.length) {
+      g.pos--
+      return false
+    }
+    g.plan.splice(g.pos, 1, ...plan)
+  }
+  if (g.r?.kind === 'guess') for (const t of g.teams) t.images = []
+  begin(g, g.plan[g.pos])
+  return true
+}
+export function replayIntro(g) {
+  if (g.r.kind !== 'intro' || g.phase !== 'result') return false
+  begin(g, g.r)
+  return true
+}
+export function changeSender(g, team) {
+  if (!['bible', 'mix', 'art'].includes(g.r.kind) || g.phase !== 'play' || g.answers.has(team)) return false
+  const t = g.teams[team]
+  if (!t || online(g, t).length < 2) return false
+  const id = rep(g, t)
+  t.queue.push(...t.queue.splice(t.queue.indexOf(id), 1))
+  return true
+}
+export function pause(g) {
+  if (g.phase !== 'play') return false
+  if (g.paused === null) g.paused = time(g)
+  else {
+    g.deadline = g.clock() + g.paused
+    g.paused = null
+  }
+  return true
+}
+function rep(g, t) {
+  if (g.r.kind === 'offer') return leader(g, t)
+  if (['paint', 'guess'].includes(g.r.kind)) {
+    const id = t.line[g.r.leg]
+    if (g.players[id].online) return id
+    return online(g, t).find(
+      (i) => !t.line.includes(i) && (!t.substitutes.has(i) || t.substitutes.get(i) === g.r.leg),
+    )
+  }
+  return t.sender ?? t.queue.find((i) => g.players[i].online)
+}
+export function eligible(g, p) {
+  if (!p?.online || p.left || g.phase !== 'play') return false
+  const r = g.r
+  if (['watch', 'intro'].includes(r.kind)) return false
+  if (r.kind === 'draft') return p.id === leader(g, g.teams[r.pick.index])
+  if (r.kind === 'port') return g.initial.has(p.id)
+  if (group(g)) {
+    const t = g.teams[p.team]
+    if (!t || rep(g, t) !== p.id) return false
+    if (r.kind === 'offer') return offerTeam(t)
+    if (r.kind === 'guess') return !!t.images.at(-1)
+  }
+  return true
+}
+function abilities(g, t) {
+  const r = g.r
+  if (g.used.has(t.id)) return []
+  return t.cards.filter((k) => {
+    if (k === 'focus') return r.kind === 'art' && !g.locks.has(t.id) && elapsed(g) < 19000
+    if (k === 'redraw') return r.kind === 'offer' && r.batch === 2 && t.canDraw
+    if (k === 'replay') return r.kind === 'paint' && r.leg > 0 && elapsed(g) < 6000
+    if (!['bible', 'mix', 'art'].includes(r.kind) || (r.kind === 'art' && !g.locks.has(t.id))) return false
+    if (k === 'ref') return !!r.ref
+    if (k === 'clue') return !!r.hint
+    return r.options.length === 4
+  })
+}
+function hiddenFor(g, t) {
+  const key = g.used.get(t.id)
+  if (key === 'retry' && g.misses.has(t.id)) return [g.misses.get(t.id)]
+  if (!['half', 'cut'].includes(key)) return []
+  return t.disabled
+}
+function costs(g, t, k) {
+  t.cards.splice(t.cards.indexOf(k), 1)
+  g.used.set(t.id, k)
+  if (k === 'redraw') {
+    const same = roll(t, 2)
+    if (same.every((v) => t.offer.includes(v)))
+      same[0] = random(['cut', 'half', 'retry', 'clue', 'ref'].filter((x) => !t.offer.includes(x)))
+    t.offer = same
+  }
+  if (['cut', 'half'].includes(k))
+    t.disabled = shuffle(range(4).filter((i) => i !== g.r.key)).slice(0, k === 'cut' ? 1 : 2)
+}
+function valid(g, p, v) {
+  const r = g.r,
+    t = g.teams[p.team]
+  switch (r.kind) {
+    case 'mission':
+      return v === 'observe' || v === 'risk' || (between(v, g.players.length) && p.id !== v)
+    case 'cube':
+      return between(v, 100)
+    case 'memory':
+      return r.mode === 3
+        ? Array.isArray(v) && v.length === 3 && new Set(v).size === 3 && v.every((x) => between(x, 12))
+        : between(v, r.mode === 1 ? 12 : 9)
+    case 'first':
+    case 'port':
+      return between(v, 5)
+    case 'draft':
+      return r.pick.ids.includes(v)
+    case 'offer':
+      return t.offer.includes(v)
+    case 'paint':
+      return (!r.leg || elapsed(g) >= (g.used.get(t.id) === 'replay' ? 9000 : 6000)) && validDrawing(v)
+    case 'guess':
+      return between(v, 4)
+    case 'stake':
+      return stakeOptions(g, p).includes(v)
+    default:
+      return between(v, r.options.length) && (!t || !hiddenFor(g, t).includes(v))
+  }
+}
+// Only the transport's bound player index is authoritative. No host command enters here.
+export function submit(g, id, msg) {
+  return receive(g, id, msg) === null
+}
+// Retain a compact submission fingerprint, never the drawing itself after replay.
+function signature(msg) {
+  const data = JSON.stringify([msg.seq, msg.type, msg.value])
+  if (data.length <= 96 && !Array.isArray(msg.value?.[0])) return data
+  let a = 0,
+    b = 0
+  for (let i = 0; i < data.length; i++) {
+    a = Math.imul(a ^ data.charCodeAt(i), 16777619)
+    b = (Math.imul(b, 31) + data.charCodeAt(i)) | 0
+  }
+  return [data.length, a, b].join(':')
+}
+export function receive(g, id, msg) {
+  const p = g.players[id]
+  if (!p?.online || p.left) return 'OFFLINE'
+  if (!msg || !Number.isSafeInteger(msg.seq)) return 'WRONG_PHASE'
+  if (
+    typeof msg.uid !== 'string' ||
+    !/^[-a-z0-9]{1,64}$/i.test(msg.uid) ||
+    !['submit', 'lock', 'use'].includes(msg.type)
+  )
+    return 'INVALID'
+  const v = msg.value
+  if (msg.type === 'lock' && v !== null) return 'INVALID'
+  if (msg.type === 'use' && typeof v !== 'string') return 'INVALID'
+  if (
+    msg.type === 'submit' &&
+    !Number.isInteger(v) &&
+    typeof v !== 'string' &&
+    !(Array.isArray(v) && v.length === 3 && v.every(Number.isInteger)) &&
+    !validDrawing(v)
+  )
+    return 'INVALID'
+  if (typeof v === 'string' && v.length > 24) return 'INVALID'
+  const key = id + ':' + msg.uid,
+    seen = g.receipts.get(key),
+    payload = signature(msg)
+  if (seen) return seen.payload === payload ? seen.reason : 'DUPLICATE'
+  if (g.receipts.size >= 40000) return 'FULL'
+  const reason = msg.seq === g.seq ? applyCommand(g, p, msg) : 'WRONG_PHASE'
+  g.receipts.set(key, { payload, reason })
+  return reason
+}
+function applyCommand(g, p, msg) {
+  const r = g.r,
+    t = g.teams[p.team]
+  const a = actor(g, p),
+    v = msg.value
+  if (g.paused !== null || g.phase !== 'play') return 'WRONG_PHASE'
+  if (!time(g)) return 'LATE'
+  if (!eligible(g, p)) return 'FORBIDDEN'
+  if (g.answers.has(a)) return 'DUPLICATE'
+  if (r.kind === 'art' && g.locks.has(a) && elapsed(g) >= g.locks.get(a).at + 5000) return 'LATE'
+  if (msg.type === 'use') {
+    if (!group(g) || !abilities(g, t).includes(v)) return 'FORBIDDEN'
+    costs(g, t, v)
+  } else if (msg.type === 'lock') {
+    if (r.kind !== 'art' || g.locks.has(a)) return 'INVALID'
+    if (elapsed(g) >= 19000) return 'LATE'
+    g.locks.set(a, { at: elapsed(g), pts: 100 - level(g) * 10 })
+  } else if (msg.type === 'submit') {
+    if ((r.kind === 'art' && !g.locks.has(a)) || !valid(g, p, v)) return 'INVALID'
+    if (g.used.get(a) === 'retry' && !g.misses.has(a) && v !== r.key) g.misses.set(a, v)
+    else {
+      g.answers.set(a, v)
+      if (['bible', 'mix', 'art'].includes(r.kind)) t.sender = p.id
+      if (r.kind === 'paint') t.substitutes.set(p.id, r.leg)
+    }
+  } else return 'INVALID'
+  return null
+}
+function count(map) {
+  return range(5).map((i) => [...map.values()].filter((v) => v === i).length)
+}
+function gain(g, i, v) {
+  const r = g.r
+  if (v === undefined) return 0
+  if (r.kind === 'port') {
+    const n = count(g.answers)[v]
+    return n > (g.limits[v] ?? Infinity) ? 0 : [25, 18, 12, 7, 3][v]
+  }
+  if (r.kind === 'guess') return g.teams[i].options[v] === g.teams[i].word ? 50 : 0
+  if (JSON.stringify(v) !== JSON.stringify(r.key)) return 0
+  return r.kind === 'art' ? g.locks.get(i).pts : points[r.kind]
+}
+function refreshScores(g) {
+  const totals = (i, team) =>
+    Object.entries(cap).reduce((s, [k, max]) => {
+      if (teamKinds.includes(k) !== team) return s
+      const rounds = g.history.filter((h) => h.kind === k)
+      const divisor =
+        g.plan.filter((r) => r.kind === k).length - g.plan.filter((r) => r.kind === k && r.void).length
+      const n = k === 'guess' ? 2 - g.plan.filter((r) => r.kind === 'guess' && r.void).length : divisor
+      return s + (n ? Math.round((sum(rounds.map((h) => h.gains[i] || 0)) * max) / (n * points[k])) : 0)
+    }, 0)
+  for (const t of g.teams) t.score = totals(t.id, true)
+  for (const p of members(g)) {
+    p.personal = totals(p.id, false)
+    p.score = p.personal + (g.teams[p.team]?.score || 0)
+  }
+}
+export function seal(g) {
+  if (g.phase !== 'play' || g.paused !== null) return false
+  if (g.r.kind === 'stake') for (const p of members(g)) if (!p.online || !p.base) g.answers.set(p.id, 0)
+  if (['bible', 'mix', 'art'].includes(g.r.kind))
+    for (const t of g.teams) {
+      const sender = rep(g, t)
+      if (sender !== undefined) t.queue.push(...t.queue.splice(t.queue.indexOf(sender), 1))
+    }
+  if (g.r.kind === 'port') for (const [id, v] of g.initial) if (!g.answers.has(id)) g.answers.set(id, v)
+  if (g.r.kind === 'paint' && g.teams.some((t) => !g.answers.has(t.id))) {
+    g.phase = 'retry'
+    return true
+  }
+  g.phase = 'sealed'
+  return true
+}
+export function retryPaint(g) {
+  if (g.phase !== 'retry') return false
+  const sent = g.answers
+  for (const [id, key] of g.used) if (!sent.has(id)) g.teams[id].cards.push(key)
+  begin(g, g.r)
+  g.answers = sent
+  return true
+}
+export function reveal(g, voided = false) {
+  if (g.phase !== 'sealed') return false
+  const r = g.r,
+    kind = r.kind
+  if (voided) {
+    if (
+      !points[kind] ||
+      kind === 'guess' ||
+      (kind === 'cube' && g.plan.filter((x) => x.kind === 'cube' && !x.void).length < 2) ||
+      (kind === 'memory' && g.plan.filter((x) => x.kind === 'memory' && !x.void).length < 2) ||
+      (kind === 'port' && g.plan.filter((x) => x.kind === 'port' && !x.void).length <= 2)
+    )
+      return false
+    for (const [id, key] of g.used) g.teams[id].cards.push(key)
+    g.void = r.void = true
+    refreshScores(g)
+  } else if (points[kind]) {
+    g.gains = (group(g) ? g.teams : g.players).map((_, i) => gain(g, i, g.answers.get(i)))
+    g.history.push({ kind, seq: g.seq, gains: g.gains })
+    refreshScores(g)
+  }
+  if (kind === 'mission') for (const p of g.players) p.mission = g.answers.get(p.id)
+  if (kind === 'first') g.initial = new Map(g.answers)
+  if (kind === 'draft') {
+    const pick = r.pick
+    assign(g, g.answers.get(leader(g, g.teams[pick.index])) ?? random(pick.ids), pick.index)
+    g.turn++
+  }
+  if (kind === 'paint') for (const t of g.teams) t.images.push(g.answers.get(t.id))
+  if (['bible', 'mix'].includes(kind)) for (const t of g.teams) t.canDraw = !g.void && g.gains[t.id] > 0
+  if (kind === 'offer')
+    for (const t of g.teams)
+      if (t.canDraw) {
+        t.cards.push(g.answers.get(t.id) ?? t.offer[0])
+        t.canDraw = false
+      }
+  if (kind === 'stake') for (const p of members(g)) p.bet = g.answers.get(p.id) ?? 0
+  g.phase = 'result'
+  return true
+}
+function finish(g) {
+  const players = members(g)
+  for (const p of players) {
+    const wins = (k) => g.history.filter((h) => h.kind === k && h.gains[p.id] > 0)
+    const target = players.find((t) => t.id === p.mission)
+    const ok =
+      p.mission === 'observe'
+        ? wins('cube').length && wins('memory').length
+        : p.mission === 'risk'
+          ? wins('port').filter((h) => h.gains[p.id] >= 18).length >= 2
+          : target && rank(players, target, 'base') <= Math.ceil(players.length / 4)
+    const amount = Math.round((p.base * p.bet) / 100),
+      mult = amount ? random([0, 0.5, 1.5, 2]) : 1
+    p.delta = Math.round(amount * mult) - amount
+    p.bonus = ok ? 60 : 0
+    p.amount = amount
+    p.mult = mult
+    p.score = p.base + p.delta + p.bonus
+  }
+}
+// Construct a fresh allow-listed view per recipient. Never spread a player, team or round.
+export function screen(g, id = null) {
+  const p = g.players[id],
+    host = id === null,
+    r = g.r,
+    k = r.kind
+  if (!host && (!p || p.left)) return { phase: 'removed' }
+  const t = g.teams[p?.team],
+    a = host ? null : actor(g, p)
+  const result = g.phase === 'result' && !g.void
+  const rounds = g.plan.filter((x) => x.kind === k)
+  const out = {
+    round: rounds.length > 1 ? rounds.indexOf(r) + 1 + '/' + rounds.length : '',
+    phase: g.phase,
+    seq: g.seq,
+    kind: k,
+    duration: g.duration,
+    left: time(g),
+    paused: g.paused !== null,
+    void: g.void,
+    received: g.answers.size,
+    done: g.answers.has(a),
+    can: !host && eligible(g, p),
+    total: 0,
+  }
+  if (host) {
+    out.total =
+      k === 'draft'
+        ? 1
+        : group(g)
+          ? g.teams.filter((t) => k !== 'offer' || t.canDraw).length
+          : members(g).filter((p) => eligible(g, p)).length
+    if (k === 'rank' || k === 'teams')
+      out.minority = Math.min(...['m', 'f'].map((v) => members(g).filter((p) => p.gender === v).length))
+    out.online = active(g).length
+    out.present = members(g).length
+    out.remaining = g.plan
+      .slice(g.pos + 1)
+      .reduce((n, x) => n + x.seconds + (x.kind === 'relay' ? 150 : 0), 0)
+  }
+  if (p) {
+    out.mine = { id, name: p.name, score: p.score, team: p.team }
+    if (p.mission !== undefined)
+      out.mine.mission =
+        typeof p.mission === 'number'
+          ? ['預言者 · ' + g.players[p.mission].name, 'Predict · ' + g.players[p.mission].name]
+          : p.mission === 'observe'
+            ? ['觀察者', 'Observer']
+            : ['冒險者', 'Explorer']
+    if (r.clues && g.phase === 'play') {
+      const all = online(g, t)
+      out.clues = r.clues.filter((_, i) => all[i % all.length] === id)
+    }
+    if (t) {
+      out.mine.cards = [...t.cards]
+      if (group(g)) out.rep = g.players[rep(g, t)]?.name
+      if (out.can && !out.done) out.allowed = abilities(g, t)
+      out.used = g.used.get(a)
+      if (out.used === 'clue') out.hint = r.hint
+      if (out.used === 'ref') out.ref = refs[r.ref]
+      out.disabled = hiddenFor(g, t)
+    }
+  }
+  if (['rank', 'teams', 'draft', 'standings', 'end', 'reveal'].includes(k)) {
+    out.players = members(g)
+      .map((q) => ({
+        id: q.id,
+        name: q.name,
+        score: q.score,
+        online: q.online,
+        team: q.team,
+        rank: rank(members(g), q),
+        ...(k === 'reveal' || k === 'end' ? { base: q.base, delta: q.delta, bonus: q.bonus } : {}),
+      }))
+      .sort((a, b) => a.rank - b.rank)
+    out.teams = g.teams.map((s) => ({ id: s.id, score: s.score, ids: s.ids.slice() }))
+  }
+  if (k === 'mission' && p)
+    out.targets = members(g)
+      .filter((q) => q !== p)
+      .map((q) => [q.id, q.name])
+  if (k === 'draft') {
+    out.team = r.pick.index
+    if (out.can) {
+      out.legal = r.pick.ids.slice()
+      out.free = r.pick.free.slice()
+    }
+  }
+  if (k === 'cube' && host) {
+    out.heights = r.heights
+    out.hide = r.hide
+  }
+  if (k === 'watch' && host) {
+    out.grid = r.grid
+    out.mode = r.mode
+  }
+  if (k === 'memory') {
+    out.mode = r.mode
+    if (r.mode === 0 || r.mode === 2) out.target = r.target
+    if (host) out.grid = result ? r.grid : r.after
+  }
+  if (k === 'first' || k === 'port') out.limits = g.limits
+  if (k === 'port') {
+    out.initial = count(g.initial)
+    if (p) out.original = g.initial.get(p.id)
+    if (result) out.counts = count(g.answers)
+  }
+  if (r.q) {
+    out.q = r.q
+    out.unlock = g.plan[g.pos + 1]?.kind === 'offer'
+    if (k !== 'art' || result || g.locks.has(a)) out.options = r.options
+    if (result) {
+      out.ref = refs[r.ref]
+      out.why = r.why
+      out.source = r.source
+      out.verse = r.ref
+    }
+  }
+  if (k === 'art') {
+    if (host || result) out.art = r.id
+    if (result) out.author = r.author
+    if (g.locks.has(a)) {
+      const lock = g.locks.get(a)
+      out.pts = lock.pts
+      out.answerLeft = Math.max(0, 5000 + lock.at - elapsed(g))
+    }
+  }
+  if (k === 'offer' && t && g.phase === 'play') out.offer = t.offer
+  if (k === 'paint') {
+    out.leg = r.leg
+    if (out.can && !out.done && g.phase === 'play') {
+      t.substitutes.set(id, r.leg)
+      if (!r.leg) out.prompt = t.word
+      else {
+        out.viewUntil = out.used === 'replay' ? 9000 : 6000
+        if (elapsed(g) < out.viewUntil) out.image = t.images.at(-1)
+      }
+    }
+  }
+  if (k === 'guess') {
+    if (out.can && !out.done && g.phase === 'play') {
+      out.image = t.images.at(-1)
+      out.options = t.options
+    }
+    if (result && host)
+      out.chains = g.teams.map((t) => ({
+        images: t.images,
+        word: t.word,
+        guess: t.options[g.answers.get(t.id)],
+      }))
+    if (result && t) out.word = t.word
+  }
+  if (k === 'stake' && p) out.stakes = p.base ? stakeOptions(g, p) : [0]
+  if (result && points[k]) {
+    out.key = r.key
+    if (host) {
+      out.gains = g.gains
+      if (r.options)
+        out.distribution = r.options.map((_, i) => [...g.answers.values()].filter((v) => v === i).length)
+    } else {
+      out.gain = g.gains[a]
+      out.value = g.answers.get(a)
+    }
+  }
+  if (k === 'end' && p)
+    out.final = {
+      personal: p.personal,
+      team: t.score,
+      amount: p.amount,
+      mult: p.mult,
+      delta: p.delta,
+      bonus: p.bonus,
+      mission: p.mission,
+      rank: rank(members(g), p),
+    }
+  return out
+}

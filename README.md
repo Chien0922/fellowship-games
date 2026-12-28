@@ -1,5 +1,9 @@
 # 同行小島
 
+[雙語設計討論稿](prototypes/night.html) · [投影與手機分工](STATUS.md#雙語原型交接)
+
+下載 `prototypes/night.html` 後直接用瀏覽器開啟。輸入測試暱稱、選擇語言及性別，播放開場。第一題選 B 可進入能力三選一。
+
 [開啟遊戲](https://chien0922.github.io/fellowship-games/)　·　[直接編輯題庫](https://github.com/Chien0922/fellowship-games/edit/main/questions.json)　·　[驗收進度](STATUS.md)
 
 為教會小組與團契設計的原創聚會遊戲。投影看題目，每人用自己的手機作答。網站直接提供遊戲，不必安裝 App。

@@ -141,9 +141,9 @@ function renderPhone(){
   if(document.body.dataset.view==='stage'){phone.replaceChildren();return}
   phone.lang=en?'en':'zh-Hant'
   const expired=seconds[step]&&elapsed>=phoneLimit()&&!locked
-  const title=document.body.dataset.view==='phone'?'<h1>'+mark+'</h1>':mark
+  const title=step===0?'<span class="brand">'+emblem+' Campus Fellowship</span>':document.body.dataset.view==='phone'?'<h1>'+mark+'</h1>':mark
   phone.innerHTML='<header>'+title+'<button id="toggle">'+tr('English','繁體中文')+'</button></header>'+
-    (step===0?'<img class="banner" src="spotlight.svg" alt="">':'')+
+    (step===0?'<div class="poster"><div><section><h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></section></div>'+art+'</div>':'')+
     '<form><small>'+tr('單機預演','Offline demo')+'　407 216　<time></time></small>'+
     (paused?big(tr('主持人已暫停','Paused')):expired?big(tr('時間到','Time is up')):playerBody())+'</form>'
   const form=$('form')

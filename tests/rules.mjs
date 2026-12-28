@@ -17,6 +17,16 @@ try {
       await page.screenshot({ path: 'output/rules/home.png' })
     }
     if (width === 320) await page.click('#language')
+    const poster = page.locator('.poster')
+    assert.equal(await poster.locator('h1').textContent({ timeout: 2000 }), '天選之夜')
+    assert.equal(await poster.locator('.wordmark').textContent(), 'THE CHOSEN NIGHT')
+    assert(await poster.locator('.art').evaluate(async (img) => {
+      await img.decode()
+      return img.naturalWidth > 0
+    }))
+    const title = await poster.locator('h1').boundingBox()
+    const art = await poster.locator('.art').boundingBox()
+    assert(title.x + title.width <= art.x, 'title and cards sit side by side')
     await page.click('#rules')
     const dialog = page.locator('dialog')
     const n = await dialog.locator('option').count()

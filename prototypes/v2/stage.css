@@ -53,7 +53,16 @@ time{color:var(--signal);font-variant-numeric:tabular-nums;font-weight:bold;font
 #player header{display:flex;align-items:center;justify-content:space-between;padding:8px 5cqw;font-size:14px;background:var(--ink);color:var(--paper);border-bottom:1px solid #ac905d}
 #player .brand{font-size:14px;letter-spacing:0}
 #player form{display:flex;flex-direction:column;flex:1;gap:13px;padding:6cqw}
-#player .banner{width:100%;height:44cqw;object-fit:contain;background:radial-gradient(ellipse at 50% 20%,#1e3960,var(--ink));object-position:center;}
+#player:has(.poster){background:var(--ink);color:var(--paper)}
+#player:has(.poster) header{border:0;padding-block:3px}
+#player:has(.poster) .brand{font-size:clamp(12px,3.5cqw,15px);gap:.42em}
+#player .poster{flex:none;width:100%;height:auto;aspect-ratio:16/9}
+#player .poster>div{justify-content:center;padding:0 0 0 5.4cqw}
+#player .poster .wordmark{font-size:2.64cqw;letter-spacing:.18em;white-space:nowrap}
+#player .poster+form{border-top:1px solid #ac905d}
+#player .poster+form :is(input,select){background:#111f38;border-color:#61728e;color-scheme:dark}
+#player .poster+form .note{color:var(--blue)}
+#player .poster+form .cta{background:var(--signal);color:var(--ink)}
 #player h2{font:800 clamp(23px,7.6cqw,34px)/1.24 var(--serif)}
 #player p{font-size:clamp(15px,4.6cqw,19px)}
 #player small{font-size:14px;font-weight:600;letter-spacing:.025em}
@@ -86,7 +95,7 @@ body.paused *{animation-play-state:paused!important}
  body[data-view=phone] #player{min-height:calc(100svh - 62px);height:auto;overflow:visible}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-#player h1{font:700 18px var(--sans);letter-spacing:0}
+#player header h1{font:700 18px var(--sans);letter-spacing:0}
 #player h1 .brand{font-size:18px}
 #player time{font-size:16px;float:right;color:var(--signal)}
 .memory b{font-size:3.2cqw;padding:.45cqw}

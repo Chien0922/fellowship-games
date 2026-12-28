@@ -12,6 +12,7 @@ export const emblem =
   '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 0 28 16 16 32 4 16Z M16 3 6.3 16 16 29 25.7 16Z M16 6Q17 15 23 16Q17 17 16 26Q15 17 9 16Q15 15 16 6Z"/></svg>'
 export const mark = '<span class="brand">' + emblem + '天選之夜</span>'
 export const art = '<img class="art" src="./spotlight.svg" alt="">'
+export const titleBlock = '<section><h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></section>'
 export const story = [
   ['燈光亮起，先選一個秘密任務。', 'Lights up. Choose your secret mission.'],
   [
@@ -191,7 +192,8 @@ export function board(s, page = 0) {
     return (
       '<div class="poster"><div>' +
       mark +
-      '<h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></div>' +
+      titleBlock +
+      '</div>' +
       art +
       '</div>'
     )

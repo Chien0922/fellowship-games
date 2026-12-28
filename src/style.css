@@ -296,11 +296,32 @@ footer .file {
 #player .row button {
   border: 1px solid;
 }
-#player .banner {
-  height: clamp(116px, 24svh, 57cqw);
+#player .poster + form .cta {
+  position: static;
 }
-#player h1 {
-  font-family: var(--serif);
+#player .poster + form #lobby {
+  color: var(--signal);
+  font-size: 20px;
+  font-weight: 700;
+}
+@media (max-height: 740px) {
+  #player .poster + form {
+    gap: 8px;
+    padding-block: 12px;
+  }
+}
+@media (max-height: 630px) {
+  #player .poster + form {
+    gap: 6px;
+    padding-block: 8px;
+  }
+  #player .poster + form label {
+    gap: 2px;
+  }
+  #player .poster + form :is(input, select, .cta) {
+    min-height: 44px;
+    padding-block: 6px;
+  }
 }
 #player small {
   letter-spacing: 0;

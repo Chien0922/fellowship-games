@@ -83,6 +83,11 @@ async function join(pl, i, reload = false) {
     await pl.click('form button')
   }
   await pl.waitForSelector(target)
+  if (!reload) {
+    if (i < 2) await pl.screenshot({ path: out + '/waiting-' + i + '.png' })
+    assert.equal(await pl.locator('#player .poster h1').textContent(), '天選之夜')
+    assert.equal(await pl.locator('#player .wordmark').textContent(), 'THE CHOSEN NIGHT')
+  }
 }
 try {
   await p.screenshot({ path: out + '/home.png' })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {start,advance,screen,submit,settle,validDrawing} from '../src/game.js'
+import {start,advance,screen,submit,settle,validDrawing,pack,unpack} from '../src/game.js'
 import {quiz,icons,supplies,pictures,stages} from '../src/content.js'
 const fresh=(n=2)=>start(Array.from({length:n},(_,i)=>({name:'小島'+i,online:true})))
 const unique=a=>new Set(a).size===a.length
@@ -77,4 +77,51 @@ test('心願只回到本人，其他玩家和投影不顯示',()=>{
  }
  assert.match(screen(g,0).players[0].wish,/彼此服事/)
  for(const viewer of [1,null])assert.equal(screen(g,viewer).players[0].wish,undefined)
+})
+test('每一步都存檔還原，畫面、作答和最後分數不變',()=>{
+ let g=fresh(6)
+ const line=i=>[[[i,20],[15,20]]]
+ const restore=()=>{
+  const now=Date.now()
+  const views=v=>[null,0,1,5].map(i=>({...screen(v,i),left:0}))
+  const before=views(g)
+  const copy=unpack(JSON.parse(JSON.stringify(pack(g))),JSON.parse(JSON.stringify(g.players)),now)
+  assert.deepEqual(JSON.parse(JSON.stringify(views(copy))),JSON.parse(JSON.stringify(before)))
+  if(copy.phase==='play')assert.equal(copy.deadline,now+copy.plan[copy.index].seconds*1000)
+  // 同一關接著結算，還原前後的得分必須相同
+  if(g.phase==='play'){
+   const a=structuredClone(g),b=structuredClone(copy)
+   settle(a);settle(b)
+   assert.deepEqual(b.rounds,a.rounds)
+   assert.deepEqual(b.players,a.players)
+  }
+  g=copy
+ }
+ while(g.phase!=='end'){
+  advance(g);restore()
+  if(g.phase==='end')break
+  const {kind,key}=g.plan[g.index]
+  for(let i=0;i<5;i++){
+   const v=({wish:i%2,choice:i%3,light:i%2,count:key,memory:key,budget:key,paint:line(i),guess:g.guesses?.[i].answer,quiz:key?.answer})[kind]
+   if(v!==undefined)submit(g,i,g.index,v)
+   if(i===2)restore()
+  }
+  if(g.answers.size)assert.equal(submit(g,[...g.answers.keys()][0],g.index,0),false)
+  settle(g);restore()
+ }
+ assert.ok(g.players[0].score>200)
+})
+test('猜圖結束後存檔不再帶著畫作',()=>{
+ const g=fresh(40)
+ const drawing=Array.from({length:30},()=>Array.from({length:120},()=>[301,401]))
+ let largest=0
+ while(g.phase!=='end'){
+  advance(g)
+  if(g.plan[g.index]?.kind==='paint')for(let i=0;i<40;i++)assert.ok(submit(g,i,g.index,drawing))
+  settle(g)
+  largest=Math.max(largest,JSON.stringify(pack(g)).length)
+ }
+ // 一般瀏覽器每站約可存 500 萬字元
+ assert.ok(largest<4_000_000,String(largest))
+ assert.ok(JSON.stringify(pack(g)).length<100_000)
 })

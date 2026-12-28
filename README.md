@@ -1,8 +1,18 @@
-# 同行小島
+# 天選之夜 The Chosen Night
 
-[雙語設計討論稿](prototypes/night.html) · [投影與手機分工](STATUS.md#雙語原型交接)
+[完整遊戲規格與 Claude 交接](GAME.md) · [工作進度](STATUS.md) · [雙端前端設計](prototypes/v2/index.html)
 
-下載 `prototypes/night.html` 後直接用瀏覽器開啟。輸入測試暱稱、選擇語言及性別，播放開場。第一題選 B 可進入能力三選一。
+下載本分支後直接開啟 `prototypes/v2/index.html`，保留旁邊的 CSS、JS 及 PNG。桌面預設左投影右手機，窄螢幕預設手機。底列可切換、跳幕與暫停。用「經文挑戰」選 C、確認、下一幕揭曉、再下一幕選卡。全螢幕投影以方向右鍵推進、P 暫停、Esc 離開。
+
+~~~text
+GAME.md              玩法、兩端設計、資料契約及驗收
+prototypes/v2/       目前設計基準，離線單機預演
+prototypes/night.html  舊星盤稿，僅留作比較
+~~~
+
+## 既有線上版《同行小島》
+
+以下操作適用於原有遊戲。新設計尚未取代線上版。
 
 [開啟遊戲](https://chien0922.github.io/fellowship-games/)　·　[直接編輯題庫](https://github.com/Chien0922/fellowship-games/edit/main/questions.json)　·　[驗收進度](STATUS.md)
 

@@ -1,5 +1,7 @@
 import { showRules } from './rules.js'
-import { encodeRoom, decodeRoom } from './room.js'
+import { encodeRoom } from './room.js'
+import { checkpoints } from './checkpoints.js'
+import { watchChannel } from './connection.js'
 import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
 import {
@@ -42,8 +44,11 @@ const peers = new Map(),
   seats = new Map(),
   players = []
 const connected = () => players.filter((p) => p.online)
+const lastSent = new WeakMap()
 const send = (c, data) => {
-  if (c?.open) c.send(data)
+  if (!c?.open) return
+  if (Number.isSafeInteger(data.revision)) lastSent.set(c, data.revision)
+  c.send(data)
 }
 const button = (id, text, disabled = false) =>
   '<button type="button" id="' + id + '" ' + (disabled ? 'disabled' : '') + '>' + esc(text) + '</button>'
@@ -87,7 +92,29 @@ function showError(msg) {
     '<section><h2>' + esc(msg) + '</h2>' + button('again', tr('重新連線', 'Reconnect')) + '</section>'
   click('again', () => location.reload())
 }
-const roomKey = 'chosen-night-host-v1'
+const saves = checkpoints(window)
+let roomKey = saves.tab,
+  nextClock = 0
+function clearCopy(key) {
+  try {
+    saves.remove(key)
+  } catch (e) {
+    console.warn(e.name)
+    storageWarning = '清除失敗，請清除此網站的儲存資料 · Clear this site’s storage.'
+    warning()
+  }
+}
+function disableBackup() {
+  const previous = roomKey
+  roomKey = saves.tab
+  clearCopy(previous)
+}
+function expired() {
+  if (saves.valid(roomKey)) return false
+  disableBackup()
+  warning('本機備份已到期，目前僅保留本分頁 · Backup expired. Keep this tab open.')
+  return true
+}
 let token,
   hosting = false,
   closing = false,
@@ -95,7 +122,8 @@ let token,
 function save() {
   if (!hosting || closing) return
   try {
-    sessionStorage.setItem(
+    expired()
+    saves.write(
       roomKey,
       encodeRoom({
         game,
@@ -111,30 +139,56 @@ function save() {
       }),
     )
   } catch (e) {
+    console.warn(e.name)
     // A stale checkpoint could roll back a received action.
-    remember(roomKey, null)
+    if (roomKey !== saves.tab) {
+      disableBackup()
+      storageWarning = '本機備份失敗，請勿關閉分頁 · Backup failed. Keep this tab open.'
+      warning()
+      return save()
+    }
+    clearCopy(roomKey)
     storageWarning = '無法暫存本場，請勿重整 · Cannot save. Keep this tab open.'
     warning()
   }
 }
 const campus = '<span class="brand">' + emblem + 'Campus Fellowship</span>'
-function home(saved) {
+function home(saved, backups) {
+  const rooms = saved ? [saved, ...backups.filter((b) => b.code !== saved.code)] : backups
+  const choices =
+    rooms.length > 1
+      ? '<select id="restoreRoom" aria-label="選擇房間 · Room">' +
+        rooms.map((r, i) => '<option value="' + i + '">' + esc(r.code) + '</option>').join('') +
+        '</select>'
+      : ''
   app.innerHTML =
     '<article class="home" id="stage"><div class="poster"><div>' +
     campus +
     titleBlock +
     '<div class="actions">' +
-    (saved ? button('resume', '回到房間 · Resume ' + saved.code) : '') +
+    (rooms.length
+      ? '<div class="restore">' +
+        choices +
+        button('resume', '回到房間 · Resume ' + (choices ? '' : rooms[0].code)) +
+        '</div>'
+      : '') +
     button('host', '主持開房 · Host') +
     button('join', '加入房間 · Join') +
     button('rules', '玩法 · Rules') +
     '</div></div>' +
     art +
     '</div></article>'
-  click('resume', () => host(saved))
-  click('host', () => {
-    if (!saved || confirm('另開房間會清除本場暫存，確定繼續？')) host()
-  })
+  function openRoom(source) {
+    if (
+      saved?.key === saves.tab &&
+      source !== saved &&
+      !confirm('切換房間會清除目前分頁的房間暫存，確定繼續？\nReplace the room saved in this tab?')
+    )
+      return
+    host(source)
+  }
+  click('resume', () => openRoom(rooms[Number($('#restoreRoom')?.value || 0)]))
+  click('host', () => openRoom())
   click('join', joinForm)
   click('rules', hostRules)
 }
@@ -177,11 +231,34 @@ function lobby() {
       (n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
       '</span>' +
       button('rules', '玩法 · Rules') +
+      button('backup', roomKey === saves.tab ? '本機備份 · Off' : '本機備份 ✓ On') +
       button('pack', '私人題包 ' + extra.length) +
       '<input type="file" id="file" accept=".json" hidden>' +
       button('full', '全螢幕') +
       button('start', '開始 · Start', n < 2 || loading),
   )
+  click('backup', () => {
+    if (roomKey === saves.tab) {
+      if (!navigator.locks) return warning('瀏覽器無法保護備份，請使用原分頁 · Backup requires Web Locks')
+      if (
+        !confirm(
+          '只在可信任的電腦啟用。此瀏覽器將保存暱稱、性別、作答、畫作、私人題包和回座憑證。使用此瀏覽器的人可復原本場。4 小時後失效，下次開啟清除。確定啟用？\nSave names, gender, answers, drawings, private questions and seat credentials in this browser? Anyone using it can restore the room for 4 hours. Expired data is deleted on next launch.',
+        )
+      )
+        return
+      roomKey = saves.enable(code)
+    } else {
+      if (
+        !confirm(
+          '移除本機備份？本場會繼續，只能在原分頁復原。\nRemove the backup and keep playing in this tab?',
+        )
+      )
+        return
+      disableBackup()
+    }
+    save()
+    lobby()
+  })
   click('pack', () => $('#file').click())
   $('#file').onchange = async (e) => {
     const file = e.target.files[0]
@@ -393,7 +470,7 @@ function hostView() {
     if (!confirm('確認關閉房間？成績不會保存。')) return
     closing = true
     clearTimeout(presenceTimer)
-    remember(roomKey, null)
+    clearCopy(roomKey)
     for (const c of peers.values()) send(c, { phase: 'finished' })
     window.onbeforeunload = null
     setTimeout(() => {
@@ -433,15 +510,15 @@ function publish() {
   presenceTimer = null
   if (closing) return
   if (!game) {
-    lobby()
     save()
+    lobby()
     for (const c of peers.values()) send(c, { phase: 'lobby', count: connected().length })
     return
   }
   revision++
+  save()
   hostView()
   for (const [p, c] of peers) send(c, playerState(p))
-  save()
 }
 function accept(c) {
   let p,
@@ -506,30 +583,32 @@ function accept(c) {
         send(old, { phase: 'replaced' })
         setTimeout(() => old.close(), 400)
       }
-      send(c, { phase: 'seat', seat: seats.get(p) })
+      send(c, { phase: 'seat', seat: seats.get(p), probes: true })
       presence()
       return
     }
-    if (
-      !game ||
-      peers.get(p) !== c ||
-      msg.room !== code ||
-      typeof msg.uid !== 'string' ||
-      msg.uid.length > 64
-    )
+    if (peers.get(p) !== c || msg.room !== code) return
+    if (msg.kind === 'probe') {
+      const stale = game && msg.revision !== lastSent.get(c)
+      if (msg.refresh === true || stale)
+        send(c, game ? playerState(p) : { phase: 'lobby', count: connected().length })
+      else send(c, { phase: 'pong' })
       return
+    }
+    if (!game || typeof msg.uid !== 'string' || msg.uid.length > 64) return
     const replayed = game.receipts.has(p.id + ':' + msg.uid)
     const reason = receive(game, p.id, msg),
       ok = reason === null
     if (!replayed && ok) revision++
     if (!replayed && game.receipts.has(p.id + ':' + msg.uid) && (!ok || game.r.kind !== 'draft')) save()
+    if (ok && !replayed && game.r.kind === 'draft') {
+      closeRound()
+      send(c, { phase: 'ack', uid: msg.uid, ok, reason })
+      return
+    }
     send(c, { phase: 'ack', uid: msg.uid, ok, reason })
     if (!ok || replayed) {
       send(c, playerState(p))
-      return
-    }
-    if (game.r.kind === 'draft') {
-      closeRound()
       return
     }
     if (p.team >= 0 && game.r.kind !== 'stake')
@@ -572,7 +651,7 @@ function watchPeer(current) {
     if (current === peer && (hosting || readyToSend)) warning()
   })
 }
-async function host(saved) {
+async function host(source) {
   app.innerHTML = '<h2>準備中 · Preparing…</h2>'
   try {
     await prepare(paintings.map((a) => a[0]))
@@ -581,8 +660,56 @@ async function host(saved) {
   }
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   code =
-    saved?.code ||
+    source?.code ||
     Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => chars[n % chars.length]).join('')
+  // Acquire before reading a backup. A second tab may have advanced or finished
+  // this room since the home screen was rendered.
+  if (navigator.locks) {
+    try {
+      await navigator.locks.request(prefix + code, { ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          if (source?.key === saves.tab) clearCopy(saves.tab)
+          return showError('另一個分頁正在主持，請回到原分頁 · Room active in another tab')
+        }
+        let release
+        const held = new Promise((resolve) => {
+          release = resolve
+        })
+        window.addEventListener('pagehide', release, { once: true })
+        if (await startHost(source)) await held
+      })
+    } catch (e) {
+      console.warn(e.name)
+      showError('無法啟用主持分頁 · Cannot start host')
+    }
+  } else if (source && source.key !== saves.tab) {
+    showError('此瀏覽器無法安全接手備份 · Backup requires Web Locks')
+  } else await startHost(source)
+}
+async function startHost(source) {
+  let saved
+  if (source) {
+    roomKey = source.key
+    try {
+      saved = saves.read(roomKey)
+      if (!saved || saved.code !== source.code) return showError('備份已失效 · Backup expired')
+      // A copied home page can predate opt-in. Re-check under the lock before
+      // using its frozen snapshot. Room codes alone do not identify a session.
+      if (roomKey === saves.tab) {
+        const current = listBackups().find((b) => b.code === code)
+        if (current) {
+          const latest = saves.read(current.key)
+          if (!latest || latest.token !== saved.token) return showError('房號已變更 · Room identity changed')
+          if (!navigator.locks) return showError('此瀏覽器無法安全接手備份 · Backup requires Web Locks')
+          roomKey = current.key
+          saved = latest
+        }
+      }
+    } catch (e) {
+      console.warn(e.name)
+      return showError('無法還原房間 · Cannot restore room')
+    }
+  }
   token = saved?.token || uuid()
   invitation = new URL('./', location.href)
   invitation.searchParams.set('room', code)
@@ -638,6 +765,7 @@ async function host(saved) {
   window.onpageshow = (e) => {
     if (e.persisted) location.reload()
   }
+  return true
 }
 let nick = '',
   gender = '',
@@ -747,10 +875,12 @@ function connect() {
     let dropped = false,
       joined = false,
       stalled,
+      health,
       first = true
     const stop = (reuse = false) => {
       dropped = true
       readyToSend = false
+      health?.stop()
       clearTimeout(stalled)
       clearTimeout(limit)
       clearTimeout(ackTimer)
@@ -808,7 +938,13 @@ function connect() {
         if (s.phase === 'error' || s.phase === 'removed')
           return quit(tr('暱稱重複、已開局或名額已滿', 'Name taken, room started or full'))
         if (s.phase === 'seat' && typeof s.seat === 'string') {
+          if (joined) return
           joined = true
+          if (s.probes)
+            health = watchChannel((refresh) => {
+              if (!c.open) return retry()
+              send(c, { kind: 'probe', room: code, refresh, revision: state?.revision })
+            }, retry)
           seat = s.seat
           remember(key, seat)
           remember('night-name-' + code, nick)
@@ -816,6 +952,8 @@ function connect() {
           return
         }
         if (!joined) return
+        health?.received()
+        if (s.phase === 'pong') return
         if (s.phase === 'finished') {
           for (const k of [key, 'night-name-' + code, 'night-gender-' + code]) remember(k, null)
           quit()
@@ -984,6 +1122,20 @@ function drawMobile() {
 function tick() {
   const now = performance.now()
   if (closing) return
+  if (hosting && now >= nextClock) {
+    nextClock = now + 2000
+    if (expired()) {
+      save()
+      if (!game) lobby()
+    } else if (game?.phase === 'play' && game.paused === null) {
+      try {
+        saves.tick(roomKey, code, revision, game.seq, time(game))
+      } catch (e) {
+        console.warn(e.name)
+        save()
+      }
+    }
+  }
   if (game) {
     if (game.phase === 'play' && game.paused === null && time(game) <= 0) {
       closeRound()
@@ -1053,18 +1205,37 @@ document.addEventListener('keydown', (e) => {
     ;($('#next') || $('#reveal') || $('#close'))?.click()
   }
 })
-if (code) joinForm()
-else {
-  let saved
-  const raw = recall(roomKey)
-  if (raw) {
-    try {
-      saved = decodeRoom(raw)
-    } catch (e) {
-      warning('房間暫存無法讀取 · Cannot restore room')
-    }
+function listBackups() {
+  try {
+    return saves.list()
+  } catch (e) {
+    console.warn(e.name)
+    return []
   }
+}
+async function enter() {
+  const backups = listBackups()
+  let saved
+  try {
+    saved = saves.current()
+    // A duplicated tab inherits a frozen sessionStorage. Discard only its copy
+    // while the original host owns the lock, even if Resume is never clicked.
+    if (saved?.key === saves.tab && navigator.locks) {
+      const id = prefix + saved.code
+      const locks = await navigator.locks.query()
+      if (locks.held.some((lock) => lock.name === id)) {
+        clearCopy(saves.tab)
+        saved = null
+        warning('另一個分頁正在主持，請回到原分頁 · Room active in another tab')
+      }
+    }
+  } catch (e) {
+    console.warn(e.name)
+    warning('房間暫存無法讀取 · Cannot restore room')
+  }
+  if (code) return joinForm()
   if (saved && performance.getEntriesByType('navigation')[0]?.type === 'reload') host(saved)
   else if (!saved && innerWidth < 760) joinForm()
-  else home(saved)
+  else home(saved, backups)
 }
+enter()

@@ -18,7 +18,13 @@ export async function simulateSignaling(page, failures = 0) {
       }
       if (sockets.has(src)) return ws.send(JSON.stringify({ type: 'ID-TAKEN' }))
       sockets.set(src, ws)
-      ws.onClose(() => sockets.delete(src))
+      // A browser shutdown may close the page without dispatching a route close.
+      const release = () => {
+        if (sockets.get(src) === ws) sockets.delete(src)
+        page.off('close', release)
+      }
+      page.once('close', release)
+      ws.onClose(release)
       ws.onMessage((data) => {
         const packet = JSON.parse(data)
         if (packet.type === 'OFFER' && !sockets.has(packet.dst))

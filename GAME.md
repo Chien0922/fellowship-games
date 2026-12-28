@@ -141,7 +141,7 @@ PHONE join + language -> LOBBY -> INTRO -> SECRET
 
 ## 08　後端與資料庫契約
 
-**固定邊界**　沿用靜態 GitHub Pages、PeerJS Cloud 配對、WebRTC 傳遞。主持人瀏覽器執行遊戲核心，持有唯一可寫的當場狀態。採房間記憶體資料表（Map / 陣列），沒有常駐雲端資料庫、帳號或付款服務。以下是資料模型與將來遷移契約，沒有部署 SQL。若要求主機故障復原、跨日查成績、嚴格保密公開題庫答案，先另定持久化和信任邊界，不在這輪私自新增供應商。
+**固定邊界**　沿用靜態 GitHub Pages、PeerJS Cloud 配對、WebRTC 傳遞。主持人瀏覽器執行遊戲核心，持有唯一可寫的當場狀態。採房間記憶體資料表（Map / 陣列），沒有常駐雲端資料庫、帳號或付款服務。以下是資料模型與將來遷移契約，沒有部署 SQL。若要求跨裝置故障復原、跨日查成績、嚴格保密公開題庫答案，先另定持久化和信任邊界，不在這輪私自新增供應商。
 
 ~~~text
 public pack / local prepared pack
@@ -176,12 +176,15 @@ Phone -- command --> Host.accept --> rules --> event + state + score
 
 ### 寫入、計時與斷線
 
-1. 玩家只可發 join、resume、setLanguage、chooseMission、submit、switchPort、draftPick、claimCard、useAbility、lockMosaic、sendDrawing、commitStake。主持人本機專用 start、advance、pause、resumeClock、close、reveal、void、finish。手機提出主持操作一律拒絕。先由連線取得身分，忽略客戶端宣稱的玩家、隊號、時間、得分。
+1. 玩家只可發 join、resume、probe、setLanguage、chooseMission、submit、switchPort、draftPick、claimCard、useAbility、lockMosaic、sendDrawing、commitStake。主持人本機專用 start、advance、pause、resumeClock、close、reveal、void、finish。手機提出主持操作一律拒絕。先由連線取得身分，忽略客戶端宣稱的玩家、隊號、時間、得分。
 2. 一般命令格式為 {roomId,phaseId,commandId,type,payload}。先驗訊息格式與房間、當前連線，再查重送回執，檢查階段、暫停、截止、角色、次數、值域及答案 ID。相同回合不同玩家先後送件不因全域 revision 變化失敗。錯誤回穩定代碼 WRONG_PHASE、LATE、FORBIDDEN、DUPLICATE、FULL、INVALID 或 OFFLINE，兩端本機翻譯。
 3. 主持端依序處理，不跨 await 讀改寫。一次成功操作同時落狀態、唯一事件與回執，revision 遞增，再推送依收件人剪裁的畫面。畫面只接受新 revision，缺版本要求完整個人快照。手機只有收到 ACK 才顯示已送達。送件逾時以同 ID 重試，禁止自動換 ID 製造第二次機會。
 4. 每題準備 → 作答 → 封存 → 揭曉 → 已結算。主持端單調時鐘決定截止，到點或手動收題只封一次；封存後不得補答。暫停保存各個人剩餘時間並停止收件，繼續時重建截止。答題中更改語言不重啟時間。按揭曉才送正解及解釋。重按、重連、重播不得重算。
 5. 中斷後手機保留當分頁回座憑證，以原房號與憑證重連。儲存被禁用須提示回座受限，不把暱稱或憑證放入網址。錯誤憑證拒絕；不能憑同名接管。回座恢復剩餘時間、已收狀態、手牌與任務，不補時間。無法直連要顯示可重試和場地網路說明，不承諾跨網 NAT 一定可用。
-6. 主持人在同一分頁重新整理時，從 sessionStorage 還原房號、作答、回執、題包、畫作與分數。還原時所有座位先標為離線，等待逐一驗證。作答中會暫停，主持人確認人數後續用剩餘時間。離開後同分頁可從首頁回房。結束確認後關資料通道並清除本場暫存。手機收到結束訊息清除該房回座憑證，無訊息時至分頁關閉為止。除語言偏好外不留名單、生日、性別、畫作、任務、逐題紀錄或回座資訊到持久儲存；勿將暱稱、個資、原始封包、語音金鑰寫入日誌。任何資料庫遷移需重新驗證上述生命週期。
+6. 手機在前景且 5 秒沒收到資料才發 probe。再等 5 秒仍無回應則重連。回前景、網路恢復或頁面重新顯示時主動請求更新。主持端只對已綁定的現行連線與正確房號回應。一般檢查只回 pong，需要補畫面時回傳該座位的快照。檢查本身不計分、不重送答案。
+7. 主持人預設只在原分頁使用 sessionStorage，保留房號、回座憑證、名單、作答、回執、題包、畫作和分數。作答期間約每 2 秒另存倒數。復原只用同房、同版本、同回合的較短剩餘時間。重整自動回房，清空在線狀態並暫停作答，待手機回座後由主持人繼續。
+8. 主持人可在大廳明確同意，將本場暫存改存同一瀏覽器設定檔的 localStorage，原分頁只留指標。備份不上傳，使用者及同來源程式可讀取。啟用後 4 小時失效，存檔和還原不展延。網站執行中檢查期限，關閉期間到期則下次載入時清除。關閉備份、到期或儲存失敗時改回原分頁模式，異常時警告。不可匯入原始名單或生日。
+9. 支援 Web Locks 時先取得房號鎖再讀回最新備份，核對場次後才接手。缺少鎖時僅支援分頁暫存。請勿以複製分頁保存房間，純分頁的離線副本沒有共用版本。確認結束後關資料通道、移除本場暫存與備份。手機收到結束訊息清除該房回座憑證，無訊息時至分頁關閉為止。勿將暱稱、個資、原始封包、語音金鑰寫入日誌。資料庫遷移需重新驗證上述生命週期。
 
 ### 本分支的實際資料流與審查入口
 
@@ -189,8 +192,8 @@ Phone -- command --> Host.accept --> rules --> event + state + score
 
 | 資源 | 實際入口及寫入者 | 審查重點 |
 |---|---|---|
-| 入房與回座 | src/app.js 的 joinForm、connect、accept、recall、remember、lost | hello 帶房號、暱稱、性別及可選回座憑證。正確憑證接替同席，舊連線失效。語言在手機切換。暱稱、性別、座位與語言存於該分頁的 sessionStorage。停用儲存仍可加入，無法保證重整回座 |
-| 主持分頁還原 | src/app.js 的 save、host、publish、pagehide 與 src/room.js | 題目與已結算結果不重新抽取。手機只收到個人畫面。暫停時不派發畫題。分頁儲存失敗顯示警告，結束清除暫存 |
+| 入房與回座 | src/app.js 的 joinForm、connect、accept、recall、remember 與 src/connection.js | hello 帶房號、暱稱、性別及可選回座憑證。正確憑證接替同席，舊連線失效。語言在手機切換。暱稱、性別、座位與語言存於該分頁的 sessionStorage。停用儲存仍可加入，無法保證重整回座 |
+| 主持分頁還原 | src/app.js 的 save、host、publish、pagehide 與 src/room.js、src/checkpoints.js | 題目與已結算結果不重新抽取。手機只收到個人畫面。暫停時不派發畫題。分頁儲存失敗顯示警告，結束清除暫存 |
 | 收件、時鐘 | src/app.js 的 accept、closeRound、publish、playerState；src/engine.js 的 receive、applyCommand、seal、reveal、screen | 線上封包為 {room,seq,uid,type,value}。上述邏輯操作依題型映射為 submit、lock、use。相同玩家同 uid 原命令回覆既有結果，拒絕也記錄。重送不再推進選秀。未綁定的封包、錯房或錯連線直接捨棄 |
 | 題庫與畫作 | src/deck.js、src/art/ → build.js → dist；src/graphics.js、src/views.js | 內建題隨站公開，手動匯入的題包只在當場使用。線索依在線成員分發。原畫題只給首棒，中棒看上一幅，回放後釋放畫作。公開畫面與個人回覆都由 screen 篩選 |
 | 選秀、能力、計分 | src/draft.js 的 feasible、captains、turn；src/engine.js 的 abilities、refreshScores、finish | 離線保留原席，選人時不改性別配額。正常作答跳過離線代表。替補看過題目後不能改當末棒。未交畫只能重開缺件，不退還別隊已花的卡。風險以封存時在線狀態結算 |

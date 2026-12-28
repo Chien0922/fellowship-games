@@ -6,9 +6,11 @@ const n = Number(process.argv[2] || 2)
 const base = process.argv[3] || 'http://127.0.0.1:4196/'
 const heavy = process.argv[4] === 'heavy'
 const localSignal = process.argv.includes('--local-signal')
+const backup = process.argv.includes('--backup')
 const recover = process.argv.includes('--recover')
 const out =
-  'output/live-' + n + (heavy ? '-heavy' : '') + (localSignal ? '-local' : '') + (recover ? '-recover' : '')
+  'output/live-' + n + (heavy ? '-heavy' : '') + (localSignal ? '-local' : '') + (recover ? '-recover' : '') +
+  (backup ? '-backup' : '')
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({
   channel: process.env.CHANNEL || 'chrome',
@@ -100,6 +102,10 @@ try {
     await p.click('#host')
   }
   await p.waitForSelector('code')
+  if (backup) {
+    await p.click('#backup')
+    assert.match(await p.innerText('#backup'), /On/)
+  }
   const href = await p.locator('a').first().getAttribute('href')
   console.log('opened', n)
   for (let i = 0; i < n; i++) {
@@ -333,7 +339,8 @@ try {
     // Only the test host knows the randomized answer. Select it for both card checkpoints.
     const cardKey = ['bible', 'mix', 'art'].includes(h.kind)
       ? await p.evaluate(() => {
-          const g = JSON.parse(sessionStorage.getItem('chosen-night-host-v1')).game
+          const saved = sessionStorage.getItem('chosen-night-host-v1')
+          const g = JSON.parse(saved.startsWith('chosen-night-backup-') ? localStorage.getItem(saved) : saved).game
           return g.plan[g.pos + 1]?.kind === 'offer' ? g.plan[g.pos].key : null
         })
       : null
@@ -467,6 +474,7 @@ try {
   await click(p, '#finish')
   await p.waitForSelector('#host')
   assert.equal(await p.evaluate(() => sessionStorage.getItem('chosen-night-host-v1') === null), true)
+  assert(await p.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('chosen-night-backup-'))))
   report.success = true
 } catch (e) {
   console.error(e.message, report.rounds.at(-1), {

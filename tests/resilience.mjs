@@ -1,0 +1,320 @@
+// Exercise real WebRTC channels with the in-process signaling fixture, never a public room.
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { test, after } from 'node:test'
+import { simulateSignaling, socketCount, onlinePeers } from './signaling.mjs'
+
+const base = process.env.BASE_URL || 'http://127.0.0.1:4196/'
+const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
+after(() => browser.close())
+
+async function room(t) {
+  const context = await browser.newContext()
+  const errors = []
+  const phones = []
+  t.after(async () => {
+    await Promise.all(phones.map((p) => p.close()))
+    await context.close()
+    assert.deepEqual(errors, [])
+  })
+  async function open(width) {
+    // Each phone has an independent browser profile and foreground tab.
+    const p = width === 390 ? await browser.newPage() : await context.newPage()
+    if (width === 390) phones.push(p)
+    p.setDefaultTimeout(12000)
+    await p.setViewportSize({ width, height: 780 })
+    p.on('pageerror', (e) => errors.push(e.message))
+    p.on('dialog', (d) => d.accept())
+    await simulateSignaling(p)
+    return p
+  }
+  const host = await open(1366)
+  await host.addInitScript(() => {
+    // Simulate a renderer disappearing before it can run its last save.
+    window.addEventListener(
+      'pagehide',
+      (e) => {
+        if (window.skipSave) e.stopImmediatePropagation()
+      },
+      true,
+    )
+    const send = RTCDataChannel.prototype.send
+    let first
+    RTCDataChannel.prototype.send = function (data) {
+      first ??= this
+      if (window.loseReplies && first === this) {
+        window.dropped = true
+        return
+      }
+      return send.call(this, data)
+    }
+  })
+  await host.goto(base)
+  await host.click('#host')
+  const invitation = await host.locator('.join a').getAttribute('href')
+  async function join(name) {
+    const p = await open(390)
+    await p.goto(invitation)
+    await p.fill('[name=nick]', name)
+    await p.selectOption('[name=gender]', 'f')
+    await p.click('form button')
+    await p.waitForSelector('#lobby')
+    return p
+  }
+  async function play() {
+    const a = await join('One')
+    const b = await join('Two')
+    await host.click('#start')
+    await host.click('#close')
+    await host.click('#next')
+    for (const p of [a, b]) await p.waitForSelector('form[data-kind=mission]')
+    return a
+  }
+  return { host, play, open, join }
+}
+
+test('同一瀏覽器的複製分頁不能接管仍在主持的房間', async (t) => {
+  const { host } = await room(t)
+  const sockets = socketCount()
+  const popup = host.waitForEvent('popup')
+  await host.evaluate(() => {
+    window.open('about:blank')
+  })
+  const copy = await popup
+  await simulateSignaling(copy)
+  await copy.goto(base)
+  if (await copy.locator('#resume').count()) await copy.click('#resume')
+  await copy.getByText(/另一個分頁正在主持/).waitFor({ timeout: 3000 })
+  assert.equal(socketCount(), sockets)
+  assert(await host.isVisible('.join'))
+  await host.close()
+  await copy.reload()
+  await copy.waitForSelector('#host')
+  assert.equal(await copy.locator('#resume').count(), 0)
+  assert.equal(await copy.evaluate(() => sessionStorage.getItem('chosen-night-host-v1')), null)
+})
+
+test('倒數期間無人送件，主持頁異常中斷仍能在接近中斷的時間暫停', async (t) => {
+  const { host, play } = await room(t)
+  await play()
+  await host.waitForFunction(() => parseInt(document.querySelector('#stage time').textContent) <= 24)
+  await host.evaluate(() => {
+    window.skipSave = true
+  })
+  await host.reload()
+  await host.waitForSelector('#stage[data-kind=mission]')
+  assert.equal(await host.innerText('#pause'), '繼續')
+  const restored = await host.evaluate(
+    () => JSON.parse(sessionStorage.getItem('chosen-night-host-v1')).game.left,
+  )
+  assert(restored <= 26500 && restored > 19000, 'restored milliseconds: ' + restored)
+})
+
+test('資料通道未報錯但停止回應，手機能主動回座且保留草選', async (t) => {
+  const { host, play } = await room(t)
+  const phone = await play()
+  await phone.click('[data-i="0"]')
+  const sockets = socketCount()
+  await host.evaluate(() => {
+    window.loseReplies = true
+  })
+  await host.click('#pause')
+  await phone.getByText(/主持人暫停中/).waitFor({ timeout: 20000 })
+  await host.click('#pause')
+  await phone.waitForSelector('[data-i="0"][aria-pressed=true]')
+  await phone.click('#submit')
+  await phone.getByText(/已收到/).waitFor()
+  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  assert.equal(socketCount(), sockets)
+})
+
+test('開啟備份後關閉主持分頁，從首頁重新接手原局，保留已收作答與原位', async (t) => {
+  const { host, play, open } = await room(t)
+  assert.equal(await host.evaluate(() => localStorage.length), 0)
+  const code = await host.innerText('code')
+  await host.click('#backup')
+  assert.match(await host.innerText('#backup'), /On/)
+  const phone = await play()
+  await phone.click('[data-i="0"]')
+  await phone.click('#submit')
+  await phone.getByText(/已收到/).waitFor()
+  await host.close()
+  const restored = await open(1280)
+  await restored.goto(base)
+  assert((await restored.innerText('#resume')).includes(code))
+  await restored.click('#resume')
+  await restored.waitForSelector('#stage[data-kind=mission]')
+  assert.equal(await restored.innerText('#pause'), '繼續')
+  await restored.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+  await restored.click('#pause')
+  await restored.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  await phone.getByText(/已收到/).waitFor()
+})
+
+test('關閉備份立即清除；空間不足時保留分頁復原並提醒主持人', async (t) => {
+  const { host } = await room(t)
+  await host.click('#backup')
+  await host.click('#backup')
+  assert.equal(await host.evaluate(() => localStorage.length), 0)
+  await host.click('#backup')
+  await host.evaluate(() => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (k, v) {
+      if (this === localStorage) throw new DOMException('Full', 'QuotaExceededError')
+      return original.call(this, k, v)
+    }
+  })
+  await host.locator('#file').setInputFiles({
+    name: 'sample.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify([
+        {
+          question: ['本題', 'Question'],
+          choices: [
+            ['甲', 'A'],
+            ['乙', 'B'],
+          ],
+          answer: 0,
+          explanation: ['甲', 'A'],
+          source: ['示例', 'Demo'],
+        },
+      ]),
+    ),
+  })
+  await host.getByText(/本機備份失敗/).waitFor({ timeout: 4000 })
+  assert.equal(await host.evaluate(() => localStorage.length), 0)
+  await host.reload()
+  await host.waitForSelector('code')
+  assert.match(await host.innerText('#backup'), /Off/)
+})
+
+test('同一個 Chrome 設定檔整個關閉、重開，可復原房間且到期不再列出', async (t) => {
+  const { mkdtemp, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const path = await mkdtemp(join(tmpdir(), 'night-smoke-'))
+  let session
+  t.after(async () => {
+    await session?.close()
+    await rm(path, { recursive: true, force: true })
+  })
+  async function restart(expire = false) {
+    await session?.close()
+    assert.equal(onlinePeers(), 0, 'closed browser must release its signaling ID')
+    session = await chromium.launchPersistentContext(path, {
+      channel: process.env.CHANNEL || 'chrome',
+      viewport: { width: 1280, height: 720 },
+    })
+    const p = session.pages()[0]
+    p.setDefaultTimeout(10000)
+    p.on('dialog', (d) => d.accept())
+    if (expire)
+      await p.addInitScript(() => {
+        const real = Date.now
+        Date.now = () => real() + 4 * 60 * 60 * 1000
+      })
+    await simulateSignaling(p)
+    await p.goto(base)
+    return p
+  }
+  const host = await restart()
+  await host.click('#host')
+  const roomCode = await host.innerText('code')
+  await host.click('#backup')
+  await host.waitForFunction(() =>
+    Object.keys(localStorage).some((k) => k.startsWith('chosen-night-backup-')),
+  )
+  const back = await restart()
+  await back.click('#resume')
+  assert.equal(await back.innerText('code'), roomCode)
+  const expired = await restart(true)
+  await expired.waitForSelector('#host')
+  assert.equal(await expired.locator('#resume').count(), 0)
+  assert.equal(
+    await expired.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('chosen-night-backup-'))),
+    false,
+  )
+})
+
+test('從背景返回會重抓自己的狀態，保留同題的草選，不重送作答', async (t) => {
+  const { host, play } = await room(t)
+  const phone = await play()
+  await phone.click('[data-i="0"]')
+  await phone.bringToFront()
+  assert.equal(await phone.evaluate(() => document.hidden), false)
+  // Miss one incoming pause, then one resume. Each wake event must recover
+  // its own lost state before the 5 s idle probe can mask a broken listener.
+  for (const event of ['visibilitychange', 'online']) {
+    await host.evaluate(() => {
+      window.dropped = false
+      window.loseReplies = true
+      document.querySelector('#pause').click()
+    })
+    await host.waitForFunction(() => window.dropped)
+    await host.evaluate(() => {
+      window.loseReplies = false
+    })
+    await phone.evaluate((type) => {
+      const target = type === 'online' ? window : document
+      target.dispatchEvent(new Event(type))
+    }, event)
+    if (event === 'visibilitychange') await phone.getByText(/主持人暫停中/).waitFor({ timeout: 3000 })
+    else await phone.waitForSelector('form[data-kind=mission]', { timeout: 3000 })
+  }
+  await phone.waitForSelector('[data-i="0"][aria-pressed=true]')
+  await host.getByText('已收 / Received 0 / 2', { exact: true }).waitFor()
+})
+
+test('缺少跨分頁鎖時，仍可一般開房但拒絕持久備份', async (t) => {
+  const { host } = await room(t)
+  await host.evaluate(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
+  await host.click('#backup')
+  await host.getByText(/Backup requires Web Locks/).waitFor()
+  assert.equal(await host.evaluate(() => localStorage.length), 0)
+  assert.match(await host.innerText('#backup'), /Off/)
+})
+
+test('舊首頁接手時採用同一場最新的本機備份', async (t) => {
+  const { host, join } = await room(t)
+  await join('One')
+  await host.goto('about:blank')
+  await host.goto(base)
+  await host.waitForSelector('#resume')
+  const popup = host.waitForEvent('popup')
+  await host.evaluate(() => {
+    window.open('about:blank')
+  })
+  const copy = await popup
+  await simulateSignaling(copy)
+  await copy.goto(base)
+  await copy.waitForSelector('#resume')
+  await host.click('#resume')
+  await host.click('#backup')
+  await join('Two')
+  await host.getByText(/2 人已加入|1 人已加入 .*待回座 1/).waitFor()
+  await host.close()
+  await copy.click('#resume')
+  await copy.waitForSelector('code', { timeout: 6000 })
+  assert.match(await copy.innerText('.join'), /待回座 2|2 人已加入|1 人已加入 .*待回座 1/)
+  assert.match(await copy.innerText('#backup'), /On/)
+})
+
+test('切換到另一房時取消，原分頁的房間仍可回復', async (t) => {
+  const { host, open } = await room(t)
+  const code = await host.innerText('code')
+  const other = await open(1280)
+  await other.goto(base)
+  await other.click('#host')
+  await other.click('#backup')
+  await other.close()
+  await host.goto('about:blank')
+  await host.goto(base)
+  await host.selectOption('#restoreRoom', '1')
+  host.removeAllListeners('dialog')
+  host.on('dialog', (d) => d.dismiss())
+  await host.click('#resume')
+  await host.selectOption('#restoreRoom', '0')
+  await host.click('#resume')
+  assert.equal(await host.innerText('code'), code)
+})

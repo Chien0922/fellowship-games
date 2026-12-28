@@ -58,8 +58,17 @@ footer button {
   color: var(--paper);
   text-decoration: underline;
 }
-#stage.home .actions #resume {
+#stage.home .restore {
   flex-basis: 100%;
+  display: flex;
+  gap: 0.8em;
+}
+#stage.home .restore select {
+  background: var(--ink);
+  border: 1px solid var(--signal);
+}
+#stage.home .restore #resume {
+  flex: 1;
 }
 #stage .actions button:hover,
 footer button:hover {

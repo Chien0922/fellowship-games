@@ -1,6 +1,6 @@
 import { time } from './engine.js'
 
-// Store only in the host tab. Each coordinate fits in one UTF-16 code unit.
+// Host snapshot. Each coordinate fits in one UTF-16 code unit.
 function compact(image) {
   return image.map((line) => String.fromCharCode(...line.flat().map((n) => n + 256)))
 }

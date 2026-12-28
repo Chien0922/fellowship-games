@@ -26,6 +26,8 @@ try{
           return !el.clientWidth||(el.scrollWidth<=el.clientWidth+1&&(s!=='#stage'||el.scrollHeight<=el.clientHeight+1))
         }))
         assert(ok,'scene '+i)
+        const visible = await p.locator('#stage,#player').allTextContents()
+        assert.doesNotMatch(visible.join(' '), /港口|船員|帆船|選港|全港|safe harbor|sailboat|fleet/i)
       }
       await p.close()
       assert.deepEqual(errors,[])
@@ -85,7 +87,7 @@ try{
     await p.click('#full')
     await p.waitForSelector('#leave')
     await p.keyboard.press('ArrowRight')
-    assert.match(await p.innerText('#stage'),/風暴/)
+    assert.match(await p.innerText('#stage'),/燈光亮起/)
     await p.keyboard.press('p')
     assert.equal(await p.innerText('#pause'),'繼續')
     await p.keyboard.press('p')

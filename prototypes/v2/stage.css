@@ -1,6 +1,6 @@
-:root{--ink:#0c1a2b;--paper:#fff0d6;--signal:#ff592d;--blue:#adc9df;--serif:"Songti TC","Noto Serif TC","PMingLiU",serif;--sans:"Helvetica Neue","PingFang TC",system-ui,sans-serif}
+:root{--ink:#091327;--paper:#fff8e9;--signal:#efc981;--blue:#bdcde5;--serif:"Songti TC","Noto Serif TC","PMingLiU",serif;--sans:"Helvetica Neue","PingFang TC",system-ui,sans-serif}
 *{box-sizing:border-box}
-body{margin:0;background:#060f19;color:var(--paper);font:16px/1.42 var(--sans)}
+body{margin:0;background:#040915;color:var(--paper);font:16px/1.42 var(--sans)}
 button,input,select{font:inherit;color:inherit;border:0;border-radius:3px;padding:10px;background:transparent}
 button,select{cursor:pointer}button:disabled{opacity:.48;cursor:default}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #598ddd;outline-offset:2px}
@@ -16,14 +16,14 @@ footer strong{margin-right:auto;font-size:15px}footer small{color:var(--blue);ma
 footer button,footer select{background:#203248;font-size:15px;min-height:42px}
 #next{color:var(--ink);background:var(--paper);font-weight:bold;padding-inline:20px}
 h1,h2,h3,p{margin:0}h1,h2,h3{text-wrap:balance}
-.poster{height:100%;display:grid;grid-template-columns:46% 54%}
+.poster{grid-template-rows:minmax(0,1fr);background:radial-gradient(ellipse at 68% 38%,#152e54 0%,transparent 58%),linear-gradient(125deg,#0a1934,#050b1a 67%);height:100%;display:grid;grid-template-columns:46% 54%}
 .art{width:100%;height:100%;object-fit:cover;display:block}
-.poster>div{padding:4.2cqw 0 4cqw 4.25cqw;display:flex;flex-direction:column;justify-content:space-between}
+.poster>div{padding:4.4cqw 0 5cqw 5.4cqw;display:flex;flex-direction:column;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:.7em;font-size:1.38cqw;font-weight:700;letter-spacing:.09em}
-.brand svg{height:1.75em;width:1.75em;fill:currentColor}
-h1{font:900 9.15cqw/1.1 var(--serif);letter-spacing:-.045em;white-space:nowrap}
-.wordmark{display:block;font-size:2.78cqw;letter-spacing:.11em;font-weight:800;line-height:1.25;color:var(--signal);margin:.6em 0 0 .18em}
-.join{border-top:1px solid #637181;padding-top:1.5cqw;width:90%;display:flex;align-items:center;justify-content:space-between;font-size:1.55cqw}
+.brand svg{height:1.75em;width:1.75em;fill:var(--signal);fill-rule:evenodd}
+h1{font:900 9.45cqw/1.1 var(--serif);letter-spacing:.012em;white-space:nowrap}
+.wordmark{display:block;font-size:1.95cqw;letter-spacing:.34em;font-weight:500;line-height:1.25;color:var(--signal);margin:.95em 0 0 .18em}
+.join{border-top:1px solid #ae9567;padding-top:1.5cqw;width:90%;display:flex;align-items:center;justify-content:space-between;font-size:1.55cqw}
 .join strong{letter-spacing:.045em;font-size:3.8cqw;font-variant-numeric:tabular-nums}
 .en{display:block;font-weight:450;color:var(--blue);font-family:var(--sans);font-size:.72em;line-height:1.24;margin-top:.22em;letter-spacing:0}
 .board{padding:3.25cqw 4.2cqw;height:100%;display:flex;flex-direction:column;justify-content:space-between;gap:1.2cqw}
@@ -41,24 +41,25 @@ time{color:var(--signal);font-variant-numeric:tabular-nums;font-weight:bold;font
 .list div{padding:.9cqw 0;border-top:1px solid #657583;font-size:2.4cqw;display:flex;gap:1.5cqw;align-items:baseline}
 .list b{color:var(--signal)}
 .story{grid-template-columns:53% 47%}
+.story .art{object-fit:contain}
+.story .wordmark{font-size:1.28cqw}
 .story>div{padding-right:3cqw}
 .story .en{font-size:.65em}
 .story img{animation:reveal .9s ease-out both}
 .story h2,.board h2,.face{animation:appear .38s both}
-.route{width:95%;stroke:var(--signal);stroke-width:1.8;fill:none;stroke-dasharray:410;animation:trace 4s linear both}
 #stage canvas{width:33cqw;height:33cqw;display:block}
 .memory{display:grid;grid-template-columns:repeat(3,1fr);width:34cqw;text-align:center;gap:.45cqw}
 .memory b{font-size:5cqw;background:#20374d;color:var(--paper)}
-#player header{display:flex;align-items:center;justify-content:space-between;padding:8px 5cqw;font-size:14px;border-bottom:1px solid #c4b8a3}
+#player header{display:flex;align-items:center;justify-content:space-between;padding:8px 5cqw;font-size:14px;background:var(--ink);color:var(--paper);border-bottom:1px solid #ac905d}
 #player .brand{font-size:14px;letter-spacing:0}
 #player form{display:flex;flex-direction:column;flex:1;gap:13px;padding:6cqw}
-#player .banner{width:100%;height:44cqw;object-fit:cover;object-position:50% 51%}
+#player .banner{width:100%;height:44cqw;object-fit:contain;background:radial-gradient(ellipse at 50% 20%,#1e3960,var(--ink));object-position:center;}
 #player h2{font:800 clamp(23px,7.6cqw,34px)/1.24 var(--serif)}
 #player p{font-size:clamp(15px,4.6cqw,19px)}
 #player small{font-size:14px;font-weight:600;letter-spacing:.025em}
 #player label{display:grid;gap:5px;font-weight:600;font-size:14px}
 #player input,#player select,#player button{min-height:48px;font-size:16px}
-#player input,#player select,.option{width:100%;border:1px solid #968f81;background:#fff8eb}
+#player input,#player select,.option{width:100%;border:1px solid #968f81;background:#fffefa}
 #player button.option{display:flex;align-items:center;text-align:left;gap:12px;min-height:58px}
 .option b{font-size:19px;width:28px;text-align:center}
 #player .option[aria-pressed=true],#player .cta{background:var(--ink);color:var(--paper);border-color:var(--ink)}
@@ -74,7 +75,6 @@ time{color:var(--signal);font-variant-numeric:tabular-nums;font-weight:bold;font
 #stage:fullscreen>div{width:min(100vw,177.7778vh);aspect-ratio:16/9;height:auto;background:var(--ink)}
 @keyframes appear{from{opacity:0;transform:translateY(10px)}}
 @keyframes reveal{from{clip-path:polygon(0 110%,100% 90%,100% 100%,0 100%)}to{clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}}
-@keyframes trace{from{stroke-dashoffset:410}to{stroke-dashoffset:0}}
 body.paused *{animation-play-state:paused!important}
 @media(max-width:950px){
  body[data-view=pair] main{height:auto;flex-direction:column}
@@ -88,7 +88,7 @@ body.paused *{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 #player h1{font:700 18px var(--sans);letter-spacing:0}
 #player h1 .brand{font-size:18px}
-#player time{font-size:16px;float:right;color:var(--ink)}
+#player time{font-size:16px;float:right;color:var(--signal)}
 .memory b{font-size:3.2cqw;padding:.45cqw}
 .memory .en{font-size:1.35cqw;margin:0}
 @media(max-width:520px){#full{display:none}}

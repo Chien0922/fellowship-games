@@ -1,5 +1,15 @@
 # 天選之夜・工作進度
 
+## 天選之夜・舞台設計候選稿
+
+目標是移除航海主題，統一投影、手機與雙語關名。保留原玩法、計分和房間相容性。這輪先看設計，暫緩正式發布、壓測與影音製作。
+
+- [x] 以三張選擇牌和聚光燈重畫主視覺，更新手機與投影。
+- [x] 同步標題、開場、規則與設計文件，檢查舊主題殘留。
+- [x] 驗證建置、遊戲測試、手機與投影版面，提供預覽。
+
+2026-12-28 在 `codex/chosen-stage` 以 `cf98e39` 為基準。執行 `npm test` 通過 58 項，`npm run build` 成功。Chrome 執行 `CHANNEL=chrome node tests/preview.mjs` 通過 9 項、`node tests/layout.mjs` 投影 2 × 277 與手機 4 × 624 個畫面無溢位。以 `dist` 在本機 4196 連接埠提供服務，`node tests/rules.mjs` 三種寬度各 13 頁通過，`node tests/live.mjs 2 http://127.0.0.1:4196/ normal --local-signal --recover` 完成 128 個狀態、66 次送件與重連。本機設計預覽共 21 幕。未部署或進行場地、實機與壓力測試。
+
 ## v0.4.0 平衡調整：心理博弈、能力卡、名畫
 
 使用者於 2026-12-28 裁示先改這三項，並核准合併與發布，規格見 [GAME.md](GAME.md)。發布結果以 [Pages 工作流程](https://github.com/Chien0922/fellowship-games/actions/workflows/pages.yml?query=event%3Aworkflow_dispatch) 為準。

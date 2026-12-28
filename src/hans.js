@@ -536,10 +536,10 @@ const translations = {
     q: 'Which city did God first send Jonah to?',
     options: ['Nineveh', 'Babylon', 'Damascus', 'Joppa'],
     why: [
-      '上帝差他去尼尼微，他卻往約帕搭船。',
-      'God sent Jonah to Nineveh, but he went to Joppa for a ship.',
+      '上帝差約拿去尼尼微，他卻往約帕逃去。',
+      'God sent Jonah to Nineveh, but he fled to Joppa.',
     ],
-    hint: ['別選他上船的港口。', 'Rule out the port he sailed from.'],
+    hint: ['排除約拿逃跑時先去的城市。', 'Rule out the city Jonah went to when he fled.'],
   },
   '尼希米記 2:17、6:15': {
     id: 49,

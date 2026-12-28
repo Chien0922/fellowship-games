@@ -41,6 +41,23 @@ footer button {
 #stage.home .actions button {
   padding-inline: 0.65em;
 }
+#stage.home .actions #host {
+  color: var(--ink);
+  background: var(--signal);
+  border-color: var(--signal);
+}
+#stage.home .actions #host:hover {
+  background: var(--paper);
+}
+#stage.home .actions #rules {
+  border-color: transparent;
+  color: var(--blue);
+}
+#stage.home .actions #rules:hover {
+  background: transparent;
+  color: var(--paper);
+  text-decoration: underline;
+}
 #stage.home .actions #resume {
   flex-basis: 100%;
 }
@@ -237,7 +254,6 @@ footer .file {
 #player header {
   position: sticky;
   top: 0;
-  background: var(--paper);
   z-index: 2;
 }
 #player a {
@@ -281,7 +297,7 @@ footer .file {
   border: 1px solid;
 }
 #player .banner {
-  height: 43cqw;
+  height: clamp(116px, 24svh, 57cqw);
 }
 #player h1 {
   font-family: var(--serif);
@@ -365,7 +381,8 @@ footer .file {
   font-size: 2cqw;
 }
 #stage .tiles div {
-  background: #21364b;
+  background: #192c49;
+  border-top: 2px solid var(--signal);
   padding: 1cqw;
   text-align: center;
 }
@@ -443,7 +460,7 @@ body:has(#warn:not([hidden])) #stage {
 }
 #stage .grid .match {
   outline: 3px solid var(--signal);
-  background: #782d1d;
+  background: #624d2b;
 }
 #stage[data-kind='teams'] .roster div,
 #stage[data-kind='end'] .places,
@@ -457,7 +474,7 @@ body:has(#warn:not([hidden])) #stage {
   animation-delay: 0.24s;
 }
 #stage[data-kind='end'] .board {
-  background: linear-gradient(155deg, #0c1a2b 47%, #493331 80%, #a9492e);
+  background: linear-gradient(155deg, #091327 47%, #1d3152 80%, #85653b);
 }
 #player .option span,
 #player h2,
@@ -513,7 +530,7 @@ body:has(#warn:not([hidden])) #stage {
   padding: 6px 3%;
 }
 .rules header {
-  border-bottom: 1px solid #0c1a2b44;
+  border-bottom: 1px solid #09132744;
 }
 .rules nav {
   background: var(--ink);

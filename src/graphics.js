@@ -59,7 +59,7 @@ export function cubes(canvas, heights, elapsed) {
   }
   c.clearRect(0, 0, 680, 680)
   c.lineWidth = 3
-  c.strokeStyle = '#0c1a2b'
+  c.strokeStyle = '#091327'
   const blocks = []
   const side = Math.sqrt(heights.length)
   heights.forEach((n, i) => {
@@ -75,13 +75,13 @@ export function cubes(canvas, heights, elapsed) {
       [r, v + 1, h + 1],
       [r, v, h + 1],
     ])
-    face('#f16a40', [
+    face('#d6a356', [
       [u, s, h],
       [u + 1, s, h],
       [u + 1, s, h + 1],
       [u, s, h + 1],
     ])
-    face('#fff0d6', [
+    face('#fff8e9', [
       [u, v, h + 1],
       [u + 1, v, h + 1],
       [u + 1, v + 1, h + 1],

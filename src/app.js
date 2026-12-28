@@ -21,7 +21,7 @@ import {
 import { privatePack, art as paintings } from './deck.js'
 import { sizes, teamName } from './draft.js'
 import { prepare, picture, pixel } from './graphics.js'
-import { $, esc, art, mark, board, mobile, stageGraphics, pageCount, icons, titles } from './views.js'
+import { $, esc, art, emblem, mark, board, mobile, stageGraphics, pageCount, icons, titles } from './views.js'
 
 const app = $('#app'),
   prefix = 'chosen-night-v2-',
@@ -119,7 +119,7 @@ function save() {
 }
 function home(saved) {
   app.innerHTML =
-    '<article class="home" id="stage"><div class="poster"><div><span class="brand">Campus Fellowship</span><section><h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></section><div class="actions">' +
+    '<article class="home" id="stage"><div class="poster"><div><span class="brand">' + emblem + 'Campus Fellowship</span><section><h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></section><div class="actions">' +
     (saved ? button('resume', '回到房間 · Resume ' + saved.code) : '') +
     button('host', '主持開房 · Host') +
     button('join', '加入房間 · Join') +
@@ -667,7 +667,7 @@ function joinForm() {
   nick = nick || recall('night-name-' + code) || ''
   gender = gender || recall('night-gender-' + code) || ''
   frame(
-    '<img class="banner" src="./voyage.png" alt=""><form><label>' +
+    '<img class="banner" src="./spotlight.svg" alt=""><form><label>' +
       tr('房號', 'Room code') +
       '<input name="room" required maxlength="6" value="' +
       code +
@@ -893,7 +893,7 @@ function deliver(attempt = 0) {
 function drawMobile() {
   if (state.phase === 'lobby') {
     frame(
-      '<img class="banner" src="./voyage.png" alt=""><form><h2>' +
+      '<img class="banner" src="./spotlight.svg" alt=""><form><h2>' +
         esc(nick) +
         '</h2><div id="lobby">' +
         code +

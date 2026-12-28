@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="760" height="800" viewBox="0 0 760 800">
+  <defs>
+    <linearGradient id="foil" x1="0" y1="0" x2="1" y2=".7">
+      <stop stop-color="#ffedb8"/><stop offset=".24" stop-color="#b18443"/><stop offset=".48" stop-color="#fff3c3"/><stop offset=".74" stop-color="#c49043"/><stop offset="1" stop-color="#f6d493"/>
+    </linearGradient>
+    <linearGradient id="ivory" x2=".82" y2="1">
+      <stop stop-color="#fffdf0"/><stop offset=".32" stop-color="#fff3cf"/><stop offset=".7" stop-color="#e7c78f"/><stop offset="1" stop-color="#ffedc6"/>
+    </linearGradient>
+    <linearGradient id="velvet" x2=".9" y2=".8">
+      <stop stop-color="#335188"/><stop offset=".47" stop-color="#102446"/><stop offset="1" stop-color="#030a1a"/>
+    </linearGradient>
+    <radialGradient id="aura">
+      <stop stop-color="#588ac5" stop-opacity=".76"/><stop offset="1" stop-color="#224374" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam" x2="0" y2="1">
+      <stop stop-color="#fff3c2" stop-opacity=".68"/><stop offset=".6" stop-color="#fff1cf" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#050c1c"/><stop offset=".19" stop-color="#243049"/><stop offset=".4" stop-color="#090f1d"/><stop offset=".74" stop-color="#1d2b42"/><stop offset="1" stop-color="#050c1c"/>
+    </linearGradient>
+    <radialGradient id="floor" cy=".12" r=".92">
+      <stop stop-color="#d3b481"/><stop offset=".46" stop-color="#45516a"/><stop offset="1" stop-color="#070e20"/>
+    </radialGradient>
+    <filter id="soft" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="15"/></filter>
+    <filter id="shade" x="-55%" y="-55%" width="210%" height="220%"><feDropShadow dx="1" dy="18" stdDeviation="14" flood-color="#000512" flood-opacity=".8"/></filter>
+    <pattern id="weave" width="24" height="36" patternUnits="userSpaceOnUse">
+      <path d="M0 0 24 36M24 0 0 36M12 -9 30 18 12 45 -6 18Z" fill="none" stroke="#f2cd86" stroke-width=".65"/>
+    </pattern>
+    <path id="glint" d="M0 -100C7 -26 13 -10 58 0 13 10 7 26 0 100 -7 26 -13 10 -58 0 -13 -10 -7 -26 0 -100Z"/>
+    <path id="cut" d="M-88 -188H88Q90 -170 108 -168V168Q90 170 88 188H-88Q-90 170 -108 168V-168Q-90 -170 -88 -188Z"/>
+    <g id="trim">
+      <rect x="-115" y="-195" width="230" height="390" rx="6" fill="none"/>
+      <use xlink:href="#cut" fill="none" stroke-width="1.7"/>
+      <use xlink:href="#glint" transform="translate(0 -166) scale(.14)" stroke="none"/>
+      <use xlink:href="#glint" transform="translate(0 166) scale(.14)" stroke="none"/>
+    </g>
+    <g id="back">
+      <rect x="-125" y="-205" width="250" height="410" rx="14" fill="url(#velvet)" stroke="url(#foil)" stroke-width="3"/>
+      <use xlink:href="#cut" fill="url(#weave)" opacity=".48"/>
+      <use xlink:href="#trim" stroke="url(#foil)" fill="#fbe09d"/>
+    </g>
+    <path id="ray" d="M0 -73V-144M2.6 -73 5 -127M5.1 -73 9.6 -137M7.7 -73 13.4 -127M10.2 -73 19.4 -137" fill="none"/>
+    <g id="sector">
+      <use xlink:href="#ray"/><use xlink:href="#ray" transform="rotate(10)"/><use xlink:href="#ray" transform="rotate(20)"/>
+    </g>
+    <g id="quarter">
+      <use xlink:href="#sector"/><use xlink:href="#sector" transform="rotate(30)"/><use xlink:href="#sector" transform="rotate(60)"/>
+    </g>
+    <g id="face">
+      <rect x="-125" y="-205" width="250" height="410" rx="14" fill="url(#ivory)" stroke="url(#foil)" stroke-width="4"/>
+      <use xlink:href="#trim" stroke="#8e6535" fill="#112444"/>
+      <g transform="scale(.67 1)" stroke="#92612d" stroke-width="1.2">
+        <use xlink:href="#quarter"/><use xlink:href="#quarter" transform="rotate(90)"/>
+        <use xlink:href="#quarter" transform="rotate(180)"/><use xlink:href="#quarter" transform="rotate(270)"/>
+      </g>
+      <path d="M0 -121 76 0 0 121 -76 0Z" fill="#0b1932" stroke="url(#foil)" stroke-width="3"/>
+      <path d="M0 -109 68 0 0 109 -68 0Z" fill="none" stroke="#d8b478"/>
+      <!-- Custom 天 seal, built as four brush strokes. -->
+      <g fill="url(#foil)">
+        <path d="M-31 -35H13L21 -44L33 -34L31 -31H-29Z"/>
+        <path d="M-44 -8H25L33 -17L46 -6L44 -4H-42Z"/>
+        <path d="M-6 -32L10 -30L6 -26Q6 33 -44 45Q-9 26 -6 -7Z"/>
+        <path d="M3 -6Q14 18 47 30L46 32Q37 34 33 43Q9 30 1 -5Z"/>
+      </g>
+    </g>
+  </defs>
+  <ellipse cx="398" cy="351" rx="400" ry="467" fill="url(#aura)"/>
+  <g filter="url(#soft)">
+    <path fill="url(#beam)" d="M490 -180H585L416 629H98Z"/>
+    <path fill="url(#beam)" opacity=".58" d="M652 -140H691L599 616H310Z"/>
+  </g>
+  <path fill="url(#beam)" opacity=".33" d="M535 -140H573L372 587H148Z"/>
+  <ellipse cx="371" cy="704" rx="366" ry="94" fill="url(#aura)" opacity=".43"/>
+  <g transform="translate(363 640)">
+    <ellipse cy="52" rx="302" ry="42" fill="#030711" filter="url(#soft)"/>
+    <path d="M-290 0H290V42A290 43 0 0 1 -290 42Z" fill="url(#edge)"/>
+    <path d="M-290 30A290 43 0 0 0 290 30" stroke="url(#foil)" stroke-width="1.5" fill="none"/>
+    <ellipse rx="290" ry="43" fill="url(#floor)" stroke="url(#foil)" stroke-width="2.6"/>
+    <ellipse rx="266" ry="36" fill="none" stroke="#dfbe82" opacity=".5"/>
+    <ellipse cy="-6" rx="166" ry="19" fill="#020817" filter="url(#soft)"/>
+  </g>
+  <g filter="url(#shade)">
+    <use xlink:href="#back" transform="translate(227 392) rotate(-21) scale(.92)"/>
+    <use xlink:href="#back" transform="translate(499 392) rotate(21) scale(.92)"/>
+  </g>
+  <use xlink:href="#face" transform="translate(363 352)" filter="url(#shade)"/>
+</svg>

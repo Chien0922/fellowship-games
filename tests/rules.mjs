@@ -35,7 +35,10 @@ try {
         dims.x <= 1 && dims.body <= 1 && (width !== 1280 || dims.y <= 1),
         JSON.stringify([width, i, dims]),
       )
-      if (i === 5) await page.screenshot({ path: 'output/rules/harbor-' + width + '.png' })
+      const text = await dialog.innerText()
+      assert.doesNotMatch(text, /港口|船員|選港|全港|safe harbor|draft your crew/i)
+      if (i === 5) assert.match(text, width === 320 ? /Limited seats/i : /席位爭奪/)
+      if (i === 5) await page.screenshot({ path: 'output/rules/seats-' + width + '.png' })
     }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })

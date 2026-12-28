@@ -153,7 +153,7 @@ export function mixed() {
     item(
       'LUK.19.4',
       '撒該為了看耶穌，做了什麼？|What did Zacchaeus do to see Jesus?',
-      '爬樹|Climbed a tree/上船|Boarded a boat/登上屋頂|Climbed a roof/點燈|Lit a lamp',
+      '爬樹|Climbed a tree/爬梯子|Climbed a ladder/登上屋頂|Climbed a roof/點燈|Lit a lamp',
       '他跑到前面爬上桑樹。|He ran ahead and climbed a sycamore-fig tree.',
       '找一個高處，長著葉子。|Think of a high place with leaves.',
     ),
@@ -166,7 +166,7 @@ export function mixed() {
     ),
     item(
       null,
-      '找出左右翻轉後的旗語。▲ ○ ◇ □|Mirror the flags from left to right. ▲ ○ ◇ □',
+      '找出左右翻轉後的符號。▲ ○ ◇ □|Mirror the symbols from left to right. ▲ ○ ◇ □',
       '□ ◇ ○ ▲|□ ◇ ○ ▲/□ ○ ◇ ▲|□ ○ ◇ ▲/▲ ◇ ○ □|▲ ◇ ○ □/○ ▲ □ ◇|○ ▲ □ ◇',
       '從右到左讀，方形開頭，接著是菱形。|Read from right to left, starting with the square and diamond.',
       '先看最右邊。|Start at the far right.',
@@ -280,7 +280,7 @@ export const words = [
     '雨中打球|Playing ball in the rain',
     '上課打瞌睡|Sleeping in class',
     '披薩外送|Pizza delivery',
-    '海邊野餐|Beach picnic',
+    '公園野餐|Park picnic',
     '狗追公車|Dog chasing a bus',
   ],
 ].map((a) => a.map(pair))
@@ -310,10 +310,10 @@ export function alternates() {
     ),
     item(
       null,
-      '船旗依序重複 ○ △ □ △。第 11 面是什麼？|Flags repeat ○ △ □ △. What is flag 11?',
+      '符號依序重複 ○ △ □ △。第 11 個是什麼？|Symbols repeat ○ △ □ △. What is symbol 11?',
       '□|□/△|△/○|○/◇|◇',
-      '八面排完兩輪，第十一面是下一輪第三面。|Two cycles take eight flags. The eleventh is third in the next cycle.',
-      '四面一輪。|Each cycle has four flags.',
+      '前八個符號排完兩輪，第十一個是下一輪的第三個。|Two cycles take eight symbols. The eleventh is third in the next cycle.',
+      '每四個符號一輪。|Each cycle has four symbols.',
     ),
     item(
       null,

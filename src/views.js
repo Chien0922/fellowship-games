@@ -8,42 +8,43 @@ export const esc = (x) =>
   )
 export const $ = (s) => document.querySelector(s)
 const bi = ([a, b]) => esc(a) + '<span class="en">' + esc(b) + '</span>'
-export const mark =
-  '<span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M15 1L3 22l12-3zM18 6v13l11 3zM1 24h30l-6 5H7z"/></svg>天選之夜</span>'
-export const art = '<img class="art" src="./voyage.png" alt="天選之夜">'
+export const emblem =
+  '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 0 28 16 16 32 4 16Z M16 3 6.3 16 16 29 25.7 16Z M16 6Q17 15 23 16Q17 17 16 26Q15 17 9 16Q15 15 16 6Z"/></svg>'
+export const mark = '<span class="brand">' + emblem + '天選之夜</span>'
+export const art = '<img class="art" src="./spotlight.svg" alt="">'
 export const story = [
-  ['入夜，一場風暴吹散了船隊。', 'At nightfall, a storm scattered the fleet.'],
+  ['燈光亮起，先選一個秘密任務。', 'Lights up. Choose your secret mission.'],
   [
-    '你記得星的位置。另一個人，記得回港的路。',
-    'You remember the stars. Someone else remembers the way home.',
+    '前半場的對手，可能成為你的隊友。',
+    'Your rivals may soon be your teammates.',
   ],
-  ['天亮以前，找到你的船員。', 'Find your crew before dawn.'],
+  ['最後一次選擇，留給你自己。', 'The final call is yours alone.'],
 ]
 export const titles = {
   intro: ['序章', 'Prologue'],
   mission: ['秘密任務', 'Secret mission'],
-  cube: ['立體推理', 'Cube count'],
+  cube: ['透視方塊', 'Cube count'],
   side: ['選邊站', 'Take a side'],
-  watch: ['目擊記憶', 'Witness'],
-  memory: ['記憶挑戰', 'Recall'],
-  first: ['港口初選', 'Safe harbor'],
-  port: ['最後改選', 'Switch or stay'],
+  watch: ['瞬間記憶', 'Flash memory'],
+  memory: ['記憶作答', 'Recall'],
+  first: ['席位爭奪', 'Limited seats'],
+  port: ['改選或留下', 'Switch or stay'],
   rank: ['個人排名', 'Individual standings'],
-  draft: ['蛇形選秀', 'Draft'],
-  teams: ['船員集合', 'Meet your crew'],
-  bible: ['智慧之門', 'Scripture'],
+  draft: ['隊長選秀', 'Team draft'],
+  teams: ['隊伍就位', 'Meet your team'],
+  bible: ['經文解碼', 'Bible clues'],
   offer: ['能力三選一', 'Pick a card'],
-  art: ['畫中線索', 'Mosaic'],
-  paint: ['傳畫', 'Relay'],
+  art: ['名畫追焦', 'Art in focus'],
+  paint: ['傳畫接力', 'Drawing relay'],
   guess: ['猜畫', 'Guess'],
-  mix: ['綜合挑戰', 'Mixed'],
+  mix: ['全能挑戰', 'Mixed challenge'],
   standings: ['暫定排名', 'Standings'],
   stake: ['最後抉擇', 'Final call'],
   reveal: ['風險揭曉', 'Returns'],
-  end: ['天亮歸港', 'Final results'],
+  end: ['今夜揭榜', 'Final results'],
 }
 export const icons = [
-  '船|Boat',
+  '書|Book',
   '日|Sun',
   '傘|Umbrella',
   '花|Flower',
@@ -108,8 +109,8 @@ const prompt = (s) => {
             ]
     case 'first':
       if (s.double)
-        return ['最後一輪，分數加倍。超過容量，全港零分。', 'Last round pays double. Over capacity scores zero.']
-      return ['選一港。超過容量，全港零分。', 'Pick a port. Over capacity, everyone there scores zero.']
+        return ['最後一輪，分數加倍。超過名額，該區全員零分。', 'Last round pays double. Over capacity scores zero.']
+      return ['選一區。超過名額，該區全員零分。', 'Pick a zone. Too many picks? Everyone there scores zero.']
     case 'port':
       if (s.pays)
         return [
@@ -121,7 +122,7 @@ const prompt = (s) => {
         'Switch once or keep your first pick. No action means stay.',
       ]
     case 'draft':
-      return [teamName(s.team) + ' 隊選一位船員', 'Team ' + teamName(s.team) + ', draft one player']
+      return [teamName(s.team) + ' 隊選一位隊員', 'Team ' + teamName(s.team) + ', draft one player']
     case 'teams':
       return ['各隊首位是隊長，請和隊員坐在一起。', 'Captains are listed first. Sit with your team.']
     case 'offer':
@@ -173,7 +174,7 @@ const bins = (s, counts) =>
         (counts ? counts[i] + ' / ' : '') +
         (s.limits[i] ?? '∞') +
         '</strong>' +
-        bi(counts ? ['人數 / 容量', 'Picks / limit'] : ['容量', 'Capacity']) +
+        bi(counts ? ['人數 / 名額', 'Picks / limit'] : ['名額', 'Capacity']) +
         '</div>',
     )
     .join('') +
@@ -200,7 +201,7 @@ export function board(s, page = 0) {
       mark +
       '<div id="story">' +
       heading(story[0]) +
-      '</div><svg class="route" viewBox="0 0 400 48"><path d="M3 35Q65 0 130 20T267 20T396 8"/></svg></div>' +
+      '</div><div class="wordmark">THE CHOSEN NIGHT</div></div>' +
       art +
       '</div>'
     )
@@ -229,7 +230,7 @@ export function board(s, page = 0) {
     if (k === 'reveal') body = '<p>原分 ＋ 風險增減 ＋ 任務 / Base + return + bonus</p>' + body
     if (k === 'end')
       body =
-        heading(['天亮了。全員歸港。', 'Daybreak. The fleet is home.']) +
+        heading(['今晚的最終排名', 'Final standings']) +
         body +
         '<p class="small">隊伍 / Teams　' +
         s.teams
@@ -506,7 +507,7 @@ export function mobile(s, lang, d) {
   if (s.phase === 'result') {
     if (profile.mission) content += text(profile.mission)
     if (k === 'port' && Number.isInteger(s.value))
-      content += text(['最終選擇 · ' + letters[s.value] + ' 港', 'Final choice · Port ' + letters[s.value]])
+      content += text(['最終選擇 · ' + letters[s.value] + ' 區', 'Final choice · Zone ' + letters[s.value]])
     if (s.gain != null) {
       const earned = s.awarded ?? s.gain
       content +=
@@ -676,8 +677,8 @@ export function mobile(s, lang, d) {
       plain(
         'risk',
         legacy
-          ? t('冒險者 · 在 A 或 B 港得分兩次', 'Explorer · Score twice at A or B')
-          : t('冒險者 · 港口得分兩次，至少一次在 A 或 B', 'Explorer · Score twice in Harbor, once in A or B'),
+          ? t('冒險者 · 在 A 或 B 區得分兩次', 'Explorer · Score twice at A or B')
+          : t('冒險者 · 席位爭奪得分兩次，至少一次在 A 或 B', 'Explorer · Score twice in Limited Seats, once in A or B'),
       ),
       ...s.targets.map(([id, n]) => plain(id, t('預測前 25% · ', 'Predict top 25% · ') + n)),
     ]
@@ -691,12 +692,14 @@ export function mobile(s, lang, d) {
     if (s.mode === 3) content += '<p id="order"></p>'
   }
   if (k === 'port' && Number.isInteger(s.original))
-    content += text(['原選擇 · ' + letters[s.original] + ' 港', 'Your pick · Port ' + letters[s.original]])
+    content += text(['原選擇 · ' + letters[s.original] + ' 區', 'Your pick · Zone ' + letters[s.original]])
   if (k === 'first' || k === 'port')
     items = (s.pays ?? ports).map((v, i) =>
       plain(
         i,
-        letters[i] + ' · ' + v + ' pt　' + (s.initial ? s.initial[i] + ' / ' : '') + (s.limits[i] ?? '∞'),
+        v + t(' 分　', ' pt　') +
+          (s.initial ? t('已選 ', 'Picks ') + s.initial[i] + ' / ' : t('名額 ', 'Limit ')) +
+          (s.limits[i] ?? '∞'),
       ),
     )
   if (k === 'stake') {

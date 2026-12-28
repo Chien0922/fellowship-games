@@ -24,8 +24,8 @@ const chapters = [
       'Pick one in 30 seconds for a 60-point bonus. No penalty for missing it.',
     ],
     [
-      '觀察者在方塊、記憶各答對至少一半。冒險者要在港口得分兩次，至少一次在 A 或 B。',
-      'Observers need at least half right in both Cube and Memory. Explorers score twice in Harbor, once in A or B.',
+      '觀察者在方塊、記憶各答對至少一半。冒險者要在席位爭奪中得分兩次，至少一次在 A 或 B。',
+      'Observers need at least half right in both Cube and Memory. Explorers score twice in Limited Seats, once in A or B.',
     ],
     [
       '預言者要猜中一位在終局投入前排進前四分之一的其他玩家。',
@@ -34,7 +34,7 @@ const chapters = [
   ],
   [
     ['cube'],
-    ['立體推理', 'Cube count'],
+    ['透視方塊', 'Cube count'],
     ['看大螢幕上的旋轉方塊，數出全部小方塊。', 'Count every small cube in the rotating structure.'],
     [
       '每一柱都從底部堆滿，背後和下方被遮住的也要算。',
@@ -63,7 +63,7 @@ const chapters = [
   ],
   [
     ['watch', 'memory'],
-    ['目擊記憶', 'Witness'],
+    ['瞬間記憶', 'Flash memory'],
     [
       '先看九宮格 12 秒，記住圖案、位置與順序。',
       'Study the nine squares for 12 seconds. Remember objects, positions and order.',
@@ -79,14 +79,14 @@ const chapters = [
   ],
   [
     ['first', 'port'],
-    ['心理博弈', 'Safe harbor'],
+    ['席位爭奪', 'Limited seats'],
     [
-      '先用 15 秒秘密選港。看完人數後有 25 秒談判，真話假話都行，可改選一次。',
+      '先用 15 秒秘密選一區。看完人數後有 25 秒談判，真話假話都行，可改選一次。',
       'Pick secretly in 15 seconds. Then see the counts, negotiate or bluff for 25 seconds, and switch once if you like.',
     ],
     [
-      'A 到 E 依序值 20、15、10、8、4 分，最後一輪加倍。超額就全港零分，E 不限人數。',
-      'A to E pay 20, 15, 10, 8 and 4, doubled in the last round. An overcrowded port pays nobody. E has no limit.',
+      'A 到 E 依序值 20、15、10、8、4 分，最後一輪加倍。超額時該區全員零分，E 不限人數。',
+      'A to E pay 20, 15, 10, 8 and 4, doubled in the last round. Overcrowded zones score zero. E has no limit.',
     ],
     [
       '例如 A 限 2 人，最後 3 人就都沒分。第一輪沒選不能補選。',
@@ -95,7 +95,7 @@ const chapters = [
   ],
   [
     ['rank', 'draft', 'teams'],
-    ['選船員', 'Draft your crew'],
+    ['隊長選秀', 'Team draft'],
     [
       '8 人起，個人榜末段玩家當隊長。依序選人，再倒序選回來。2–7 人一起玩同一隊。',
       'With 8+ players the lowest scorers captain teams. Pick forward, then backward. Groups of 2–7 play as one team.',
@@ -111,7 +111,7 @@ const chapters = [
   ],
   [
     ['bible'],
-    ['智慧之門', 'Scripture'],
+    ['經文解碼', 'Bible clues'],
     [
       '隊員先讀出各自的線索，再一起推理。線索可能分散在不同手機上。',
       'Read your clues aloud, then reason together. Different phones can have different clues.',
@@ -137,13 +137,13 @@ const chapters = [
       'Your representative sees a button. One card per question. Insurance pays half on a wrong answer. Peek shows other teams’ picks.',
     ],
     [
-      '「加倍」要在上一題揭曉後、看題前宣告，用於智慧之門或綜合挑戰。沒答對扣 10 分，每關最低 0 分。',
-      'Declare Double after the previous result, before seeing a Scripture or Mixed question. A miss costs 10, never below 0 for the chapter.',
+      '「加倍」要在上一題揭曉後、看題前宣告，用於經文解碼或全能挑戰。沒答對扣 10 分，每關最低 0 分。',
+      'Declare Double after the previous result, before seeing a Bible Clues or Mixed Challenge question. A miss costs 10, never below 0 for the chapter.',
     ],
   ],
   [
     ['art'],
-    ['畫中線索', 'Mosaic'],
+    ['名畫追焦', 'Art in focus'],
     [
       '看投影猜故事。每 2 秒清楚一階，原始分從 100 逐階降到 30。',
       'Identify the story on screen. Every 2 seconds the picture clears and the raw value drops from 100 to 30.',
@@ -175,7 +175,7 @@ const chapters = [
   ],
   [
     ['mix'],
-    ['綜合挑戰', 'Mixed challenge'],
+    ['全能挑戰', 'Mixed challenge'],
     [
       '生活推理、圖像和聖經題輪流出現。一起討論，每題換代表送出。',
       'Solve everyday puzzles, visual challenges and Bible questions. Take turns submitting.',
@@ -211,12 +211,12 @@ const chapters = [
 const earlier = {
   first: {
     0: [
-      '先用 15 秒秘密選港。看完人數後有 10 秒可改一次，沒改就留在原港。',
+      '先用 15 秒秘密選一區。看完人數後有 10 秒可改一次，沒改就留在原區。',
       'Pick secretly in 15 seconds. After the counts appear you have 10 seconds to switch once or stay.',
     ],
     1: [
-      'A 到 E 依序值 25、18、12、7、3 分。超額就全港零分，E 不限人數。',
-      'A to E pay 25, 18, 12, 7 and 3. An overcrowded port pays nobody. E has no limit.',
+      'A 到 E 依序值 25、18、12、7、3 分。超額時該區全員零分，E 不限人數。',
+      'A to E pay 25, 18, 12, 7 and 3. Overcrowded zones score zero. E has no limit.',
     ],
   },
   bible: {
@@ -267,7 +267,7 @@ export function showRules(kind, lang, paused, version = 3) {
     if (version < 3) Object.assign(lines, earlier[kinds[0]])
     if (legacy && kinds.includes('mission')) {
       lines[1] = [
-        '本局觀察者方塊、記憶各對一題。冒險者在 A 或 B 港得分兩次。',
+        '本局觀察者方塊、記憶各對一題。冒險者在 A 或 B 區得分兩次。',
         'Observers solve one cube and one memory puzzle. Explorers score twice at A or B.',
       ]
     }

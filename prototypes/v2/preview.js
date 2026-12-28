@@ -1,18 +1,18 @@
 // Single-browser design rehearsal. No network, real room or persisted personal data.
 const $ = selector => document.querySelector(selector)
 const stage = $('#stage'), phone = $('#player'), picker = $('#scene')
-const scenes = ['集合','開場','秘密任務','立體推理','選邊站','經文揭曉','目擊記憶','心理博弈','蛇形選秀','經文挑戰','團隊揭曉','能力三選一','馬賽克','傳畫','綜合挑戰','風險決策','最終成績']
-const seconds = [0,12,30,25,20,0,32,25,8,25,0,20,19,45,25,25,0]
+const scenes = ['集合','開場','秘密任務','透視方塊','選邊站','經文揭曉','瞬間記憶','席位爭奪','隊長選秀','經文解碼','團隊揭曉','能力三選一','名畫追焦','傳畫接力','全能挑戰','最後抉擇','今夜揭榜']
+const seconds = [0,12,30,25,20,0,32,40,8,25,0,20,19,45,25,25,0]
 const story = [
-  ['入夜，一場風暴吹散了船隊。','At nightfall, a storm scattered the fleet.'],
-  ['你記得星的位置。另一個人，記得回港的路。','You remember the stars. Someone else remembers the way home.'],
-  ['天亮以前，找到你的船員。','Find your crew before dawn.']
+  ['燈光亮起，先選一個秘密任務。','Lights up. Choose your secret mission.'],
+  ['前半場的對手，可能成為你的隊友。','Your rivals may soon be your teammates.'],
+  ['最後一次選擇，留給你自己。','The final call is yours alone.']
 ]
-const emblem = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M15 1L3 22l12-3zM18 6v13l11 3zM1 24h30l-6 5H7z"/></svg>'
+const emblem = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 0 28 16 16 32 4 16Z M16 3 6.3 16 16 29 25.7 16Z M16 6Q17 15 23 16Q17 17 16 26Q15 17 9 16Q15 15 16 6Z"/></svg>'
 const mark = '<span class="brand">'+emblem+' 天選之夜</span>'
-const art = '<img class="art" src="voyage.png" alt="夜航船隊">'
+const art = '<img class="art" src="spotlight.svg" alt="聚光燈下的三張牌">'
 const image = new Image()
-image.src = 'voyage.png'
+image.src = 'spotlight.svg'
 let en = false, step = 0, nameValue = '', gender = '', joined = false, selected = -1
 let locked = false, paused = false, elapsed = 0, lastTick, frame, phase = 0
 let teamRight = null, card = -1, dealt = [], used = false, retry = false
@@ -30,11 +30,11 @@ const abilities = [
 const age = [['摩西','Moses'],['亞倫','Aaron'],['本節沒交代','Not stated in this verse']]
 const fish = [120,144,153,160].map(n=>[n+' 條',n+' fish'])
 const mixed = [['獅子','Lion'],['鴿子','Dove'],['驢子','Donkey'],['綿羊','Sheep']]
-const ports = ['A','B','C','D','E'].map((v,i)=>[v+' 港 · '+[25,18,12,7,3][i]+' 分','Port '+v+' · '+[25,18,12,7,3][i]+' pts'])
+const ports = ['A','B','C','D','E'].map((v,i)=>[v+' 區 · '+[20,15,10,8,4][i]+' 分','Zone '+v+' · '+[20,15,10,8,4][i]+' pts'])
 const quote = ['摩西與亞倫向法老說話時，誰年紀較大？','Who was older when Moses and Aaron spoke to Pharaoh?']
 const catchQ = ['彼得拉上岸的網裡有多少條大魚？','How many large fish were in the net Peter brought ashore?']
 const quiz = ['挪亞第二次放出哪種鳥，牠便帶回橄欖葉？','Which bird returned with an olive leaf on its second flight from the ark?']
-const memory = ['船','日','傘','花','星','月','信','琴','心']
+const memory = ['書','日','傘','花','星','月','信','琴','心']
 const seal = (label=tr('確認送出','Submit')) => '<button class="cta" type="submit">'+label+'</button>'
 const note = s=>'<p class="note">'+s+'</p>'
 const big = s=>'<h2>'+s+'</h2>'
@@ -58,29 +58,29 @@ function showStage(){
     case 0:
       body='<div class="poster"><div><span class="brand">'+emblem+' Campus Fellowship</span><section><h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></section><div class="join"><span>'+bi('預演房間','Demo room')+'</span><strong>407 216</strong></div></div>'+art+'</div>';break
     case 1:
-      body='<div class="poster story"><div>'+mark+big(bi(...story[phase]))+'<svg class="route" viewBox="0 0 400 48"><path d="M3 35Q65 0 130 20T267 20T396 8"/></svg></div>'+art+'</div>';break
+      body='<div class="poster story"><div>'+mark+big(bi(...story[phase]))+'<div class="wordmark">THE CHOSEN NIGHT</div></div>'+art+'</div>';break
     case 2:
-      body=board('序章　/　PROLOGUE',big(bi('在手機上選一個秘密任務','Choose a secret mission on your phone'))+'<p>'+bi('留到最後一刻，再看誰完成了任務。','Your mission will be settled at the end.')+'</p>',left+waiting);break
+      body=board('秘密任務　/　SECRET MISSION',big(bi('在手機上選一個秘密任務','Choose a secret mission on your phone'))+'<p>'+bi('留到最後一刻，再看誰完成了任務。','Your mission will be settled at the end.')+'</p>',left+waiting);break
     case 3:
-      body=board('立體推理　/　CUBE COUNT','<section><div>'+big(bi('一共有幾顆方塊？','How many cubes are there?'))+'<p>'+bi('藏起來的也要算。','Include the hidden ones.')+'</p></div><canvas width="680" height="680"></canvas></section>',left+waiting);break
+      body=board('透視方塊　/　CUBE COUNT','<section><div>'+big(bi('一共有幾顆方塊？','How many cubes are there?'))+'<p>'+bi('藏起來的也要算。','Include the hidden ones.')+'</p></div><canvas width="680" height="680"></canvas></section>',left+waiting);break
     case 4:body=board('選邊站　/　TAKE A SIDE',big(bi(...quote))+list(age),left+waiting);break
     case 5:case 10:{
       const first=step===5
       body=board('揭曉　/　REVEAL','<div class="answer">'+(first?'B　亞倫 / Aaron':'C　153 條 / 153 fish')+'</div>'+big(first?bi('摩西 80 歲，亞倫大他 3 歲。','Moses was 80. Aaron was 83.'):bi('網裡有 153 條大魚，網卻沒有破。','There were 153 large fish, yet the net did not tear.')), (first?'出埃及記 7:7　/　Exodus 7:7':'約翰福音 21:11　/　John 21:11')+'<span>NIV</span>');break
     }
     case 6:
-      body=board('目擊記憶　/　WITNESS',phase?big(bi('雨傘原本在哪一格？','Which square held the umbrella?')):'<section><div>'+big(bi('記住九個位置','Remember the nine positions'))+'</div><div class="memory">'+memory.map((v,i)=>'<b>'+v+'<span class="en">'+['Boat','Sun','Umbrella','Flower','Star','Moon','Letter','Piano','Heart'][i]+'</span></b>').join('')+'</div></section>',left+(phase?waiting:'由左至右 1–9 · Read across'));break
+      body=board('瞬間記憶　/　FLASH MEMORY',phase?big(bi('雨傘原本在哪一格？','Which square held the umbrella?')):'<section><div>'+big(bi('記住九個位置','Remember the nine positions'))+'</div><div class="memory">'+memory.map((v,i)=>'<b>'+v+'<span class="en">'+['Book','Sun','Umbrella','Flower','Star','Moon','Letter','Piano','Heart'][i]+'</span></b>').join('')+'</div></section>',left+(phase?waiting:'由左至右 1–9 · Read across'));break
     case 7:
-      body=board('心理博弈　/　SAFE HARBOR',big(phase?bi('改選，還是留在原港？','Switch or stay?'):bi('超過容量，全港零分。','Over capacity? Everyone there scores zero.'))+'<p>'+(phase?'首輪人數 / First picks':'容量 / Capacity')+'</p><p style="font-size:3.5cqw">'+(phase?'A　5　　 B　3　　 C　6　　 D　12　　 E　4':'A　2　　 B　4　　 C　6　　 D　10　　 E　∞')+'</p>', '30 人示例 / Sample of 30　'+waiting);break
+      body=board('席位爭奪　/　LIMITED SEATS',big(phase?bi('改選，還是留在原區？','Switch or stay?'):bi('超過名額，該區全員零分。','Over capacity? Everyone there scores zero.'))+'<p>'+(phase?'首輪人數 / First picks':'名額 / Capacity')+'</p><p style="font-size:3.5cqw">'+(phase?'A　5　　 B　3　　 C　6　　 D　12　　 E　4':'A　2　　 B　4　　 C　6　　 D　10　　 E　∞')+'</p>', '30 人示例 / Sample of 30　'+waiting);break
     case 8:
-      body=board('選秀　/　DRAFT',big(bi('輪到 A 隊選人','Team A is on the clock'))+'<p class="data">A → B → C → D → E → F</p>',left+'第 1 輪 / Round 1');break
-    case 9:body=board('經文挑戰　/　SCRIPTURE',big(bi(...catchQ))+list(fish),left+waiting);break
-    case 11:body=board('能力　/　ABILITY',big(bi('答對的隊伍，請在手機上選一張。','Teams with a correct answer, pick one card on your phone.')),left+'隊長確認 / Captains confirm');break
-    case 12:body=board('馬賽克　/　MOSAIC','<section><div>'+big(bi('畫中是哪種船？','What kind of boat is this?'))+'<p class="data" id="value"></p></div><canvas width="600" height="600"></canvas></section>',left+'示意圖 / Sample artwork');break
-    case 13:body=board('傳畫　/　RELAY',big(bi('第一棒，請看自己的手機。','First artists, check your phones.'))+'<p>'+bi('只能畫，不能寫字或數字。','Pictures only. No letters or numbers.')+'</p>',left+waiting);break
-    case 14:body=board('綜合賽　/　MIXED',big(bi(...quiz))+list(mixed),left+waiting);break
-    case 15:body=board('終局　/　FINAL CALL',big(bi('你願意投入多少積分？','How many points will you put at risk?'))+'<p>'+bi('同時決定，稍後揭曉。','Choose privately. Results follow.')+'</p>',left+waiting);break
-    case 16:body=board('入港　/　HOMEWARD',big(bi('天亮了。全員歸港。','Daybreak. The fleet is home.'))+'<p class="data">1　Kai　'+(520+risk)+'</p><p>2　Jo　490　　　3　Sam　470</p>',left+'示例排名 / Sample ranking')
+      body=board('隊長選秀　/　TEAM DRAFT',big(bi('輪到 A 隊選人','Team A is on the clock'))+'<p class="data">A → B → C → D → E → F</p>',left+'第 1 輪 / Round 1');break
+    case 9:body=board('經文解碼　/　BIBLE CLUES',big(bi(...catchQ))+list(fish),left+waiting);break
+    case 11:body=board('能力三選一　/　PICK A CARD',big(bi('答對的隊伍，請在手機上選一張。','Teams with a correct answer, pick one card on your phone.')),left+'隊長確認 / Captains confirm');break
+    case 12:body=board('名畫追焦　/　ART IN FOCUS','<section><div>'+big(bi('畫面上有幾張牌？','How many cards can you see?'))+'<p class="data" id="value"></p></div><canvas width="600" height="600"></canvas></section>',left+'示意圖 / Sample artwork');break
+    case 13:body=board('傳畫接力　/　DRAWING RELAY',big(bi('第一棒，請看自己的手機。','First artists, check your phones.'))+'<p>'+bi('只能畫，不能寫字或數字。','Pictures only. No letters or numbers.')+'</p>',left+waiting);break
+    case 14:body=board('全能挑戰　/　MIXED CHALLENGE',big(bi(...quiz))+list(mixed),left+waiting);break
+    case 15:body=board('最後抉擇　/　FINAL CALL',big(bi('你願意投入多少積分？','How many points will you put at risk?'))+'<p>'+bi('同時決定，稍後揭曉。','Choose privately. Results follow.')+'</p>',left+waiting);break
+    case 16:body=board('今夜揭榜　/　FINAL RESULTS',big(bi('今晚的最終排名','Final standings'))+'<p class="data">1　Kai　'+(520+risk)+'</p><p>2　Jo　490　　　3　Sam　470</p>',left+'示例排名 / Sample ranking')
   }
   stage.innerHTML=body
 }
@@ -92,18 +92,18 @@ function playerBody(){
   if(locked)return big(tr('已收到','Received'))+note(tr('已鎖定本次選擇。','Your choice is locked.'))+status(tr('請看大螢幕','Look at the big screen'))
   switch(step){
     case 1:return big(tr('請看大螢幕','Watch the screen'))+note(tr(...story[phase]))
-    case 2:return pick(tr('選擇秘密任務','Choose a mission'),[['觀察者 · 方塊、記憶各對一題','Observer · Solve a cube and a memory puzzle'],['冒險者 · 兩次成功進入 A 或 B 港','Explorer · Reach A or B twice']])
+    case 2:return pick(tr('選擇秘密任務','Choose a mission'),[['觀察者 · 方塊、記憶各對至少一半','Observer · Get at least half right in both Cube and Memory'],['冒險者 · 得分兩次，至少一次在 A 或 B 區','Explorer · Score twice, once in A or B']])
     case 3:return number(tr('方塊總數','Total cubes'))
     case 4:return pick(tr(...quote),age)
     case 5:case 10:{
       const first=step===5,i=first?ageChoice:fishChoice
       return big(i<0?tr('答案揭曉','Reveal'):i===(first?1:2)?tr('答對了','Correct'):tr('這次答錯了','Incorrect'))+'<p>'+ (first?tr('亞倫 83 歲，摩西 80 歲。','Aaron was 83. Moses was 80.'):tr('153 條大魚，網卻沒破。','153 large fish, yet the net held.'))+'</p>'+note(first?tr('出埃及記 7:7','Exodus 7:7'):tr('約翰福音 21:11','John 21:11'))}
     case 6:return phase?number(tr('雨傘在哪一格？','Which square held the umbrella?')):big(tr('先記住投影上的圖案','Study the screen'))
-    case 7:return pick(phase?tr('最後選擇','Final pick'):tr('選一個港口','Choose a harbor'),ports)
+    case 7:return pick(phase?tr('最後選擇','Final pick'):tr('選一區','Choose a zone'),ports)
     case 8:return pick(tr('A 隊 · 選擇隊員','Team A · Draft a player'),[['Jo','Jo'],['Sam','Sam'],['Lee · 比例限制','Lee · Balance limit']],[2])
     case 9:return pick(tr(...catchQ),fish)
     case 11:return teamRight===false?big(tr('這次未獲得抽卡資格','No card this round')):big(tr('替全隊選一張','Pick one for the team'))+choices(dealt.map(i=>{const [z,e,a,b]=abilities[i];return '<strong>'+tr(z,e)+'</strong>'+tr(a,b)}),[],true)+seal()
-    case 12:return fixedTier===null?big(tr('認出來了嗎？','Recognize it?'))+note(tr('鎖定後有 5 秒作答，請勿透露答案。','You have 5 seconds to answer after locking.'))+'<button type="button" class="cta" id="freeze"></button>':note(tr('鎖定分數','Locked points')+' · '+(100-fixedTier*10))+pick(tr('畫中是哪種船？','What boat was it?'),[['帆船','Sailboat'],['汽艇','Speedboat'],['輪船','Steamer'],['獨木舟','Canoe']])
+    case 12:return fixedTier===null?big(tr('認出來了嗎？','Recognize it?'))+note(tr('鎖定後有 5 秒作答，請勿透露答案。','You have 5 seconds to answer after locking.'))+'<button type="button" class="cta" id="freeze"></button>':note(tr('鎖定分數','Locked points')+' · '+(100-fixedTier*10))+pick(tr('畫面上有幾張牌？','How many cards were there?'),[['三張','Three'],['一張','One'],['兩張','Two'],['四張','Four']])
     case 13:return big(tr('畫題：鴿子','Draw a dove'))+'<canvas width="500" height="500"></canvas><button type="button" id="clear">'+tr('清除','Clear')+'</button>'+seal(tr('交給下一棒','Pass it on'))
     case 14:{
       const info=card<0?'':used?note(card===1?tr('牠有翅膀','It has wings.'):retry?tr('再試一次','Try again'):tr('能力已啟用','Ability active')):'<button type="button" class="option" id="use">'+tr('使用 · ','Use · ')+tr(...abilities[card])+'</button>'
@@ -143,7 +143,7 @@ function renderPhone(){
   const expired=seconds[step]&&elapsed>=phoneLimit()&&!locked
   const title=document.body.dataset.view==='phone'?'<h1>'+mark+'</h1>':mark
   phone.innerHTML='<header>'+title+'<button id="toggle">'+tr('English','繁體中文')+'</button></header>'+
-    (step===0?'<img class="banner" src="voyage.png" alt="">':'')+
+    (step===0?'<img class="banner" src="spotlight.svg" alt="">':'')+
     '<form><small>'+tr('單機預演','Offline demo')+'　407 216　<time></time></small>'+
     (paused?big(tr('主持人已暫停','Paused')):expired?big(tr('時間到','Time is up')):playerBody())+'</form>'
   const form=$('form')
@@ -196,7 +196,7 @@ function cubes(canvas){
     c.beginPath();for(const point of points)c.lineTo(...project(point))
     c.closePath();c.fillStyle=color;c.fill();c.stroke()
   }
-  c.clearRect(0,0,680,680);c.lineWidth=3;c.strokeStyle='#0c1a2b'
+  c.clearRect(0,0,680,680);c.lineWidth=3;c.strokeStyle='#091327'
   const blocks=[]
   ;[1,1,1,2,3,1,1,2,1].forEach((n,i)=>{
     for(let h=0;h<n;h++)blocks.push([i%3-1.5,Math.floor(i/3)-1.5,h])
@@ -205,8 +205,8 @@ function cubes(canvas){
   for(const [u,v,h] of blocks){
     const r=u+Number(y>0),s=v+Number(x>0)
     face('#7399b1',[[r,v,h],[r,v+1,h],[r,v+1,h+1],[r,v,h+1]])
-    face('#f16a40',[[u,s,h],[u+1,s,h],[u+1,s,h+1],[u,s,h+1]])
-    face('#fff0d6',[[u,v,h+1],[u+1,v,h+1],[u+1,v+1,h+1],[u,v+1,h+1]])
+    face('#d6a356',[[u,s,h],[u+1,s,h],[u+1,s,h+1],[u,s,h+1]])
+    face('#fff8e9',[[u,v,h+1],[u+1,v,h+1],[u+1,v+1,h+1],[u,v+1,h+1]])
   }
 }
 const tier=()=>Math.min(7,Math.floor(elapsed/2))

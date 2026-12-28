@@ -1,12 +1,14 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { simulateSignaling, onlinePeers, socketCount } from './signaling.mjs'
 const n = Number(process.argv[2] || 2)
 const base = process.argv[3] || 'http://127.0.0.1:4196/'
 const heavy = process.argv[4] === 'heavy'
 const localSignal = process.argv.includes('--local-signal')
-const sockets = new Map()
-const out = 'output/live-' + n + (heavy ? '-heavy' : '') + (localSignal ? '-local' : '')
+const recover = process.argv.includes('--recover')
+const out =
+  'output/live-' + n + (heavy ? '-heavy' : '') + (localSignal ? '-local' : '') + (recover ? '-recover' : '')
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({
   channel: process.env.CHANNEL || 'chrome',
@@ -21,6 +23,8 @@ const report = {
   rounds: [],
   joins: 0,
   idRequests: 0,
+  recover,
+  connections: 0,
   submissions: 0,
   started: Date.now(),
 }
@@ -41,22 +45,14 @@ async function open(url, i) {
     if (new URL(req.url()).pathname === '/peerjs/id') report.idRequests++
   })
   p.on('requestfailed', (req) => console.error(i, req.url().split('?')[0], req.failure()))
-  // Isolate signaling outages in repeatable load tests. Data still travels over Chrome WebRTC channels.
-  if (localSignal)
-    await p.routeWebSocket(
-      (url) => url.hostname === '0.peerjs.com',
-      (ws) => {
-        const src = new URL(ws.url()).searchParams.get('id')
-        assert(src)
-        sockets.set(src, ws)
-        ws.onClose(() => sockets.delete(src))
-        ws.onMessage((data) => {
-          const packet = JSON.parse(data)
-          if (packet.type !== 'HEARTBEAT') sockets.get(packet.dst)?.send(JSON.stringify({ ...packet, src }))
-        })
-        ws.send(JSON.stringify({ type: 'OPEN' }))
-      },
-    )
+  if (localSignal) await simulateSignaling(p, recover && i % 5 === 0 ? 1 : 0)
+  p.on('websocket', (ws) => {
+    if (new URL(ws.url()).hostname !== '0.peerjs.com') return
+    report.connections++
+    ws.on('socketerror', () => {
+      report.socketErrors = (report.socketErrors ?? 0) + 1
+    })
+  })
   await p.goto(url)
   return p
 }
@@ -73,9 +69,10 @@ async function join(pl, i, reload = false) {
   }
   await pl.click('form button')
   const target = reload ? 'form[data-kind]' : '#lobby'
-  await pl.waitForSelector(target + ',#again')
+  await pl.waitForSelector(target + ',#again', { timeout: 97000 })
   if (await pl.locator('#again').count()) {
     const reason = await pl.locator('h2').innerText()
+    if (recover) throw Error('manual retry needed')
     if (!/逾時|Timeout|連線|Connection/.test(reason)) throw Error(reason)
     report.retries = (report.retries || 0) + 1
     console.log('retry', i, reason)
@@ -89,8 +86,9 @@ async function join(pl, i, reload = false) {
 try {
   await p.screenshot({ path: out + '/home.png' })
   await p.click('#host')
-  await p.waitForSelector('code,#again')
+  await p.waitForSelector('code,#again', { timeout: 97000 })
   if (await p.locator('#again').count()) {
+    if (recover) throw Error('manual host retry needed')
     report.hostRetry = true
     await p.click('#again')
     await p.click('#host')
@@ -104,24 +102,44 @@ try {
     await pl.waitForSelector('[name=nick]')
     if (!i) await pl.screenshot({ path: out + '/join.png' })
     if (!i) await pl.fill('[name=room]', await p.locator('code').innerText())
-    pl.on('console', (m) => {
-      if (m.type() === 'error') console.log('browser', i, m.text().split('://')[0].slice(0, 40))
-    })
   }
-  for (let i = 0; i < n; i += 5)
+  const batch = recover ? n : 5
+  const began = Date.now()
+  for (let i = 0; i < n; i += batch)
     await Promise.all(
-      players.slice(i, i + 5).map(async (pl, j) => {
+      players.slice(i, i + batch).map(async (pl, j) => {
         try {
           await join(pl, i + j)
           report.joins++
           if (report.joins % 5 === 0) console.log('seats', report.joins)
         } catch (e) {
-          console.log('failed', i + j, (await pl.locator('body').innerText()).slice(0, 110))
+          console.log('failed to join', i + j)
           throw e
         }
       }),
     )
-  console.log('joined', report.joins)
+  report.joinMs = Date.now() - began
+  const countSockets = () => (localSignal ? socketCount() : report.connections)
+  report.joinConnections = countSockets()
+  if (recover && localSignal) assert.equal(report.joinConnections, n + 2 + Math.floor(n / 5))
+  console.log('joined', report.joins, report.joinMs, report.joinConnections)
+  async function reloadHost(h) {
+    const at = Date.now(),
+      before = countSockets()
+    await p.reload()
+    await p.waitForSelector('#stage[data-kind="' + h.kind + '"][data-seq="' + h.seq + '"]', {
+      timeout: 97000,
+    })
+    await p.getByText('在線 / Online ' + n + ' / ' + n, { exact: true }).waitFor({ timeout: 190000 })
+    assert.equal(await p.locator('#pause').innerText(), '繼續')
+    await Promise.all(players.map((pl) => pl.getByText(/主持人暫停中|Paused by host/).waitFor()))
+    assert.equal(await p.isVisible('#warn'), false)
+    report[h.kind + 'RestoreMs'] = Date.now() - at
+    report[h.kind + 'NewSockets'] = countSockets() - before
+    if (localSignal) assert.equal(report[h.kind + 'NewSockets'], 1)
+    console.log('restored', h.kind, Date.now() - at, 'new sockets', countSockets() - before)
+    await click(p, '#pause')
+  }
   await p.screenshot({ path: out + '/lobby.png' })
   await click(p, '#start')
   const seen = new Set()
@@ -167,6 +185,25 @@ try {
       assert.equal(await players[0].locator('#submit').count(), 0)
       await click(p, '#pause')
       await Promise.all(players.map((pl) => pl.waitForSelector('#submit')))
+    }
+    const saved = recover && h.kind === 'mission' ? Math.floor(n / 2) : 0
+    if (saved) {
+      await Promise.all(
+        players.map(async (pl, i) => {
+          await click(pl, '[data-i]')
+          if (i < saved) {
+            await click(pl, '#submit')
+            await pl.waitForSelector('.status')
+          }
+        }),
+      )
+      await reloadHost(h)
+      await Promise.all(
+        players.map(async (pl, i) => {
+          if (i < saved) await pl.getByText(/已收到|Received/).waitFor()
+          else await pl.waitForSelector('[data-i][aria-pressed=true]')
+        }),
+      )
     }
     if (h.kind === 'side' && !report.rejoined) {
       const group = players.slice(0, heavy ? 3 : 1)
@@ -282,7 +319,11 @@ try {
           : null,
       ),
     )
-    h.sent = submits.filter(Boolean).length
+    h.sent = submits.filter(Boolean).length + saved
+    if (recover && h.kind === 'paint' && !report.paintRestoreMs) {
+      await reloadHost(h)
+      await p.getByText('已收 / Received ' + h.sent + ' / ' + h.sent, { exact: true }).waitFor()
+    }
     h.ms = Date.now() - before
     report.submissions += h.sent
     if (['cube', 'first', 'side', 'mission', 'port', 'memory', 'stake'].includes(h.kind))
@@ -336,24 +377,30 @@ try {
     'reveal',
   ])
     assert(seen.has(k), k)
-  if (localSignal) assert(sockets.size >= n + 1)
+  if (localSignal) assert(onlinePeers() >= n + 1)
   assert.equal(report.idRequests, 0)
   assert.deepEqual(report.errors, [])
 
   console.log('complete', report.rounds.length, report.submissions)
   await p.screenshot({ path: out + '/end.png' })
+  if (recover && localSignal) {
+    const finalPage = await p.locator('.places div').allInnerTexts()
+    await p.reload()
+    await p.waitForSelector('#stage[data-phase=end]')
+    await p.getByText('在線 / Online ' + n + ' / ' + n, { exact: true }).waitFor()
+    assert.deepEqual(await p.locator('.places div').allInnerTexts(), finalPage)
+    assert.deepEqual(await players[0].locator('.ranks div').allInnerTexts(), lists[0])
+    console.log('final ranking restored')
+  }
   await click(p, '#finish')
   await p.waitForSelector('#host')
+  assert.equal(await p.evaluate(() => sessionStorage.getItem('chosen-night-host-v1') === null), true)
   report.success = true
 } catch (e) {
-  console.error(
-    e.message,
-    report.rounds.at(-1),
-    await p
-      .locator('body')
-      .innerText()
-      .catch(() => ''),
-  )
+  console.error(e.message, report.rounds.at(-1), {
+    connections: report.connections,
+    socketErrors: report.socketErrors,
+  })
   throw e
 } finally {
   clearTimeout(timeout)

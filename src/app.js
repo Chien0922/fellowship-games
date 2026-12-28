@@ -1,3 +1,4 @@
+import { encodeRoom, decodeRoom } from './room.js'
 import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
 import {
@@ -46,7 +47,9 @@ const click = (id, f) => {
   const b = $('#' + id)
   if (b) b.onclick = f
 }
+let storageWarning = ''
 function warning(s = '') {
+  s = [storageWarning, s].filter(Boolean).join('　')
   $('#warn').textContent = s
   $('#warn').hidden = !s
 }
@@ -63,7 +66,8 @@ function remember(key, v) {
     if (v === null) sessionStorage.removeItem(key)
     else sessionStorage.setItem(key, v)
   } catch (e) {
-    warning('分頁儲存不可用，重整可能無法回座 · Storage unavailable. Stay on this page.')
+    storageWarning = '分頁儲存不可用，請勿重整 · Storage unavailable. Stay on this page.'
+    warning()
   }
 }
 let en = recall('night-lang') === 'en'
@@ -79,15 +83,49 @@ function showError(msg) {
     '<section><h2>' + esc(msg) + '</h2>' + button('again', tr('重新連線', 'Reconnect')) + '</section>'
   click('again', () => location.reload())
 }
-function home() {
+const roomKey = 'chosen-night-host-v1'
+let token,
+  hosting = false,
+  closing = false,
+  presenceTimer
+function save() {
+  if (!hosting || closing) return
+  try {
+    sessionStorage.setItem(
+      roomKey,
+      encodeRoom({
+        game,
+        players,
+        seats,
+        code,
+        token,
+        revision,
+        extra,
+        page,
+        pickSize,
+        elapsed: game ? performance.now() - startAt : 0,
+      }),
+    )
+  } catch (e) {
+    // A stale checkpoint could roll back a received action.
+    remember(roomKey, null)
+    storageWarning = '無法暫存本場，請勿重整 · Cannot save. Keep this tab open.'
+    warning()
+  }
+}
+function home(saved) {
   app.innerHTML =
     '<article class="home" id="stage"><div class="poster"><div><span class="brand">Campus Fellowship</span><section><h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></section><div class="actions">' +
+    (saved ? button('resume', '回到房間 · Resume ' + saved.code) : '') +
     button('host', '主持開房 · Host') +
     button('join', '加入房間 · Join') +
     '</div></div>' +
     art +
     '</div></article>'
-  click('host', () => host())
+  click('resume', () => host(saved))
+  click('host', () => {
+    if (!saved || confirm('另開房間會清除本場暫存，確定繼續？')) host()
+  })
   click('join', joinForm)
 }
 function shell(body, footer) {
@@ -104,12 +142,14 @@ function lobby() {
       code +
       '</strong></code><br>' +
       n +
-      ' 人已加入 / 40</a><img alt="QR" class="qr" src="' +
+      ' 人已加入 / 40' +
+      (players.length > n ? ' · 待回座 ' + (players.length - n) : '') +
+      '</a><img alt="QR" class="qr" src="' +
       qr +
       '"></div></div>' +
       art +
       '</div>',
-    '<span>重整將結束房間 · Keep this tab open　' +
+    '<span>同分頁可重整 · Keep this tab open　' +
       (n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
       '</span>' +
       button('pack', '私人題包 ' + extra.length) +
@@ -127,6 +167,7 @@ function lobby() {
       if (file.size > 65536) throw Error('檔案超過 64 KB')
       const pack = privatePack(JSON.parse(await file.text()))
       extra = pack
+      save()
       warning()
     } catch (err) {
       warning('題包未採用，請檢查格式與欄位。')
@@ -137,7 +178,9 @@ function lobby() {
   }
   click('full', fullscreen)
   click('start', () => {
-    if (n < 2 || game || loading) return
+    if (connected().length < 2 || game || loading) return
+    if (connected().length < players.length && !confirm('仍有玩家未回座，開始後將排除離線者。確定開始？'))
+      return
     for (const p of players.filter((p) => !p.online)) {
       players.splice(players.indexOf(p), 1)
       seats.delete(p)
@@ -283,6 +326,9 @@ function hostView() {
   })
   click('finish', () => {
     if (!confirm('確認關閉房間？成績不會保存。')) return
+    closing = true
+    clearTimeout(presenceTimer)
+    remember(roomKey, null)
     for (const c of peers.values()) send(c, { phase: 'finished' })
     window.onbeforeunload = null
     setTimeout(() => {
@@ -313,18 +359,28 @@ function playerState(p) {
   }
   return { ...s, revision }
 }
-function publish(team) {
+// Coalesce waves of seat changes instead of redrawing and broadcasting a full room per phone.
+function presence() {
+  if (!presenceTimer && !closing) presenceTimer = setTimeout(publish, 100)
+}
+function publish() {
+  clearTimeout(presenceTimer)
+  presenceTimer = null
+  if (closing) return
   if (!game) {
     lobby()
+    save()
     for (const c of peers.values()) send(c, { phase: 'lobby', count: connected().length })
     return
   }
   revision++
   hostView()
-  for (const [p, c] of peers) if (team === undefined || p.team === team) send(c, playerState(p))
+  for (const [p, c] of peers) send(c, playerState(p))
+  save()
 }
 function accept(c) {
-  let p
+  let p,
+    retired = false
   if (c.serialization !== 'binary') {
     c.close()
     return
@@ -333,21 +389,23 @@ function accept(c) {
     if (!p) c.close()
   }, 18000)
   const reject = (reason = 'INVALID') => {
+    retired = true
     send(c, { phase: 'error', reason })
     setTimeout(() => c.close(), 400)
   }
   function lost() {
+    retired = true
     clearTimeout(timeout)
     if (p && peers.get(p) === c) {
       peers.delete(p)
       p.online = false
-      publish()
+      presence()
     }
   }
   c.on('error', lost)
   c.on('close', lost)
   c.on('data', (msg) => {
-    if (!msg || typeof msg !== 'object') return
+    if (closing || retired || !msg || typeof msg !== 'object') return
     if (!p) {
       if (
         msg.kind !== 'hello' ||
@@ -369,7 +427,8 @@ function accept(c) {
         if (game || players.length >= 40) return reject(game ? 'WRONG_PHASE' : 'FULL')
         p = { name, gender: msg.gender }
         players.push(p)
-        seats.set(p, uuid())
+        // The first hello can be delivered even if its reply is lost.
+        seats.set(p, typeof msg.seat === 'string' && /^[a-f0-9]{32}$/.test(msg.seat) ? msg.seat : uuid())
       } else {
         p = match
         if (!game) p.gender = msg.gender
@@ -378,9 +437,12 @@ function accept(c) {
       const old = peers.get(p)
       peers.set(p, c)
       p.online = true
-      old?.close()
+      if (old) {
+        send(old, { phase: 'replaced' })
+        setTimeout(() => old.close(), 400)
+      }
       send(c, { phase: 'seat', seat: seats.get(p) })
-      publish()
+      presence()
       return
     }
     if (
@@ -394,6 +456,8 @@ function accept(c) {
     const replayed = game.receipts.has(p.id + ':' + msg.uid)
     const reason = receive(game, p.id, msg),
       ok = reason === null
+    if (!replayed && ok) revision++
+    if (!replayed && game.receipts.has(p.id + ':' + msg.uid) && (!ok || game.r.kind !== 'draft')) save()
     send(c, { phase: 'ack', uid: msg.uid, ok, reason })
     if (!ok || replayed) {
       send(c, playerState(p))
@@ -403,7 +467,6 @@ function accept(c) {
       closeRound()
       return
     }
-    revision++
     if (p.team >= 0 && game.r.kind !== 'stake')
       for (const [q, channel] of peers) {
         if (q.team === p.team) send(channel, playerState(q))
@@ -413,64 +476,97 @@ function accept(c) {
     if (strip) strip.textContent = '已收 / Received　' + game.answers.size + ' / ' + screen(game).total
   })
 }
-function watchPeer() {
-  const current = peer
-  current.on('disconnected', () =>
-    queueMicrotask(() => {
-      if (current === peer && current.disconnected && !current.destroyed) {
-        warning('配對服務斷線 · Signaling disconnected')
-        try {
-          current.reconnect()
-        } catch (e) {
-          console.warn(e.type)
-        }
-      }
-    }),
-  )
-  current.on('open', () => warning())
+// Opening many new cloud sockets at once can hit the signaling service's rate limit.
+// Retry offers on a healthy socket sooner than opening a replacement socket.
+function retryDelay(attempt, reuse = false) {
+  const base = reuse ? Math.min(12000, 1000 * 2 ** attempt) : [5000, 15000, 35000][Math.min(2, attempt)]
+  return Math.round(base * (0.8 + Math.random() * 0.6))
 }
-async function host(attempt = 0) {
+// A lost signaling socket does not imply the WebRTC data channels are lost.
+function watchPeer(current) {
+  let attempts = 0
+  current.on('disconnected', () => {
+    if (current !== peer || closing || current.destroyed) return
+    setTimeout(() => {
+      if (current !== peer || closing || current.destroyed || !current.disconnected) return
+      warning('配對暫時中斷，已連線者可繼續 · Reconnecting to signaling')
+      try {
+        current.reconnect()
+      } catch (e) {
+        console.warn(e.type)
+      }
+    }, retryDelay(attempts++))
+  })
+  current.on('open', () => {
+    attempts = 0
+    if (current === peer && (hosting || readyToSend)) warning()
+  })
+}
+async function host(saved) {
   app.innerHTML = '<h2>準備中 · Preparing…</h2>'
-  if (!attempt) {
-    try {
-      await prepare(paintings.map((a) => a[0]))
-    } catch (e) {
-      return showError('圖片載入失敗 · Artwork unavailable')
-    }
+  try {
+    await prepare(paintings.map((a) => a[0]))
+  } catch (e) {
+    return showError('圖片載入失敗 · Artwork unavailable')
   }
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-  code = Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => chars[n % chars.length]).join('')
+  code =
+    saved?.code ||
+    Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => chars[n % chars.length]).join('')
+  token = saved?.token || uuid()
   invitation = new URL('./', location.href)
   invitation.searchParams.set('room', code)
   qr = await QRCode.toDataURL(invitation.href, { width: 320, margin: 3 })
-  const current = (peer = new Peer(prefix + code, { secure: true }))
-  let opened = false
-  const limit = setTimeout(() => {
-    if (!opened) {
-      current.destroy()
-      showError('開房逾時 · Room timed out')
-    }
-  }, 22000)
-  current.once('open', () => {
-    opened = true
-    clearTimeout(limit)
-    lobby()
-  })
-  current.on('connection', accept)
-  current.on('error', (e) => {
-    if (!opened) {
+  const until = Date.now() + 90000
+  function openRoom(attempt) {
+    const current = (peer = new Peer(prefix + code, { secure: true, token }))
+    let ready = false,
+      failed = false
+    const retry = () => {
+      if (ready || failed || closing) return
+      failed = true
       clearTimeout(limit)
       current.destroy()
-      if (e.type === 'unavailable-id' && attempt < 3) return host(attempt + 1)
-      showError('無法建立房間 · ' + e.type)
-    } else warning('連線提醒 · ' + e.type)
-  })
-  watchPeer()
+      const delay = retryDelay(attempt)
+      if (Date.now() + delay >= until) return showError('無法連線，請檢查網路 · Check your network and retry')
+      app.innerHTML = '<h2>重新連線中 · Reconnecting… ' + Math.ceil(delay / 1000) + 's</h2>'
+      setTimeout(() => openRoom(attempt + 1), delay)
+    }
+    const limit = setTimeout(retry, Math.min(12000, until - Date.now()))
+    current.once('open', () => {
+      if (failed) return
+      clearTimeout(limit)
+      ready = hosting = true
+      if (saved) {
+        ;({ extra, revision, page, pickSize, game } = saved)
+        players.push(...saved.players)
+        players.forEach((p, i) => seats.set(p, saved.seats[i]))
+        startAt = performance.now() - saved.elapsed
+      }
+      publish()
+    })
+    current.on('connection', (c) => (ready && !closing ? accept(c) : c.close()))
+    current.on('error', (e) => {
+      if (!ready) retry()
+      else if (!closing) warning('連線提醒 · ' + e.type)
+    })
+    watchPeer(current)
+  }
+  openRoom(0)
   window.onbeforeunload = (e) => {
-    if (game?.phase !== 'end') {
+    if (hosting && game?.phase !== 'end') {
       e.preventDefault()
       e.returnValue = true
     }
+  }
+  window.onpagehide = () => {
+    save()
+    closing = true
+    clearTimeout(presenceTimer)
+    peer.destroy()
+  }
+  window.onpageshow = (e) => {
+    if (e.persisted) location.reload()
   }
 }
 let nick = '',
@@ -556,105 +652,162 @@ const reasons = {
   FULL: ['房間已滿（40 人）', 'Room full (40 players)'],
   INVALID: ['請檢查所選答案', 'Check your answer'],
 }
+let reconnect,
+  readyToSend = false
 function connect() {
   app.innerHTML = '<h2>' + tr('連線中', 'Connecting') + ' · ' + code + '</h2>'
-  // A fresh transport ID avoids an extra /id request for every phone. It never authenticates a seat.
-  peer = new Peer('guest-' + uuid(), { secure: true })
-  let entered = false,
-    failed = false
-  const fail = (message) => {
-    if (failed) return
-    failed = true
-    clearTimeout(limit)
-    clearTimeout(ackTimer)
-    peer.destroy()
-    showError(message)
-  }
-  const limit = setTimeout(
-    () => fail(tr('逾時，請核對房號或改用相同 Wi-Fi', 'Timeout. Check the code or try the same Wi-Fi.')),
-    24000,
-  )
-  peer.on('error', (e) => {
-    if (!entered || peer.destroyed) fail(tr('無法連線 · ', 'Connection failed · ') + e.type)
-  })
-  peer.once('open', () => {
-    link = peer.connect(prefix + code, { reliable: true, serialization: 'binary' })
-    const key = 'night-seat-' + code + '-' + nick.toLowerCase()
-    link.on('open', () => send(link, { kind: 'hello', name: nick, gender, room: code, seat: recall(key) }))
-    link.on('error', () => fail(tr('連線中斷，請在原分頁重連', 'Disconnected. Rejoin in this tab.')))
-    link.on('close', () => {
-      if (state?.phase !== 'end') fail(tr('房主離開或連線中斷', 'Host left or connection lost'))
-    })
-    link.on('data', (s) => {
-      if (failed || !s || typeof s !== 'object') return
-      if (s.phase === 'error' && s.reason === 'FULL') return fail(reasons.FULL[+en])
-      if (s.phase === 'error' || s.phase === 'removed')
-        return fail(tr('暱稱重複、已開局或名額已滿', 'Name taken, room started or full'))
-      if (s.phase === 'seat' && typeof s.seat === 'string') {
-        entered = true
+  const key = 'night-seat-' + code + '-' + nick.toLowerCase()
+  let seat = recall(key) || uuid().replaceAll('-', '')
+  let finished = false,
+    attempt = 0,
+    until = Date.now() + 90000
+  function dial() {
+    if (finished) return
+    // A host refresh closes data channels, but the phones can still have healthy sockets.
+    if (!peer?.open || peer.destroyed || peer.disconnected) {
+      peer?.destroy()
+      peer = new Peer('guest-' + uuid(), { secure: true })
+      watchPeer(peer)
+    }
+    const current = peer
+    let dropped = false,
+      joined = false,
+      stalled,
+      first = true
+    const stop = (reuse = false) => {
+      dropped = true
+      readyToSend = false
+      clearTimeout(stalled)
+      clearTimeout(limit)
+      clearTimeout(ackTimer)
+      current.off('error', onError)
+      if (reuse) link?.close()
+      else current.destroy()
+    }
+    const quit = (message) => {
+      finished = true
+      stop()
+      warning()
+      if (message) showError(message)
+    }
+    const retry = (error) => {
+      if (dropped || finished) return
+      // If a socket only looks healthy, replace it after two failed offers.
+      const reuse =
+        current.open && !current.disconnected && (attempt < 2 || error?.type === 'peer-unavailable')
+      stop(reuse)
+      if (!until) until = Date.now() + 180000
+      const delay = retryDelay(attempt++, reuse)
+      if (Date.now() + delay >= until)
+        return quit(
+          tr('連線逾時，請核對房號或改用相同 Wi-Fi', 'Timeout. Check the code or try the same Wi-Fi.'),
+        )
+      warning(
+        tr('連線中斷，保留本頁自動重試', 'Connection lost. Retrying automatically') +
+          ' · ' +
+          Math.ceil(delay / 1000) +
+          's',
+      )
+      setTimeout(dial, delay)
+    }
+    reconnect = retry
+    const limit = setTimeout(retry, Math.min(15000, until - Date.now()))
+    function onError(error) {
+      if (!joined || current.destroyed) retry(error)
+    }
+    current.on('error', onError)
+    function offer() {
+      if (dropped) return
+      const c = (link = current.connect(prefix + code, { reliable: true, serialization: 'binary' }))
+      if (!c) return retry()
+      c.on('open', () => send(c, { kind: 'hello', name: nick, gender, room: code, seat }))
+      c.on('error', retry)
+      c.on('close', retry)
+      c.on('iceStateChanged', (status) => {
+        clearTimeout(stalled)
+        if (status === 'disconnected') stalled = setTimeout(retry, 5000)
+      })
+      c.on('data', (s) => {
+        if (dropped || finished || !s || typeof s !== 'object') return
+        if (s.phase === 'replaced') return quit(tr('已從另一個分頁回座', 'Seat moved to another tab'))
+        if (s.phase === 'error' && s.reason === 'FULL') return quit(reasons.FULL[+en])
+        if (s.phase === 'error' || s.phase === 'removed')
+          return quit(tr('暱稱重複、已開局或名額已滿', 'Name taken, room started or full'))
+        if (s.phase === 'seat' && typeof s.seat === 'string') {
+          joined = true
+          seat = s.seat
+          remember(key, seat)
+          remember('night-name-' + code, nick)
+          remember('night-gender-' + code, gender)
+          return
+        }
+        if (!joined) return
+        if (s.phase === 'finished') {
+          for (const k of [key, 'night-name-' + code, 'night-gender-' + code]) remember(k, null)
+          quit()
+          return
+        }
+        if (s.phase === 'ack') {
+          if (pending?.uid === s.uid) {
+            pending = null
+            clearTimeout(ackTimer)
+            feedback = s.ok
+              ? ''
+              : (Object.hasOwn(reasons, s.reason) ? reasons[s.reason] : reasons.INVALID)[+en]
+          }
+          return
+        }
+        const lobby = s.phase === 'lobby' && Number.isInteger(s.count) && s.count >= 1 && s.count <= 40
+        if (
+          !lobby &&
+          (!['play', 'retry', 'sealed', 'result', 'end'].includes(s.phase) ||
+            !Number.isSafeInteger(s.seq) ||
+            !Number.isSafeInteger(s.revision) ||
+            s.revision < state?.revision)
+        )
+          return
         clearTimeout(limit)
-        remember(key, s.seat)
-        remember('night-name-' + code, nick)
-        remember('night-gender-' + code, gender)
-        return
-      }
-      if (!entered) return
-      if (s.phase === 'finished') {
-        failed = true
-        for (const k of [key, 'night-name-' + code, 'night-gender-' + code]) remember(k, null)
-        peer.destroy()
-        return
-      }
-      if (s.phase === 'ack') {
-        if (pending?.uid === s.uid) {
+        if (!readyToSend) {
+          until = attempt = 0
+          warning()
+          readyToSend = true
+        }
+        const changed = s.seq !== state?.seq || s.phase !== state?.phase
+        if (changed) {
           pending = null
           clearTimeout(ackTimer)
-          feedback = s.ok ? '' : (Object.hasOwn(reasons, s.reason) ? reasons[s.reason] : reasons.INVALID)[+en]
-        }
-        return
-      }
-      if (s.phase === 'lobby' && Number.isInteger(s.count) && s.count >= 1 && s.count <= 40) {
+          feedback = ''
+          draft = { selection: [], number: '', lines: [], items: [] }
+          window.scrollTo(0, 0)
+        } else if (s.used !== state.used || s.disabled?.length !== state.disabled?.length)
+          draft.selection = []
+        at = performance.now()
+        const wasPaused = state?.paused
         state = s
+        if (s.paused) clearTimeout(ackTimer)
+        else if (pending && (first || wasPaused)) deliver()
+        first = false
         drawMobile()
-        return
-      }
-      if (
-        !['play', 'retry', 'sealed', 'result', 'end'].includes(s.phase) ||
-        !Number.isSafeInteger(s.seq) ||
-        !Number.isSafeInteger(s.revision) ||
-        s.revision < state?.revision
-      )
-        return
-      const changed = s.seq !== state?.seq || s.phase !== state?.phase
-      if (changed) {
-        pending = null
-        clearTimeout(ackTimer)
-        feedback = ''
-        draft = { selection: [], number: '', lines: [], items: [] }
-        window.scrollTo(0, 0)
-      } else if (s.used !== state.used || s.disabled?.length !== state.disabled?.length) draft.selection = []
-      at = performance.now()
-      state = s
-      drawMobile()
-    })
-  })
-  watchPeer()
+      })
+    }
+    if (current.open) offer()
+    else current.once('open', offer)
+  }
+  // Stagger QR joins even if thirty players tap at the same moment.
+  setTimeout(dial, Math.random() * 2400)
 }
 function transmit(type, value) {
-  if (pending || !link?.open) return
+  if (pending) return
   pending = { seq: state.seq, room: code, type, value, uid: uuid() }
-  let n = 0
-  function deliver() {
-    if (!pending) return
-    if (n++ >= 3) {
-      warning(tr('尚無回執，請在原分頁重連', 'No receipt. Rejoin in this tab.'))
-      return
-    }
-    send(link, pending)
-    ackTimer = setTimeout(deliver, 2500)
-  }
   deliver()
   drawMobile()
+}
+function deliver(attempt = 0) {
+  clearTimeout(ackTimer)
+  if (!pending || !readyToSend || state.paused) return
+  if (attempt >= 3 || !link?.open) return reconnect()
+  send(link, pending)
+  ackTimer = setTimeout(() => deliver(attempt + 1), 2500)
 }
 function drawMobile() {
   if (state.phase === 'lobby') {
@@ -674,9 +827,14 @@ function drawMobile() {
     return
   }
   const s = state
-  const content = pending
-    ? '<p>' + tr('等待收件確認…', 'Waiting for receipt…') + '</p>'
-    : mobile(s, en, draft)
+  const content =
+    pending && !s.paused
+      ? '<p>' +
+        (readyToSend
+          ? tr('等待收件確認…', 'Waiting for receipt…')
+          : tr('連回後自動送出', 'Will send on reconnect')) +
+        '</p>'
+      : mobile(s, en, draft)
   frame(
     '<form data-seq="' +
       s.seq +
@@ -736,6 +894,7 @@ function drawMobile() {
 }
 function tick() {
   const now = performance.now()
+  if (closing) return
   if (game) {
     if (game.phase === 'play' && game.paused === null && time(game) <= 0) {
       closeRound()
@@ -801,5 +960,18 @@ document.addEventListener('keydown', (e) => {
     ;($('#next') || $('#reveal') || $('#close'))?.click()
   }
 })
-if (code || innerWidth < 760) joinForm()
-else home()
+if (code) joinForm()
+else {
+  let saved
+  const raw = recall(roomKey)
+  if (raw) {
+    try {
+      saved = decodeRoom(raw)
+    } catch (e) {
+      warning('房間暫存無法讀取 · Cannot restore room')
+    }
+  }
+  if (saved && performance.getEntriesByType('navigation')[0]?.type === 'reload') host(saved)
+  else if (!saved && innerWidth < 760) joinForm()
+  else home(saved)
+}

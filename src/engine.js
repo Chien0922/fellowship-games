@@ -600,7 +600,7 @@ export function screen(g, id = null) {
   if (k === 'offer' && t && g.phase === 'play') out.offer = t.offer
   if (k === 'paint') {
     out.leg = r.leg
-    if (out.can && !out.done && g.phase === 'play') {
+    if (out.can && !out.done && g.phase === 'play' && !out.paused) {
       t.substitutes.set(id, r.leg)
       if (!r.leg) out.prompt = t.word
       else {
@@ -610,7 +610,7 @@ export function screen(g, id = null) {
     }
   }
   if (k === 'guess') {
-    if (out.can && !out.done && g.phase === 'play') {
+    if (out.can && !out.done && g.phase === 'play' && !out.paused) {
       out.image = t.images.at(-1)
       out.options = t.options
     }

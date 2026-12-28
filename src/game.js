@@ -125,6 +125,27 @@ export function settle(g){
   g.rounds.push({note,gains})
   g.phase='result'
 }
+// 把整場轉成可存成 JSON 的資料。畫作只在作畫和猜圖兩關需要，且只存一份以節省空間。
+export function pack(g){
+  const {players,answers,wishes,delivery,drawings,guesses,...rest}=g
+  const list=m=>m&&[...m]
+  const data={...rest,answers:list(answers),wishes:list(wishes),delivery:list(delivery)}
+  if(g.plan[g.index]?.kind==='guess'){
+    data.drawings=list(drawings)
+    data.guesses=guesses.map(({drawing,...guess})=>guess)
+  }
+  return data
+}
+// 還原整場。離線期間不扣時間，進行中的這一關重新計時。
+export function unpack(data,players,now=Date.now()){
+  const map=rows=>rows&&new Map(rows)
+  const g={...data,players,answers:map(data.answers),wishes:map(data.wishes),delivery:map(data.delivery),drawings:map(data.drawings)}
+  const kind=g.plan[g.index]?.kind
+  if(kind==='paint'&&g.phase==='result')g.drawings=g.answers
+  if(kind==='guess')g.guesses=data.guesses.map(guess=>({...guess,drawing:g.drawings.get(guess.from)}))
+  if(g.phase==='play')g.deadline=now+g.plan[g.index].seconds*1000
+  return g
+}
 function triple({tickets:t,target}){
   for(const a of t)for(const b of t)for(const c of t)if(new Set([a,b,c]).size===3&&a+b+c===target)return [a,b,c]
   throw Error('無解的旅費題')

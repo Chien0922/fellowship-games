@@ -83,6 +83,6 @@ node tests/live.mjs 30 http://127.0.0.1:4173/ heavy --recover
 node tests/live.mjs 30 http://127.0.0.1:4173/ heavy --local-signal --recover
 ~~~
 
-加上 `--recover` 會讓所有玩家同時加入，在秘密任務與傳畫途中重整主持頁，核對已收答案、草稿、重連與排名。需要手動重試即判失敗。搭配 `--local-signal` 時會刻意中斷主持人和每五名玩家第一輪的配對。兩人本機復原測試另驗其他玩家回座時的鍵盤焦點、畫布保留與缺畫略過。
+加上 `--recover` 會讓所有玩家同時加入，在秘密任務與傳畫途中重整主持頁，核對已收答案、草稿、重連與排名。需要手動重試即判失敗。搭配 `--local-signal` 時會刻意中斷主持人和每五名玩家第一輪的配對。兩人本機復原測試另驗其他玩家回座時的鍵盤焦點、畫布保留、缺畫略過，以及名畫未作答時重整回座的揭曉畫面。
 
 離線樣機直接開 `prototypes/v2/index.html`。樣機可跳幕，不開真實房間。原版另見 [v0.1.1 的操作說明](https://github.com/Chien0922/fellowship-games/blob/v0.1.1/README.md)。

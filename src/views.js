@@ -460,12 +460,12 @@ export function mobile(s, lang, d) {
     )
   if (s.phase === 'result') {
     if (profile.mission) content += text(profile.mission)
-    if (k === 'port' && s.value !== undefined)
+    if (k === 'port' && Number.isInteger(s.value))
       content += text(['最終選擇 · ' + letters[s.value] + ' 港', 'Final choice · Port ' + letters[s.value]])
-    if (s.gain !== undefined) content += h(['本題 · ' + s.gain + ' 原始分', 'Raw points · ' + s.gain])
+    if (s.gain != null) content += h(['本題 · ' + s.gain + ' 原始分', 'Raw points · ' + s.gain])
     if (s.options || s.word || k === 'memory' || k === 'cube') {
       content += text([0, 1].map((i) => ['正解　', 'Answer　'][i] + answerText(s)[i]))
-      if (s.value !== undefined && s.options)
+      if (Number.isInteger(s.value) && s.options)
         content += text([0, 1].map((i) => ['已選　', 'Your pick　'][i] + s.options[s.value][i]))
     }
     if (s.why) content += text(s.why)
@@ -571,7 +571,7 @@ export function mobile(s, lang, d) {
         : icons.map((a, i) => plain(i, a[+lang]))
     if (s.mode === 3) content += '<p id="order"></p>'
   }
-  if (k === 'port' && s.original !== undefined)
+  if (k === 'port' && Number.isInteger(s.original))
     content += text(['原選擇 · ' + letters[s.original] + ' 港', 'Your pick · Port ' + letters[s.original]])
   if (k === 'first' || k === 'port')
     items = ports.map((v, i) =>

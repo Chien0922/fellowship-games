@@ -12,6 +12,7 @@ import {
   screen,
   retryPaint,
 } from '../src/engine.js'
+import { mobile } from '../src/views.js'
 import { sizes } from '../src/draft.js'
 import { privatePack, sides, scripture, mixed, paintings, refs, cards } from '../src/deck.js'
 const room = (n = 8, m = Math.floor(n / 2)) =>
@@ -508,4 +509,24 @@ test('host can confirm a short team before a relay or skip when nobody can draw'
   assert.deepEqual(g.gains, [0, 0])
   assert(advance(g))
   assert.equal(g.r.kind, 'mix')
+})
+
+test('unanswered questions render in both languages when PeerJS transmits a missing value as null', () => {
+  const g = room()
+  g.plan = g.plan.filter((r) => r.kind !== 'relay')
+  for (const kind of ['side', 'port', 'bible', 'art', 'mix']) {
+    start(g, kind)
+    close(g)
+    const s = screen(g, 0)
+    assert.equal(s.value, undefined)
+    for (const lang of [false, true]) {
+      const html = mobile({ ...s, value: null }, lang, {})
+      assert.match(html, lang ? /Waiting for host/ : /等待下一步/)
+      assert.doesNotMatch(html, /已選|最終選擇|Your pick|Final choice|undefined/)
+      if (s.options) {
+        assert.match(html, lang ? /Answer/ : /正解/)
+        assert.match(mobile({ ...s, value: 0 }, lang, {}), lang ? /Your pick/ : /已選/)
+      }
+    }
+  }
 })

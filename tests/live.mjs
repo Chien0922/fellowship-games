@@ -269,6 +269,15 @@ try {
       report.skipped = true
       continue
     }
+    if (recover && localSignal && n === 2 && h.kind === 'art' && !report.unanswered) {
+      await click(p, '#close')
+      await click(p, '#reveal')
+      await join(players[0], 0, true)
+      await players[0].getByText(/正解/).waitFor()
+      await players[1].locator('form[data-kind=art][data-phase=result] a').waitFor()
+      report.unanswered = true
+      continue
+    }
     if (h.kind === 'art') {
       await Promise.all(
         players.map(async (pl) => {

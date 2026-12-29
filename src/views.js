@@ -127,6 +127,8 @@ const prompt = (s) => {
     case 'teams':
       return ['各隊首位是隊長，請和隊員坐在一起。', 'Captains are listed first. Sit with your team.']
     case 'offer':
+      if (s.phase === 'result')
+        return ['選卡完成，請在手機確認手牌。', 'Cards dealt. Check your hand on your phone.']
       return ['答對的隊伍，由隊長選一張能力卡。', 'Captains of qualifying teams, pick one card.']
     case 'paint':
       return [
@@ -458,10 +460,20 @@ export function mobile(s, lang, d) {
     '　' +
     Number(profile.score) +
     ' pt</small>'
+  function doubleAction() {
+    if (s.armed) return text(['已宣告，下一題加倍。', 'Declared. The next question counts double.'])
+    if (!s.arm) return ''
+    return (
+      text(['下一題由你送出。要在看題前宣告加倍嗎？', 'You submit next. Double it before seeing it?']) +
+      '<button type="button" class="ability" data-use="double">' +
+      local(cards.double) +
+      '</button>'
+    )
+  }
   if (s.paused) return content + line(['主持人暫停中', 'Paused by host'])
   if (s.skipped)
-    return content + line(['本隊略過這輪傳畫，得 0 分。', 'Your team skipped this relay and scored 0.'])
-  if (s.void) return content + line(['本題已取消', 'Question voided'])
+    return content + line(['本隊略過這輪傳畫，得 0 分。', 'Your team skipped this relay and scored 0.']) + doubleAction()
+  if (s.void) return content + line(['本題已取消', 'Question voided']) + doubleAction()
   if (rankKinds.includes(k)) {
     const f = s.final
     if (f && s.teams.length > 1)
@@ -562,13 +574,7 @@ export function mobile(s, lang, d) {
       )
     if (profile.cards?.length)
       content += text([0, 1].map((i) => profile.cards.map((key) => cards[key][i]).join(' · ')))
-    if (s.armed) content += text(['已宣告，下一題加倍。', 'Declared. The next question counts double.'])
-    if (s.arm)
-      content +=
-        text(['下一題由你送出。要在看題前宣告加倍嗎？', 'You submit next. Double it before seeing it?']) +
-        '<button type="button" class="ability" data-use="double">' +
-        local(cards.double) +
-        '</button>'
+    content += doubleAction()
     return content + line(['等待下一步', 'Waiting for host'])
   }
   if (s.phase !== 'play') return content + line(['已收題，請看大螢幕', 'Closed. Watch the screen.'])

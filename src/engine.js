@@ -100,6 +100,25 @@ export function create(players, extra = [], clock = () => performance.now()) {
   advance(g)
   return g
 }
+function relayLine(t, ids, count) {
+  // Older snapshots only have the planned lineup, not the actual senders.
+  const played = t.firstRelaySenders ?? t.line ?? []
+  if (!played.length) return ids.slice(0, count)
+  const waiting = ids.filter((id) => !played.includes(id))
+  const line = [...waiting, ...played.filter((id) => ids.includes(id))].slice(0, count)
+  // Pick the two ends so nobody repeats a role. Both middle legs are redraws.
+  const last = t.line.length - 1
+  const redraws = played.slice(1, last)
+  for (const first of line) {
+    if (first === played[0]) continue
+    for (const guess of line) {
+      if (guess === first || guess === played[last]) continue
+      const middle = line.filter((id) => id !== first && id !== guess)
+      if (middle.every((id) => !redraws.includes(id))) return [first, ...middle, guess]
+    }
+  }
+  return line
+}
 function paintPlan(g, batch, skipShort) {
   const sizes = g.teams.map((t) => online(g, t).length)
   const count = Math.min(4, ...sizes.filter((n) => !skipShort || n >= 2))
@@ -107,7 +126,8 @@ function paintPlan(g, batch, skipShort) {
   for (const t of g.teams) {
     const ids = online(g, t)
     t.skipped = ids.length < 2
-    t.line = t.skipped ? [] : range(count).map((j) => ids[(batch * 4 + j) % ids.length])
+    t.line = t.skipped ? [] : relayLine(t, ids, count)
+    if (batch === 0) t.firstRelaySenders = []
     t.substitutes = new Map()
     t.images = []
     t.word = random(words[batch])
@@ -288,9 +308,10 @@ function rep(g, t) {
     if (t.skipped) return undefined
     const id = t.line[g.r.leg]
     if (g.players[id].online) return id
-    return online(g, t).find(
+    const reserves = online(g, t).filter(
       (i) => !t.line.includes(i) && (!t.substitutes.has(i) || t.substitutes.get(i) === g.r.leg),
     )
+    return reserves.find((i) => !t.firstRelaySenders?.includes(i)) ?? reserves[0]
   }
   return t.sender ?? t.queue.find((i) => g.players[i].online)
 }
@@ -463,6 +484,7 @@ function applyCommand(g, p, msg) {
       // The answer itself fixes the value, so waiting for a clearer picture always costs points.
       if (r.kind === 'art' && current(g)) lock(g, a)
       if (['bible', 'mix', 'art'].includes(r.kind)) t.sender = p.id
+      if (r.batch === 0 && (r.kind === 'paint' || r.kind === 'guess')) t.firstRelaySenders?.push(p.id)
       if (r.kind === 'paint') t.substitutes.set(p.id, r.leg)
     }
   } else return 'INVALID'
@@ -617,7 +639,7 @@ function finish(g) {
   }
 }
 // Construct a fresh allow-listed view per recipient. Never spread a player, team or round.
-export function screen(g, id = null) {
+export function screen(g, id = null, saveReserve) {
   const p = g.players[id],
     host = id === null,
     r = g.r,
@@ -652,7 +674,11 @@ export function screen(g, id = null) {
         ? 1
         : group(g)
           ? g.teams.filter((t) => (relay ? !t.skipped : k !== 'offer' || t.canDraw)).length
-          : members(g).filter((p) => eligible(g, p)).length
+          : k === 'port'
+            ? g.initial.size
+            : g.phase === 'play' && !['watch', 'intro'].includes(k)
+              ? members(g).length
+              : 0
     if (k === 'rank' || k === 'teams')
       out.minority = Math.min(...['m', 'f'].map((v) => members(g).filter((p) => p.gender === v).length))
     // The projector announces a double so the host can wait and the room can watch.
@@ -765,7 +791,11 @@ export function screen(g, id = null) {
   if (k === 'paint') {
     out.leg = r.leg
     if (out.can && !out.done && g.phase === 'play' && !out.paused) {
-      t.substitutes.set(id, r.leg)
+      // A reserve who sees a drawing prompt must not become the guesser after a crash.
+      if (!t.substitutes.has(id)) {
+        t.substitutes.set(id, r.leg)
+        if (!t.line.includes(id)) saveReserve?.()
+      }
       if (!r.leg) out.prompt = t.word
       else {
         out.viewUntil = out.used === 'replay' ? 9000 : 6000

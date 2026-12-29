@@ -1,6 +1,6 @@
 # 天選之夜 The Chosen Night
 
-[玩法與雙端規格](GAME.md) · [驗收紀錄](STATUS.md) · [投影與手機樣機](prototypes/v2/index.html) · [操作規範](AGENTS.md)
+[現場主持速查](HOST.md) · [玩法與雙端規格](GAME.md) · [驗收紀錄](STATUS.md) · [投影與手機樣機](prototypes/v2/index.html) · [操作規範](AGENTS.md)
 
 電腦投影，手機選繁中或英文，前半個人競賽，後半由暫時落後的玩家組隊。8–40 人進行選秀，2–7 人同隊試玩。預留約 80 分鐘，依現場討論調整。這個分支可直接建置連線版。公開站使用的版本另見 [STATUS](STATUS.md)。
 
@@ -19,8 +19,8 @@ npm start
 現場預演要用大家都能連到的網址。若使用 Mac 的可信任區網，可先執行 `npm run build`，再用 `python3 -m http.server 4173 --bind 電腦的區網IPv4 --directory dist`，將「電腦的區網IPv4」換成該電腦的實際位址。用同一個區網位址的 http 網址及 4173 埠開主持頁才會產生正確 QR。這個測試伺服器只供區網預演，結束按 Ctrl+C。僅在信任的網路使用，不要對外開埠。
 
 1. 投影顯示房號及 QR。手機可掃碼或輸入六碼，選語言、暱稱、分隊性別。要更正性別，開局前在原分頁重整，保留暱稱再加入。主持人想玩也用手機加入。請保持主持電腦喚醒。
-2. 開始後鎖定名單。投影看故事、題面與人數。空白鍵收題、揭曉或前進，P 暫停與繼續，也可按畫面下方按鈕。收題前要留意已收人數。已封存的一般題可以在揭曉前取消，會返還該題用掉的卡並重算比重。
-3. 個人榜確認隊數與離線席位。隊長每手 8 秒，逾時從合法人選補位。團隊輪流作答，投影下方可換代表。抽卡題答對後由隊長選一張。傳畫缺件使用「重開未交棒」，保留已交的畫。沒有候補時可等原棒回座，或按「略過缺畫隊伍」並確認。缺畫隊本輪 0 分，下一輪重新排棒。開棒前不足兩人的隊伍也會先詢問主持人。
+2. 開始後鎖定名單。投影看故事、題面與人數。空白鍵收題、揭曉或前進，P 暫停與繼續，也可按畫面下方按鈕。收題前要留意已收人數和在線人數。個人題的應收人數包含暫時離線者，改選只計首輪已選者。已封存的一般題可以在揭曉前取消，會返還該題用掉的卡並重算比重。
+3. 個人榜確認隊數與離線席位。隊長每手 8 秒，逾時從合法人選補位。團隊輪流作答，投影下方可換代表。抽卡題答對後由隊長選一張。選卡結算時等主持人按下一步，可先說明玩法、縮減名畫題或等待下一題代表宣告加倍。傳畫缺件使用「重開未交棒」，保留已交的畫。沒有候補時可等原棒回座，或按「略過缺畫隊伍」並確認。缺畫隊本輪 0 分，下一輪重新排棒。開棒前不足兩人的隊伍也會先詢問主持人。
 4. 最後每人自行決定投入積分。用左右翻頁鈕看榜與回放，手機看個人明細。結束房間前自行截圖。多人同時斷線，先按 P 暫停。手機留在原分頁等待自動回座。投影在線人數恢復後再按 P 繼續。不要分享仍在使用的房號。
 
 主機在瀏覽器記憶體判定與計分。PeerJS Cloud 負責配對，WebRTC 需允許直連，現場要能上網。未設自有 TURN 或雲端資料庫。預設只在主持分頁使用 sessionStorage 暫存本場。題庫隨前端公開，適合團契聚會。請用暱稱並避免在畫裡透露個資。
@@ -63,6 +63,7 @@ npm start
 ## 專案導覽
 
 ~~~text
+HOST.md                   開場、分關口令、控時與故障處理
 GAME.md、STATUS.md         規格及驗收紀錄
 QUESTION_BANK.md          主持人查題、選題紀錄與出題規則
 src/app.js                開房、回座、主持控制與手機操作
@@ -79,6 +80,7 @@ prototypes/v2/            主圖、共用舞台樣式與 17 幕離線樣機
 prototypes/night.html     舊星盤稿
 tests/                    規則與瀏覽器流程
 build.js                  建置 dist 並附授權資料
+.github/claude-pr.js      辨識 Hans 從 Claude 發起的同庫主線提案，提示合併時核對署名
 .github/workflows/        分支檢查與手動發布工作流程
 src/game.js、island.svg    前版檔案，沿用洗牌與畫筆驗證
 ~~~
@@ -98,9 +100,21 @@ CHANNEL=chrome node --test tests/preview.mjs
 node tests/party.mjs http://127.0.0.1:4173/ --local-signal
 node tests/live.mjs 2 http://127.0.0.1:4173/ normal --local-signal --recover
 node tests/live.mjs 2 http://127.0.0.1:4173/ normal --local-signal --recover --backup
+node tests/live.mjs 8 http://127.0.0.1:4173/ normal --local-signal --recover --backup
 BASE_URL=http://127.0.0.1:4173/ node --test tests/resilience.mjs
 node tests/live.mjs 30 http://127.0.0.1:4173/ heavy --recover
 node tests/live.mjs 30 http://127.0.0.1:4173/ heavy --local-signal --recover
+~~~
+
+若本機三十人重整時靜態檔出現 `ERR_CONNECTION_RESET`，可用下列方式提高本機 HTTP 等候佇列。於專案根目錄先執行 `npm run build`，依序測兩場，結束時按 Ctrl+C。只監聽本機，不使用公網配對。
+
+~~~sh
+# 終端機一
+python3 -c 'import http.server as h, functools; h.ThreadingHTTPServer.request_queue_size=128; h.ThreadingHTTPServer(("127.0.0.1",4216),functools.partial(h.SimpleHTTPRequestHandler,directory="dist")).serve_forever()'
+
+# 終端機二
+node tests/live.mjs 30 http://127.0.0.1:4216/ heavy --local-signal --recover --backup
+node tests/live.mjs 30 http://127.0.0.1:4216/ normal --local-signal --recover --backup
 ~~~
 
 加上 `--backup` 會在大廳啟用本機備份並核對結束清除。加上 `--recover` 會讓所有玩家同時加入，在秘密任務與傳畫途中重整主持頁，核對已收答案、草稿、重連與排名。需要手動重試即判失敗。搭配 `--local-signal` 時會刻意中斷主持人和每五名玩家第一輪的配對。兩人本機復原測試另驗其他玩家回座時的鍵盤焦點、畫布保留、缺畫略過，以及名畫未作答時重整回座的揭曉畫面。

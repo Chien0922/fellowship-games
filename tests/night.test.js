@@ -50,6 +50,30 @@ function start(g, k) {
     assert(advance(g, sizes(g.players.length)[0]))
   }
 }
+test('個人題已收和應收不因斷線而跳動，改選只計入首輪已選者', () => {
+  const g = room(3)
+  start(g, 'cube')
+  for (const id of [0, 1]) assert(answer(g, id, g.r.key))
+  g.players[0].online = false
+  assert.match(board(screen(g)), /Received\s+2 \/ 3/)
+  g.players[2].online = false
+  assert.equal(screen(g).total, 3)
+  assert(!answer(g, 2, 1))
+  g.players[2].online = true
+  assert(answer(g, 2, g.r.key))
+  assert.match(board(screen(g)), /Received\s+3 \/ 3/)
+  g.players[0].online = true
+  assert(screen(g, 0).done)
+  start(g, 'watch')
+  assert.equal(screen(g).total, 0)
+  start(g, 'first')
+  assert(answer(g, 1, 0))
+  close(g)
+  assert(advance(g))
+  g.players[1].online = false
+  assert.equal(screen(g).total, 1)
+  assert(!eligible(g, g.players[2]))
+})
 test('wrong phase, identity, pause, receipt and late answer', () => {
   const g = room()
   start(g, 'mission')
@@ -995,5 +1019,33 @@ test('peek is never offered when there is no other team', () => {
     g.phase = 'sealed'
     reveal(g)
     assert.notEqual(g.teams[0].gift, 'peek')
+  }
+})
+
+test('題目作廢或最後一輪傳畫略過，下一題代表仍可在看題前宣告加倍', () => {
+  for (const skip of [false, true]) {
+    const g = room()
+    g.plan = g.plan.filter((r) => r.kind !== 'relay' || (skip && r.batch === 1))
+    start(g, skip ? 'paint' : 'mix')
+    const [a, b] = g.teams
+    a.cards = ['double']
+    b.cards = []
+    if (skip) {
+      assert(seal(g) && retryPaint(g, true))
+      assert.equal(g.r.kind, 'guess')
+    } else assert(seal(g) && reveal(g, true))
+    assert.deepEqual(screen(g).arming, [a.id])
+    const id = a.queue[0]
+    const phone = (i, lang) => mobile(screen(g, i), lang, { selection: [] })
+    for (const lang of [true, false]) {
+      assert.match(phone(id, lang), /data-use="double"/)
+      assert.doesNotMatch(phone(a.queue[1], lang), /data-use="double"/)
+    }
+    assert(answer(g, id, 'double', 'use'))
+    assert.match(phone(id, false), /已宣告/)
+    assert.doesNotMatch(phone(id, false), /data-use="double"/)
+    assert(advance(g))
+    assert.equal(g.r.kind, 'mix')
+    assert.equal(screen(g, id).used, 'double')
   }
 })

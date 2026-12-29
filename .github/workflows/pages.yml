@@ -31,6 +31,19 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: 辨識 Hans 發起的 Claude 提案
+        if: github.event_name == 'pull_request'
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, appendFileSync } from 'node:fs'
+          import { claudeProposal } from './.github/claude-pr.js'
+          const { pull_request } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
+          if (claudeProposal(pull_request)) {
+            const note = 'Hans 發起的 Claude 提案。審查通過並取得合併授權後，使用 Squash and merge，核對作者為 hansliang-lyh。'
+            console.log('::notice::' + note)
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, note + '\n')
+          }
+          JS
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run build

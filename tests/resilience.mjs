@@ -82,6 +82,40 @@ async function room(t, offerFault) {
   return { host, play, open, join }
 }
 
+test('大廳滿 40 席時，拒絕新人並保留離線玩家的回座資格', async (t) => {
+  const { host, join, open } = await room(t)
+  const first = await join('Original')
+  const invitation = first.url()
+  await first.goto('about:blank')
+  await host.getByText(/待回座 1/).waitFor()
+  await host.goto('about:blank')
+  await host.goto(base)
+  await host.waitForSelector('#resume')
+  // Fill the remaining seats in the saved lobby without opening 39 more tabs.
+  await host.evaluate(() => {
+    const key = 'chosen-night-host-v1'
+    const saved = JSON.parse(sessionStorage.getItem(key))
+    for (let i = 1; i < 40; i++) {
+      saved.players.push({ name: 'Test' + i, gender: 'm', online: false })
+      saved.seats.push('seat-' + i)
+    }
+    sessionStorage.setItem(key, JSON.stringify(saved))
+  })
+  await host.click('#resume')
+  await host.getByText(/待回座 40/).waitFor()
+  const newcomer = await open(390)
+  await newcomer.goto(invitation)
+  await newcomer.fill('[name=nick]', 'New')
+  await newcomer.selectOption('[name=gender]', 'f')
+  await newcomer.click('form button')
+  await newcomer.waitForSelector('#lobby, #again')
+  assert.match(await newcomer.innerText('#app'), /房間已滿/)
+  await first.goto(invitation)
+  await first.click('form button')
+  await first.waitForSelector('#lobby')
+  assert.match(await host.innerText('.join'), /1 人已加入 .*待回座 39/)
+})
+
 test('同一瀏覽器的複製分頁不能接管仍在主持的房間', async (t) => {
   const { host } = await room(t)
   const sockets = socketCount()

@@ -1,8 +1,10 @@
+import { sizes } from '../src/draft.js'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { simulateSignaling, acceptPrompts, onlinePeers, socketCount } from './signaling.mjs'
 const n = Number(process.argv[2] || 2)
+const teamCount = sizes(n)[0]
 const base = process.argv[3] || 'http://127.0.0.1:4196/'
 const heavy = process.argv[4] === 'heavy'
 const localSignal = process.argv.includes('--local-signal')
@@ -23,7 +25,8 @@ const report = {
   base,
   errors: [],
   rounds: [],
-    cards: [],
+  cards: [],
+  cardBreaks: 0,
   joins: 0,
   idRequests: 0,
   recover,
@@ -156,7 +159,7 @@ try {
   await p.screenshot({ path: out + '/lobby.png' })
   await click(p, '#start')
   const seen = new Set()
-  for (let step = 0; step < 170; step++) {
+  for (let step = 0; step < 170 + n; step++) {
     const h = await p.evaluate(() => ({
       kind: document.querySelector('#stage')?.dataset.kind,
       phase: document.querySelector('#stage')?.dataset.phase,
@@ -171,6 +174,10 @@ try {
       await p.screenshot({ path: out + '/' + h.kind + '.png' })
     }
     if (h.phase === 'result') {
+      if (h.kind === 'offer') {
+        await p.getByText(/選卡完成/).waitFor()
+        if (++report.cardBreaks === 1) assert.equal(await p.locator('#trim').count(), 1)
+      }
       if (recover && localSignal && n === 2 && h.kind === 'mission') {
         await p.click('#trim')
         assert.equal(await p.locator('#trim').count(), 0)
@@ -277,7 +284,7 @@ try {
           (x, y) => x + y,
           0,
         ),
-        n === 30 ? 18 : 3,
+        3 * teamCount,
       )
     }
     if (h.kind === 'paint') {
@@ -412,7 +419,7 @@ try {
     if (['cube', 'first', 'side', 'mission', 'port', 'memory', 'stake'].includes(h.kind))
       assert.equal(h.sent, n)
     if (h.kind === 'draft') assert.equal(h.sent, 1)
-    if (['paint', 'guess', 'bible', 'art', 'mix'].includes(h.kind)) assert.equal(h.sent, n === 30 ? 6 : 1)
+    if (['paint', 'guess', 'bible', 'art', 'mix'].includes(h.kind)) assert.equal(h.sent, teamCount)
     if (h.kind !== 'draft' && (await p.locator('#close').count())) await click(p, '#close')
     await save()
   }
@@ -461,6 +468,7 @@ try {
   ])
     assert(seen.has(k), k)
   if (localSignal) assert(onlinePeers() >= n + 1)
+  assert.equal(report.cardBreaks, 3)
   assert.equal(report.idRequests, 0)
   assert.deepEqual(report.errors, [])
 

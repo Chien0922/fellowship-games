@@ -521,8 +521,9 @@ function hostView() {
 function closeRound() {
   if (!seal(game)) return
   const k = game.r.kind
-  if (k === 'intro') reveal(game)
-  if (['watch', 'first', 'draft', 'paint', 'offer', 'stake'].includes(k) && game.phase === 'sealed') {
+  // Leave a host-controlled break after cards for trimming, relay setup or declaring a double.
+  if (k === 'intro' || k === 'offer') reveal(game)
+  if (['watch', 'first', 'draft', 'paint', 'stake'].includes(k) && game.phase === 'sealed') {
     reveal(game)
     advance(game)
     page = 0
@@ -530,7 +531,7 @@ function closeRound() {
   publish()
 }
 function playerState(p) {
-  const s = screen(game, p.id)
+  const s = screen(game, p.id, save)
   if (s.kind === 'art' && s.used === 'focus' && !s.pts && s.phase === 'play') {
     s.focus = pixel(game.r.id, Math.min(7, 1 + Math.floor((game.duration - time(game)) / 2000))).toDataURL(
       'image/jpeg',
@@ -600,10 +601,6 @@ function accept(c) {
       const match = players.find((x) => x.name.toLowerCase() === name.toLowerCase())
       if (match && (match.left || seats.get(match) !== msg.seat)) return reject()
       if (!match) {
-        if (!game && players.length >= 40) {
-          const stale = players.findIndex((x) => !x.online)
-          if (stale >= 0) seats.delete(players.splice(stale, 1)[0])
-        }
         if (game || players.length >= 40) return reject(game ? 'WRONG_PHASE' : 'FULL')
         p = { name, gender: msg.gender }
         players.push(p)

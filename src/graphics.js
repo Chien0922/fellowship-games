@@ -45,7 +45,9 @@ export function picture(canvas, lines, editable) {
 export function cubes(canvas, heights, elapsed) {
   // Orthographic projection. Sort by depth, then draw the two outward faces and top.
   const c = canvas.getContext('2d'),
-    a = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.6 : 0.55 + elapsed * 0.24
+    a = matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 0.6 + (Math.floor(elapsed / 3) % 4) * (Math.PI / 2)
+      : 0.55 + elapsed * 0.24
   const x = Math.cos(a),
     y = Math.sin(a)
   const project = ([u, v, h]) => [340 + 100 * (u * x - v * y), 465 + 38 * (u * y + v * x) - 70 * h]

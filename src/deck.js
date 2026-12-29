@@ -73,7 +73,7 @@ export function sides() {
   return [
     item(
       'EXO.7.7',
-      '見法老時，誰年紀較大？|Who was older when they spoke to Pharaoh?',
+      '根據出埃及記 7:7，見法老時誰年紀較大？|In Exodus 7:7, who was older when they spoke to Pharaoh?',
       '亞倫|Aaron/摩西|Moses/本節沒交代|Not stated',
       '亞倫 83 歲，摩西 80 歲。|Aaron was 83 and Moses was 80.',
     ),
@@ -91,7 +91,7 @@ export function sides() {
     ),
     item(
       'JOS.6.20',
-      '耶利哥城牆倒塌的故事記在哪一約？|Which Testament tells the story of Jericho’s walls falling?',
+      '記載耶利哥城牆倒塌的《約書亞記》屬於哪一約？|The book of Joshua describes the fall of Jericho. Which Testament is it in?',
       '舊約|Old Testament/新約|New Testament',
       '故事收在舊約的約書亞記。|The story is in Joshua in the Old Testament.',
     ),
@@ -187,7 +187,7 @@ export function mixed() {
     ),
     item(
       'JHN.6.13',
-      '吃剩的餅裝滿幾個籃子？|How many baskets did the leftover bread fill?',
+      '耶穌餵飽五千人後，剩下的餅裝滿了幾籃？|After Jesus fed the 5,000, how many baskets did the leftover bread fill?',
       nums(12, 5, 7, 10),
       '門徒把剩下的碎餅裝滿十二籃。|They filled twelve baskets with fragments.',
       '一年有幾個月？|How many months in a year?',
@@ -349,7 +349,10 @@ export function roundDeck(extra) {
   const excluded = new Set()
   if (classic.ref === 'DAN.6.22') excluded.add(4)
   if (returning === tree) excluded.add(3)
-  if (returning === dove) excluded.add(8)
+  if (returning === dove) {
+    excluded.add(8)
+    excluded.add(17) // The ark hint names the bird.
+  }
   if (returning === baskets || classic === fish) excluded.add(1)
   const comparisons = shuffle(
     classic.ref === 'JHN.21.11' ? [age, testament, wedding] : [age, twins, testament, wedding],
@@ -390,7 +393,7 @@ export function roundDeck(extra) {
     const related = [
       [12, 35],
       [39, 59],
-      [17, 40],
+      [8, 17, 40],
       [13, 14, 15],
       [28, 53],
       [19, 41],

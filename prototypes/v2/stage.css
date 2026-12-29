@@ -36,6 +36,7 @@ h1{font:900 9.45cqw/1.1 var(--serif);letter-spacing:.012em;white-space:nowrap}
 .board .answer{font-size:5.6cqw;color:var(--signal)}
 .board .data{font-size:9cqw;font-weight:750;letter-spacing:-.04em}
 .strip{font-size:1.68cqw;color:var(--blue)}
+.strip .double{color:var(--signal);font-size:2.3cqw;text-align:center}
 time{color:var(--signal);font-variant-numeric:tabular-nums;font-weight:bold;font-size:2.5cqw}
 .list{display:grid;grid-template-columns:repeat(2,1fr);gap:1cqw 3.1cqw}
 .list div{padding:.9cqw 0;border-top:1px solid #657583;font-size:2.4cqw;display:flex;gap:1.5cqw;align-items:baseline}

@@ -6,7 +6,7 @@ export const cards = {
   retry: ['先發動，答錯再試一次', 'Activate first, retry on a miss'],
   focus: ['名畫送出前看清一階', 'Sharper image before submitting'],
   replay: ['傳畫中棒多看 3 秒', 'Middle artists get 3s more'],
-  double: ['下一題加倍 · 沒答對扣 10 分', 'Double the next question · Lose 10 on a miss'],
+  double: ['下一題加倍 · 沒答對扣 20 分', 'Double the next question · Lose 20 on a miss'],
   peek: ['偷看他隊目前的選擇', 'Peek at the other teams’ picks'],
   insure: ['保險 · 答錯仍得一半', 'Insurance · Half points on a wrong answer'],
   // 以下三張只供舊版房間還原後使用，新局不再抽到。

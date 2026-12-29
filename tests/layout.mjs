@@ -65,7 +65,7 @@ for (const patch of [
   { used: 'insure' },
   { used: 'peek', peek: [7, 7, 7, 7] },
   { allowed: ['half', 'insure', 'peek'] },
-  { phase: 'result', unlock: true, gift: 'double', correct: false, gain: -10, awarded: -10, arm: true },
+  { phase: 'result', unlock: true, gift: 'double', correct: false, gain: -20, awarded: -20, arm: true },
   { phase: 'result', armed: true, gain: 12, awarded: 12, correct: false },
 ])
   for (const lang of [false, true])
@@ -76,7 +76,7 @@ for (const patch of [
         {
           ...drawHans(hans[0]),
           kind: 'mix',
-          scoringVersion: 3,
+          scoringVersion: 4,
           phase: 'play',
           can: true,
           mine: { name: '測試', score: 0, team: 0, cards: ['double', 'peek', 'insure'] },
@@ -93,7 +93,7 @@ for (const row of hans) {
     const s = {
       ...q,
       kind: 'bible',
-      scoringVersion: 3,
+      scoringVersion: 4,
       round: '4/4',
       unlock: true,
       phase,
@@ -104,7 +104,9 @@ for (const row of hans) {
       qualified: 6,
       mine: { name: '測試', score: 0, team: 0 },
     }
-    stages.push(['bible', phase, board(s)])
+    // Ten teams at once is the widest double notice.
+    const all = Array.from({ length: 10 }, (_, i) => i)
+    stages.push(['bible', phase, board(s)], ['mix', phase, board({ ...s, arming: all.slice(5), doubled: all.slice(0, 5) })])
     for (const lang of [false, true]) phones.push(['bible', phase, mobile(s, lang, { selection: [] })])
   }
 }

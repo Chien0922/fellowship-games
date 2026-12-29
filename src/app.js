@@ -203,7 +203,7 @@ function hostRules() {
     game?.phase === 'result' && !['rank', 'draft', 'end'].includes(kind)
       ? game.plan[nextIndex(game)]?.kind
       : null
-  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 3)
+  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 4)
 }
 function shell(body, footer) {
   app.innerHTML = '<article id="stage">' + body + '</article><footer>' + footer + '</footer>'
@@ -611,6 +611,11 @@ function accept(c) {
       send(c, playerState(p))
       return
     }
+    // A declared double changes the projector, unlike every other card.
+    if (msg.type === 'use' && msg.value === 'double') {
+      publish()
+      return
+    }
     if (p.team >= 0 && game.r.kind !== 'stake')
       for (const [q, channel] of peers) {
         if (q.team === p.team) send(channel, playerState(q))
@@ -794,7 +799,7 @@ function frame(inner, entrance = false) {
     (entrance ? '<div class="poster"><div>' + titleBlock + '</div>' + art + '</div>' : '') +
     inner +
     '</aside>'
-  click('rules', () => showRules(state?.kind, en, false, state?.kind ? state.scoringVersion || 1 : 3))
+  click('rules', () => showRules(state?.kind, en, false, state?.kind ? state.scoringVersion || 1 : 4))
   click('language', setLang)
 }
 function joinForm() {

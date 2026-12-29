@@ -1,4 +1,4 @@
-import { cards, refs } from './deck.js'
+import { cards as cardText, refs } from './deck.js'
 import { teamName } from './draft.js'
 import { picture, cubes, pixel } from './graphics.js'
 export const esc = (x) =>
@@ -335,6 +335,11 @@ export function board(s, page = 0) {
               : result
                 ? '結算 / Result'
                 : '已收 / Received　' + s.received + ' / ' + s.total
+  const names = (ids) => ids.map(teamName).join('、')
+  const double = [
+    s.doubled?.length ? names(s.doubled) + ' 隊加倍！ / Double!' : '',
+    s.arming?.length ? names(s.arming) + ' 隊可宣告加倍 / May double' : '',
+  ].filter(Boolean)
   return (
     '<div class="board"><header>' +
     mark +
@@ -347,7 +352,9 @@ export function board(s, page = 0) {
     body +
     '<div class="strip"><span>' +
     label +
-    '</span><span>在線 / Online ' +
+    '</span>' +
+    (double.length ? '<strong class="double">' + double.join('　') + '</strong>' : '') +
+    '<span>在線 / Online ' +
     s.online +
     ' / ' +
     s.present +
@@ -401,6 +408,9 @@ export function mobile(s, lang, d) {
   const k = s.kind
   const legacy = (s.scoringVersion ?? 1) === 1
   const latest = s.scoringVersion >= 3
+  const miss = s.scoringVersion === 3 ? 10 : 20
+  // Rooms opened on v0.4.0 or v0.5.0 keep the smaller penalty.
+  const cards = { ...cardText, double: cardText.double.map((x) => x.replace('20', miss)) }
   const signed = (n) => (n < 0 ? '' : '+') + n
   const t = (zh, en) => (lang ? en : zh)
   const local = (pair) => esc(pair[+lang])
@@ -589,7 +599,7 @@ export function mobile(s, lang, d) {
   if (s.clues) for (const clue of s.clues) content += text(clue)
   if (s.used)
     content += text(
-      s.used === 'double' ? ['本題加倍，沒答對扣 10 分。', 'Double. Lose 10 on a miss.'] : cards[s.used],
+      s.used === 'double' ? ['本題加倍，沒答對扣 ' + miss + ' 分。', 'Double. Lose ' + miss + ' on a miss.'] : cards[s.used],
     )
   if (s.peek) {
     const picks = s.peek.map((n, i) => letters[i] + ' ' + n).join('　')
@@ -671,10 +681,12 @@ export function mobile(s, lang, d) {
         'observe',
         legacy
           ? t('觀察者 · 方塊、記憶各對一題', 'Observer · Solve a cube and a memory puzzle')
-          : t(
-              '觀察者 · 方塊、記憶各答對至少一半',
-              'Observer · Get at least half right in both Cube and Memory',
-            ),
+          : s.scoringVersion >= 4
+            ? t('觀察者 · 方塊、記憶各最多錯一題', 'Observer · Miss at most one in Cube and one in Memory')
+            : t(
+                '觀察者 · 方塊、記憶各答對至少一半',
+                'Observer · Get at least half right in both Cube and Memory',
+              ),
       ),
       plain(
         'risk',

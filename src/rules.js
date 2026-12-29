@@ -24,8 +24,8 @@ const chapters = [
       'Pick one in 30 seconds for a 60-point bonus. No penalty for missing it.',
     ],
     [
-      '觀察者在方塊、記憶各答對至少一半。冒險者要在席位爭奪中得分兩次，至少一次在 A 或 B。',
-      'Observers need at least half right in both Cube and Memory. Explorers score twice in Limited Seats, once in A or B.',
+      '觀察者在方塊、記憶各最多錯一題。冒險者要在席位爭奪中得分兩次，至少一次在 A 或 B。',
+      'Observers may miss one in Cube and one in Memory. Explorers score twice in Limited Seats, once in A or B.',
     ],
     [
       '預言者要猜中一位在終局投入前排進前四分之一的其他玩家。',
@@ -137,8 +137,8 @@ const chapters = [
       'Your representative sees a button. One card per question. Insurance pays half on a wrong answer. Peek shows other teams’ picks.',
     ],
     [
-      '「加倍」要在上一題揭曉後、看題前宣告，用於經文解碼或全能挑戰。沒答對扣 10 分，每關最低 0 分。',
-      'Declare Double after the previous result, before seeing a Bible Clues or Mixed Challenge question. A miss costs 10, never below 0 for the chapter.',
+      '「加倍」用於全能挑戰，要在上一題揭曉後、看題前宣告。沒答對扣 20 分，這關最低 0 分。',
+      'Double works in Mixed Challenge. Declare it after the previous result, before seeing the question. A miss costs 20, never below 0 for the chapter.',
     ],
   ],
   [
@@ -253,7 +253,23 @@ const earlier = {
   },
 }
 
-export function showRules(kind, lang, paused, version = 3) {
+// Rooms opened on v0.4.0 or v0.5.0 keep the easier Observer and the smaller penalty.
+const before4 = {
+  mission: {
+    1: [
+      '觀察者在方塊、記憶各答對至少一半。冒險者要在席位爭奪中得分兩次，至少一次在 A 或 B。',
+      'Observers need at least half right in both Cube and Memory. Explorers score twice in Limited Seats, once in A or B.',
+    ],
+  },
+  offer: {
+    2: [
+      '「加倍」要在上一題揭曉後、看題前宣告，用於全能挑戰。沒答對扣 10 分，每關最低 0 分。',
+      'Declare Double after the previous result, before seeing a Mixed Challenge question. A miss costs 10, never below 0 for the chapter.',
+    ],
+  },
+}
+
+export function showRules(kind, lang, paused, version = 4) {
   const legacy = version === 1
   const dialog = document.createElement('dialog')
   dialog.className = 'rules'
@@ -264,6 +280,7 @@ export function showRules(kind, lang, paused, version = 3) {
   )
   function render() {
     const [kinds, title, ...lines] = chapters[page]
+    if (version < 4) Object.assign(lines, before4[kinds[0]])
     if (version < 3) Object.assign(lines, earlier[kinds[0]])
     if (legacy && kinds.includes('mission')) {
       lines[1] = [

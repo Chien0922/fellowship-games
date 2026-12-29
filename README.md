@@ -1,6 +1,6 @@
 # 天選之夜 The Chosen Night
 
-[現場主持速查](HOST.md) · [玩法與雙端規格](GAME.md) · [驗收紀錄](STATUS.md) · [投影與手機樣機](prototypes/v2/index.html) · [操作規範](AGENTS.md)
+[現場主持速查](HOST.md) · [投影與手機操作對照](CONTROLS.md) · [玩法與雙端規格](GAME.md) · [驗收紀錄](STATUS.md) · [投影與手機樣機](prototypes/v2/index.html) · [操作規範](AGENTS.md)
 
 電腦投影，手機選繁中或英文，前半個人競賽，後半由隊長選隊員。**個人榜確認分隊前都可加入。** 最終名單 8–40 人進行選秀，2–7 人同隊試玩。預留約 55 分鐘，依現場討論調整。這個分支可直接建置連線版。公開站使用的版本另見 [STATUS](STATUS.md)。
 
@@ -67,6 +67,7 @@ npm start
 
 ~~~text
 HOST.md                   開場、分關口令、控時與故障處理
+CONTROLS.md               Jason 主導的介面操作對照表
 GAME.md、STATUS.md         規格及驗收紀錄
 QUESTION_BANK.md          主持人查題、選題紀錄與出題規則
 src/app.js                開房、回座、主持控制與手機操作
@@ -85,7 +86,9 @@ prototypes/v2/            主圖、共用舞台樣式與 17 幕離線樣機
 prototypes/night.html     舊星盤稿
 tests/                    規則與瀏覽器流程，show.mjs 驗證字幕、聲音、略過和回座
 build.js                  建置 dist 並附授權資料
-.github/claude-pr.js      辨識 Hans 從 Claude 發起的同庫主線提案，提示合併時核對署名
+.claude/settings.json     Claude Code 開始工作階段時核對作者
+.github/claude-author.js   只為已核對的帳號及目前工作樹設定作者
+.github/claude-pr.js      辨識 Hans 及 Jason 的同庫主線提案，提示合併時核對署名
 .github/workflows/        分支檢查與手動發布工作流程
 src/game.js、island.svg    前版檔案，沿用洗牌與畫筆驗證
 ~~~

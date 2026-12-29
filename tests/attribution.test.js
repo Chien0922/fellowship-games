@@ -16,3 +16,16 @@ test('Claude 提案依 GitHub 發起人與來源辨識，拒絕冒名、外部�
   assert(!claudeProposal({ ...pr, base: { repo, ref: 'development' } }))
   assert(!claudeProposal())
 })
+
+test('Jason 的專案分支和 Claude 對話分支都辨識，拒絕不同帳號或來源', () => {
+  const repo = { full_name: 'Chien0922/fellowship-games' }
+  const user = { login: 'JasonLin1000', id: 104877739 }
+  const pr = { user, base: { repo, ref: 'main' }, head: { repo, ref: 'claude/stage-controls' } }
+  assert(claudeProposal(pr))
+  assert(claudeProposal({ ...pr, head: { repo, ref: 'claude/project-thread-example' } }))
+  assert(!claudeProposal({ ...pr, user: { ...user, id: 103945643 } }))
+  assert(!claudeProposal({ ...pr, user: { ...user, login: 'hansliang-lyh' } }))
+  assert(!claudeProposal({ ...pr, head: { ...pr.head, repo: { full_name: 'fork/fellowship-games' } } }))
+  assert(!claudeProposal({ ...pr, base: { repo, ref: 'development' } }))
+  assert(!claudeProposal({ ...pr, head: { repo, ref: 'personal' } }))
+})

@@ -1,4 +1,13 @@
 # 天選之夜・工作進度
+## 2026-12-30　Claude 操作設計署名
+
+任務分支 codex/claude-contributor-credit，基準 0673907。維護者確認 Jason 主導此操作設計，授權保留原提交，整理成文件以他的名義提交，連同自動署名合併 main，不開 PR。這次只改文件與協作流程，不發布遊戲。
+
+- [x] GitHub 核對同一帳號推送功能分支及 main，原提交作者為 Claude。
+- [x] [操作對照表](CONTROLS.md) 單獨提交 544aaa5，GitHub 辨識作者 JasonLin1000、提交者 Chien0922。
+- [x] Claude Code 2.1.289 隔離測試以模擬的 Jason GitHub 身分實際建立提交，作者 JasonLin1000，提交者保留原設定。跨專案、冒名、外部副本及明確指定作者均驗證。未登入 Jason 的裝置或雲端工作階段。
+- [x] 五筆歷史 PR 來源及兩筆模擬資料重播，僅 #1、#3 與正確的 Jason 測例有提示。npm test 102 項通過，npm run build 成功。GitHub 歸屬查[文件提交](https://github.com/Chien0922/fellowship-games/commit/544aaa56fb7cf165f913e4dd3579e38a7ee882e2)和[貢獻者](https://github.com/Chien0922/fellowship-games/graphs/contributors)。
+
 ## 2026-12-30　主按鈕、選項選單與雙端統一色調
 
 基準 v0.9.0，任務分支 claude/stage-controls。使用者指定參考 [DEVIL'S EVE](https://devils-eve.pages.dev/host) 的清晰度，主要按鈕放大並用突出顏色，次要功能收進選項，手機與投影統一色調。沿用既有流程，檢查通過後直接合併 main，不開 PR。名稱、主圖、關卡、題庫、計分與連線協定不變。尚未打版本標籤或發布原網址。

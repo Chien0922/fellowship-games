@@ -551,7 +551,7 @@ test('選秀前列出待回座暱稱，排除前顯示實際人數與隊數，�
   await host.click('#start')
   for (let i = 0; i < 90; i++) {
     if ((await host.getAttribute('#stage', 'data-kind')) === 'rank') break
-    await host.locator('#close, #reveal, #next').click()
+    await host.locator('#open, #close, #reveal, #next').click()
   }
   assert.equal(await host.inputValue('#size'), '2')
   await host.evaluate(() => { window.holdAsk = true })
@@ -593,7 +593,7 @@ test('排除離線確認中仍可入房，第八位到場時舊確認失效、�
   await host.getByText(/8 人已加入/).waitFor()
   await host.click('#start')
   for (let i = 0; i < 90 && !(await host.isVisible('#stage[data-kind=rank]')); i++)
-    await host.locator('#close, #reveal, #next').click()
+    await host.locator('#open, #close, #reveal, #next').click()
   await host.evaluate(() => { window.holdAsk = true })
   await first.evaluate(() => window.links.forEach((c) => c.close()))
   await first.goto('about:blank')

@@ -235,6 +235,14 @@ try {
         }),
       ),
     )
+    if (await p.locator('#open').count()) {
+      // The host explains first. No phone can choose until the choices open.
+      report.briefs = [...(report.briefs ?? []), h.kind]
+      await Promise.all(players.map((pl) => pl.getByText(/先看大螢幕聽說明|Listen first/).waitFor()))
+      for (const pl of players) assert.equal(await pl.locator('#submit').count(), 0)
+      await click(p, '#open')
+      await Promise.all(players.map((pl) => pl.waitForSelector('form[data-brief=false]')))
+    }
     if (showing) {
       await Promise.all(
         players.map(async (pl) => {
@@ -500,6 +508,8 @@ try {
     await save()
   }
   assert.deepEqual(report.scenes, sceneOrder)
+  assert.equal(report.briefs?.[0], 'first')
+  assert(report.briefs.includes('stake'))
   await Promise.all(players.map((pl) => pl.waitForSelector('form[data-kind=end]')))
   const lists = await Promise.all(players.map((pl) => pl.locator('.ranks div').allInnerTexts()))
   assert.equal(lists[0].length, n)

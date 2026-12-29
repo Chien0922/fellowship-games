@@ -234,9 +234,11 @@ test('精簡房只有五個計分關卡，舊房復原仍保留原賽程', () =>
 test('精簡房各關上限、能力可用、舊任務不加分，終榜復原一致', () => {
   for (const n of [2, 8, 30, 40]) {
     let g = engine.createNight(Array.from({ length: n }, (_, i) => person(i)), [], () => 0)
-    const played = []
+    const played = [], briefings = []
     for (let i = 0; i < 100 && g.r.kind !== 'end'; i++) {
       const k = g.r.kind
+      if (g.brief) briefings.push(k)
+      engine.openChoices(g)
       if (k === 'rank') g = restore(g)
       if (k === 'offer') {
         for (const t of g.teams) {
@@ -256,6 +258,7 @@ test('精簡房各關上限、能力可用、舊任務不加分，終榜復原�
       step(g)
     }
     assert.equal(g.r.kind, 'end')
+    assert.deepEqual(briefings, ['first', 'offer', 'stake'])
     assert.equal(played.length, 4)
     assert.equal(g.players[0].personal, 300)
     assert.equal(g.players[0].score, 500)
@@ -264,4 +267,39 @@ test('精簡房各關上限、能力可用、舊任務不加分，終榜復原�
     assert.deepEqual(screen(restore(g)).players, screen(g).players)
     assert.doesNotMatch(mobile(screen(g, 0), false, {}), /秘密任務/)
   }
+})
+
+test('先說明再開放：說明中不收件、不倒數、可入房，重整後仍停在說明', () => {
+  let now = 0
+  const people = Array.from({ length: 8 }, (_, i) => person(i))
+  let g = engine.createNight(people, [], () => now)
+  while (g.r.kind !== 'first') step(g)
+  assert(screen(g).brief && screen(g, 0).brief)
+  now += 600000
+  assert.equal(engine.time(g), 15000)
+  assert.equal(send(g, 0, 1), 'WRONG_PHASE')
+  assert(!pause(g) && !seal(g))
+  assert.match(mobile(screen(g, 0), false, {}), /先看大螢幕聽說明/)
+  assert.doesNotMatch(mobile(screen(g, 0), false, {}), /id="submit"/)
+  g = restore(g)
+  g.clock = () => now
+  assert(g.brief)
+  // Zone limits follow whoever is in the room once the choices open.
+  const late = join(g)
+  assert(engine.openChoices(g))
+  assert(!engine.openChoices(g))
+  assert.equal(screen(g, late).waiting, undefined)
+  assert.equal(send(g, late, 4), null)
+  assert.equal(engine.time(g), 15000)
+  now += 5000
+  assert.equal(engine.time(g), 10000)
+  step(g)
+  assert.equal(g.r.kind, 'port')
+  step(g)
+  assert.equal(g.r.kind, 'first')
+  assert(!g.brief, '同一關只在第一輪說明')
+  // Rooms saved by older releases keep going without the extra stop.
+  const old = room()
+  reach(old, 'first')
+  assert(!old.brief && old.paused === null)
 })

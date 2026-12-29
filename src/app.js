@@ -11,6 +11,7 @@ import {
   createNight,
   entryOpen,
   addLatePlayer,
+  openChoices,
   advance,
   replayIntro,
   changeSender,
@@ -252,7 +253,7 @@ function home(saved, backups) {
   click('rules', hostRules)
 }
 function hostRules() {
-  const playing = game?.phase === 'play'
+  const playing = game?.phase === 'play' && !game.brief
   if (playing && game.paused === null) {
     pause(game)
     publish()
@@ -425,7 +426,7 @@ function hostView() {
     k = s.kind,
     playing = s.phase === 'play'
   const prior = $('#stage')?.dataset
-  const changed = prior?.seq !== String(s.seq) || prior?.phase !== s.phase
+  const changed = prior?.seq !== String(s.seq) || prior?.phase !== s.phase || prior?.brief !== String(!!s.brief)
   const count = pageCount(s)
   page = Math.min(page, count - 1)
   if (s.online === s.present) drop = false
@@ -472,7 +473,8 @@ function hostView() {
       '</select>'
   let main = ''
   let tools = ''
-  if (playing) {
+  if (s.brief) main = primary('open', '開放選擇 →', 'Open choices')
+  else if (playing) {
     // While paused, Resume is the one thing the host needs. Closing early stays a quieter choice.
     const [zh, english] =
       k === 'intro' ? ['略過片頭', 'Skip intro']
@@ -519,8 +521,8 @@ function hostView() {
   })
   click('join-code', toggleInvite)
   displayInvite()
-  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '' })
-  if (changed && !s.paused) $('#stage').classList.add('enter')
+  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief) })
+  if (changed && (!s.paused || s.brief)) $('#stage').classList.add('enter')
   sound.sync(s)
   if ($('#delegate'))
     $('#delegate').onchange = (e) => {
@@ -555,6 +557,9 @@ function hostView() {
   click('more', () => {
     page = (page + 1) % count
     hostView()
+  })
+  click('open', () => {
+    if (openChoices(game)) publish()
   })
   click('pause', () => {
     pause(game)
@@ -1343,6 +1348,8 @@ function drawMobile() {
       esc(s.phase) +
       '" data-kind="' +
       esc(s.kind) +
+      '" data-brief="' +
+      !!s.brief +
       '">' +
       content +
       '<p id="feedback" role="alert">' +
@@ -1350,7 +1357,7 @@ function drawMobile() {
       '</p></form>',
   )
   const form = $('form')
-  const fresh = was?.seq !== String(s.seq) || was?.phase !== s.phase
+  const fresh = was?.seq !== String(s.seq) || was?.phase !== s.phase || was?.brief !== String(!!s.brief)
   if (fresh) form.classList.add('enter')
   if (turn && $('#submit')) form.classList.add('turn')
   if (fresh && was && !s.paused) {
@@ -1453,8 +1460,8 @@ function tick() {
     if ($('#stage time')) {
       const seconds = locking && left > 5000 ? left - 5000 : left
       $('#stage time').classList.toggle('urgent', game.phase === 'play' && seconds <= 5000)
-      $('#stage time').textContent = game.phase === 'play' ? Math.ceil(seconds / 1000) + 's' : ''
-      $('#stage').style.setProperty('--left', game.phase === 'play' ? Math.max(0, left / game.duration).toFixed(4) : 0)
+      $('#stage time').textContent = game.phase === 'play' && !game.brief ? Math.ceil(seconds / 1000) + 's' : ''
+      $('#stage').style.setProperty('--left', game.phase === 'play' && !game.brief ? Math.max(0, left / game.duration).toFixed(4) : 0)
     }
     if (locking && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止 · Closed'
     if (game.paused !== null) return
@@ -1510,7 +1517,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'p') $('#pause')?.click()
   if (e.key === ' ') {
     e.preventDefault()
-    ;($('#next') || $('#reveal') || $('#close'))?.click()
+    ;($('#next') || $('#reveal') || $('#open') || $('#close'))?.click()
   }
 })
 function listBackups() {

@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { create, createNight, screen, advance, submit, eligible, seal, reveal } from '../src/engine.js'
+import { create, createNight, openChoices, screen, advance, submit, eligible, seal, reveal } from '../src/engine.js'
 import { hans } from '../src/hans.js'
 import { drawHans } from '../src/deck.js'
 import { mobile, board, pageCount } from '../src/views.js'
@@ -31,6 +31,7 @@ function collect() {
 while (true) {
   collect()
   if (g.phase === 'end') break
+  if (openChoices(g)) collect()
   if (g.phase === 'play') {
     if (g.r.kind === 'paint' && g.r.leg) g.deadline -= 10000
     for (const p of g.players.filter((p) => eligible(g, p))) {
@@ -135,11 +136,14 @@ try {
             ? '<article id="stage" data-kind="' + kind + '">' + html + '</article><footer></footer>'
             : '<aside id="player"><form>' + html + '</form></aside>'
           const root = app.firstChild
+          // The board hides overflow, so a clipped status line has to be measured on the board itself.
+          const inner = root.querySelector('.board')
           if (
             root.scrollWidth > root.clientWidth + 1 ||
             document.documentElement.scrollWidth > innerWidth ||
             (desktop &&
               (root.scrollHeight > root.clientHeight + 1 ||
+                (inner && inner.scrollHeight > inner.clientHeight + 1) ||
                 document.documentElement.scrollHeight > innerHeight))
           )
             bad.push([
@@ -147,6 +151,7 @@ try {
               phase,
               root.scrollWidth - root.clientWidth,
               root.scrollHeight - root.clientHeight,
+              inner && inner.scrollHeight - inner.clientHeight,
             ])
         }
         return bad

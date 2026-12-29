@@ -1,6 +1,6 @@
 import { cinema } from './cinema.js'
 import { scenes } from './story.js'
-import { cards as cardText, scriptureLinks } from './deck.js'
+import { cards as cardText, shortCards, scriptureLinks } from './deck.js'
 import { teamName } from './draft.js'
 import { picture, cubes, pixel } from './graphics.js'
 export const esc = (x) =>
@@ -214,6 +214,74 @@ function votes(s) {
     '</div>'
   )
 }
+const odds = (steps = [-50, -25, 25, 50]) =>
+  '<div class="odds">' +
+  steps
+    .map((n) => '<div class="' + (n > 0 ? 'up' : 'down') + '">' + (n > 0 ? '▲ +' : '▼ −') + Math.abs(n) + '%</div>')
+    .join('') +
+  '</div>'
+const guide =
+  '<div class="guide">' +
+  [
+    ['half', '四個選項刪掉兩個錯的。', 'Two wrong options disappear.'],
+    ['retry', '先按卡再作答。答錯能重選一次，時間不延長。', 'Play it first. A miss lets you pick again before time runs out.'],
+    ['clue', '手機多出現一句線索。', 'One extra clue appears on your phone.'],
+    ['focus', '手機先看到更清楚的圖。限前 14 秒使用。', 'Your phone shows a sharper picture. First 14 seconds only.'],
+  ]
+    .map(([key, zh, en]) => '<div><strong>' + bi(shortCards[key].slice(0, 2)) + '</strong><p>' + bi([zh, en]) + '</p></div>')
+    .join('') +
+  '</div>'
+// What the host reads out before the choices open. Phones stay short because this page carries the detail.
+const rounds = (s) => s.round.split('/')[1]
+const briefs = {
+  first: (s) => ({
+    title: ['名額越少的區，分數越高。', 'Fewer seats, more points.'],
+    steps: [
+      ['先在手機選一區，15 秒。共 ' + rounds(s) + ' 輪，最後一輪加倍。', 'Pick a zone in 15 seconds. ' + rounds(s) + ' rounds. The last pays double.'],
+      ['看到各區人數後，有 25 秒談判。可以換一次，也可以不動。', 'See the counts, then bargain for 25 seconds. Switch once or stay.'],
+      ['人數沒超過名額，整區都得分。超過了，整區 0 分。', 'Within the limit, everyone there scores. Over it, everyone gets zero.'],
+    ],
+    example: [
+      '例：A 區名額 ' + s.limits[0] + ' 人。來了 ' + (s.limits[0] + 1) + ' 人，這 ' + (s.limits[0] + 1) + ' 人都拿 0 分。',
+      'Zone A holds ' + s.limits[0] + '. If ' + (s.limits[0] + 1) + ' show up, all of them score zero.',
+    ],
+    visual:
+      '<div class="tiles">' +
+      s.pays
+        .map((n, i) => '<div><b>' + letters[i] + '　' + n + ' 分</b><strong>' + (s.limits[i] ? bi(['名額 ' + s.limits[i], 'Limit ' + s.limits[i]]) : bi(['不限', 'No limit'])) + '</strong></div>')
+        .join('') +
+      '</div>',
+  }),
+  offer: () => ({
+    title: ['每隊一張卡，猜名畫時用。', 'One card per team, for Art in Focus.'],
+    steps: [
+      ['答對的隊，隊長從手機上的三張選一張，20 秒。沒選就拿第一張。', 'Captains who got it right pick one of three. 20 seconds. The first card is the default.'],
+      ['沒答對的隊，已經隨機拿到一張。', 'Other teams already hold a random card.'],
+      ['猜畫時由代表在送出答案前使用，全隊只能用一次。', 'Your representative plays it before submitting. One use per team.'],
+    ],
+    visual: guide,
+  }),
+  stake: () => ({
+    title: ['要拿多少分出來賭？', 'How many points will you risk?'],
+    steps: [
+      ['自己選投入幾成分數。選「不投入」，分數就不變。', 'Choose how much of your score to stake. Stake nothing and it stays the same.'],
+      ['系統替每個人抽一個結果，四種機會相同。', 'Everyone draws one result. All four are equally likely.'],
+      ['輸贏只算你投入的部分。後半名次可以投入更多。', 'Only your stake is at risk. The lower half may stake more.'],
+    ],
+    example: [
+      '例：你有 200 分，投入 20% 就是 40 分。結果是 −20、−10、+10 或 +20。',
+      'With 200 points, a 20% stake is 40. You end up −20, −10, +10 or +20.',
+    ],
+    visual: odds(),
+  }),
+}
+const briefing = (s) => {
+  const b = briefs[s.kind](s)
+  return (
+    '<div class="brief">' + heading(b.title) + '<ol>' + b.steps.map((x) => '<li><span>' + bi(x) + '</span></li>').join('') + '</ol>' +
+    b.visual + (b.example ? '<p class="example">' + bi(b.example) + '</p>' : '') + '</div>'
+  )
+}
 export function board(s, page = 0) {
   const k = s.kind,
     result = s.phase === 'result',
@@ -239,7 +307,8 @@ export function board(s, page = 0) {
       '</div>'
     )
   let body = heading(q)
-  if (s.void) body = heading(['本題已取消，能力已退還', 'Question voided. Cards refunded.'])
+  if (s.brief) body = briefing(s)
+  else if (s.void) body = heading(['本題已取消，能力已退還', 'Question voided. Cards refunded.'])
   else if (rankKinds.includes(k)) {
     body =
       '<div class="places">' +
@@ -340,14 +409,11 @@ export function board(s, page = 0) {
         '<div class="list">' +
         s.options.map((x, i) => '<div><b>' + letters[i] + '</b><span>' + bi(x) + '</span></div>').join('') +
         '</div>'
-  } else if (k === 'offer') body = '<section><div>' + body + '</div>' + deck + '</section>'
+  } else if (k === 'offer') body = s.scoringVersion >= 5 && !result ? body + guide : '<section><div>' + body + '</div>' + deck + '</section>'
   else if (k === 'stake')
     body +=
-      '<div class="odds">' +
-      (s.scoringVersion === 1 ? [-100, -50, 50, 100] : [-50, -25, 25, 50])
-        .map((n) => '<div class="' + (n > 0 ? 'up' : 'down') + '">' + (n > 0 ? '▲ +' : '▼ −') + Math.abs(n) + '%</div>')
-        .join('') +
-      '</div><p>' +
+      odds(s.scoringVersion === 1 ? [-100, -50, 50, 100] : undefined) +
+      '<p>' +
       bi(
         s.scoringVersion === 1
           ? legacyStake
@@ -370,6 +436,8 @@ export function board(s, page = 0) {
         ? s.qualified
           ? s.qualified + ' 隊抽卡 / Teams drawing'
           : '無隊抽卡 / No cards earned'
+        : s.brief
+          ? '說明中，還不用選 / Listen first. No timer yet.'
         : s.paused
           ? '暫停 / Paused'
           : s.phase === 'sealed'
@@ -385,7 +453,7 @@ export function board(s, page = 0) {
     s.arming?.length ? names(s.arming) + ' 隊可宣告加倍 / May double' : '',
   ].filter(Boolean)
   return (
-    (s.phase === 'play' && /^1\//.test(s.round || '') && !['port', 'memory', 'offer'].includes(k)
+    (s.phase === 'play' && !s.brief && !briefs[k] && /^1\//.test(s.round || '') && !['port', 'memory', 'offer'].includes(k)
       ? '<div class="stinger" aria-hidden="true"><b>' + titles[k][0] + '</b><span>' + titles[k][1] + '</span></div>'
       : '') +
     '<div class="board"><header>' +
@@ -456,6 +524,15 @@ export function pageCount(s) {
   if (rankKinds.includes(s.kind)) return Math.ceil(s.players.length / 10)
   return 1
 }
+// One short question per choice. The rules were already explained on the projector.
+const ask = {
+  mission: ['選一個秘密任務', 'Pick a secret mission'],
+  first: ['選一區', 'Pick a zone'],
+  port: ['要換區嗎？', 'Switch zones?'],
+  draft: ['選一位隊員', 'Draft a player'],
+  offer: ['選一張卡', 'Pick a card'],
+  stake: ['投入多少？', 'How much to stake?'],
+}
 export function mobile(s, lang, d) {
   const k = s.kind
   const legacy = (s.scoringVersion ?? 1) === 1
@@ -479,6 +556,7 @@ export function mobile(s, lang, d) {
     draft: ['確認選人', 'Draft player'],
     offer: ['拿這張卡', 'Take card'],
     stake: ['確認投入', 'Confirm stake'],
+    first: ['確認席位', 'Confirm zone'],
     port: ['確認席位', 'Confirm zone'],
   }[k]
   const submit = '<div class="dock"><button class="cta" id="submit" type="submit">' + (sendLabel ? local(sendLabel) : t('確認送出', 'Submit')) + '</button></div>'
@@ -516,7 +594,7 @@ export function mobile(s, lang, d) {
     local(scenes[s.scene]?.title ?? titles[k]) + (s.round ? ' ' + esc(s.round) : '') +
     '</small></span><span class="pts">' + Number(profile.score) + '<small> ' + t('分', 'pts') + '</small></span></div>'
   // Teammates act one at a time, so say plainly when this phone is the one that sends.
-  if (turn && (k === 'draft' || k === 'offer' || s.rep || (k === 'paint' || k === 'guess')))
+  if (turn && !s.brief && (k === 'draft' || k === 'offer' || s.rep || (k === 'paint' || k === 'guess')))
     content += '<p class="yours">' + t('輪到你了', 'Your turn') + '</p>'
   function doubleAction() {
     if (s.armed) return text(['已宣告，下一題加倍。', 'Declared. The next question counts double.'])
@@ -534,6 +612,12 @@ export function mobile(s, lang, d) {
         ? t('已加入，個人賽即將結束，請等候分隊。', 'You’re in. The solo rounds are ending. Wait for teams.')
         : t('已加入，從下一個完整回合開始作答。', 'You’re in. Start playing next round.')) +
       '</p>'
+  }
+  if (s.brief) {
+    // Captains and teammates may look at their three cards early. There is nothing to press yet.
+    if (s.offer?.length)
+      content += '<ul class="mates hand">' + s.offer.map((key) => '<li>' + shortCards[key][+lang] + '</li>').join('') + '</ul>'
+    return content + line(['先看大螢幕聽說明，還不用選。', 'Listen first. Nothing to pick yet.'])
   }
   if (s.paused) return content + line(['主持人暫停中', 'Paused by host'], 'pause')
   if (s.waiting && s.phase !== 'result') return content
@@ -690,7 +774,7 @@ export function mobile(s, lang, d) {
   if (s.hint) content += text(s.hint)
   if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
   if (k === 'offer' && s.offer?.length && !s.can)
-    content += text([0, 1].map((i) => s.offer.map((key) => cards[key][i]).join(' · ')))
+    content += text([0, 1].map((i) => s.offer.map((key) => shortCards[key][i]).join(' · ')))
   if (!s.can) {
     if (s.options && k !== 'guess') {
       if (s.rep) content += '<p class="rep">' + local(['由 ' + s.rep + ' 提交，一起討論', s.rep + ' submits. Talk it over.']) + '</p>'
@@ -724,8 +808,8 @@ export function mobile(s, lang, d) {
             '<button type="button" class="ability" data-use="' +
             esc(key) +
             '">' +
-            t('使用 ', 'Use ') +
-            local(cards[key]) +
+            t('使用卡片 · ', 'Use card · ') +
+            shortCards[key][+lang] +
             '</button>',
         )
         .join('') +
@@ -740,7 +824,7 @@ export function mobile(s, lang, d) {
     )
   if (k === 'art' && latest) {
     if (s.focus) content += '<img id="focus" class="answerpic" alt="">'
-    content += text(['送出那一刻決定分值，越早越高。', 'The value locks when you submit. Sooner is higher.'])
+    content += text(['越早送出分越高。', 'Sooner is higher.'])
   } else if (k === 'art' && s.pts) content += '<strong>' + Number(s.pts) + ' pts</strong>'
   if (k === 'paint') {
     if (s.image)
@@ -759,7 +843,7 @@ export function mobile(s, lang, d) {
     )
   }
   if (s.image) content += '<canvas width="500" height="500"></canvas>'
-  content += h(prompt(s))
+  content += h(ask[k] && !legacy ? ask[k] : prompt(s))
   if (k === 'cube') return content + num() + submit
   let items = [],
     mode = ''
@@ -794,35 +878,28 @@ export function mobile(s, lang, d) {
     if (s.mode === 3) content += '<p id="order"></p>'
   }
   if (k === 'port' && Number.isInteger(s.original))
-    content += text(['原選擇 · ' + letters[s.original] + ' 區', 'Your pick · Zone ' + letters[s.original]])
+    content += text(['你在 ' + letters[s.original] + ' 區，不換就不用按。', 'You are in Zone ' + letters[s.original] + '. Do nothing to stay.'])
   if (k === 'first' || k === 'port')
     items = (s.pays ?? ports).map((v, i) =>
       plain(
         i,
         v + t(' 分', ' pts'),
-        (s.initial ? t('已選 ', 'Picks ') + s.initial[i] + ' / ' + t('名額 ', 'limit ') : t('名額 ', 'Limit ')) +
+        (s.initial ? t('已有 ' + s.initial[i] + ' 人 · 名額 ', s.initial[i] + ' here · limit ') : t('名額 ', 'Limit ')) +
           (s.limits[i] ?? '∞'),
       ),
     )
   if (k === 'stake') {
-    content += text(
-      legacy
-        ? legacyStake
-        : [
-            '投入額等機率增減 25% 或 50%。已收到的選擇斷線仍有效，未交為 0%。',
-            'Equal odds of gaining or losing 25% or 50%. Received picks survive disconnects. No pick means 0%.',
-          ],
-    )
+    if (legacy) content += text(legacyStake)
     items = s.stakes.map((n) => {
       const amount = Math.round((n * profile.score) / 100)
       return plain(
         n,
         n === 0
-          ? t('保留全部積分', 'Keep all points')
+          ? t('不投入', 'Stake nothing')
           : n + '%',
         n === 0
           ? ''
-          : t('投入 ' + amount + ' 分，最多 ±', 'Stake ' + amount + ' pts, up to ±') +
+          : t(amount + ' 分，最多 ±', amount + ' pts, up to ±') +
               (legacy ? amount : Math.round(amount / 2)),
       )
     })
@@ -832,10 +909,7 @@ export function mobile(s, lang, d) {
       ...plain(i, namesById(i), s.legal.includes(i) ? '' : t('比例限制', 'Balance limit')),
       off: !s.legal.includes(i),
     }))
-  if (k === 'offer') items = s.offer.map((key) => {
-    const [name, ...rest] = cards[key][+lang].split(' · ')
-    return plain(key, name, rest.join(' · '))
-  })
+  if (k === 'offer') items = s.offer.map((key) => plain(key, shortCards[key][+lang], shortCards[key][2 + lang]))
   if (s.options) items = s.options.map((a, i) => ({ ...plain(i, a[+lang]), off: s.disabled?.includes(i) }))
   d.items = items
   return content + choices(items, k === 'offer' ? 'offers' : mode) + submit

@@ -94,7 +94,8 @@ export function soundDesk(muted, elapsed) {
     play('cues', ...cues[name])
   }
   function sync(s) {
-    const key = s.seq + ':' + s.phase
+    // Opening a briefing for choices is its own moment, so the card cue plays then.
+    const key = s.seq + ':' + s.phase + (s.brief ? ':brief' : '')
     if (moment !== key || s.paused) stop()
     if (moment && moment !== key && !s.paused) {
       if (

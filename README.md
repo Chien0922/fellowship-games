@@ -43,7 +43,9 @@ npm start
 
 ## 題庫和私人題包
 
-[Hans 的 60 題原稿](questions.json) 依出處對應 [雙語題幹、選項、提示和解釋](src/hans.js)。其餘題目及各關抽題方式在 [src/deck.js](src/deck.js)。原稿第一項為正解。主持端開局洗牌一次，回座沿用同一份題目和選項。章節與查核方式見 [規格第七節](GAME.md)。畫作出處見 [館藏清單](src/art/README.md)。
+主持人備課可看[聖經問答 60 題與出題規則](QUESTION_BANK.md)，內含正解、其他選項、出處與避免互相提示的實例。[Hans](https://github.com/hansliang-lyh) 在[題庫擴充 #3](https://github.com/Chien0922/fellowship-games/pull/3) 沿用原有 12 題，增加 48 題。
+
+編題時從[原稿](questions.json)依出處查找[雙語題幹、選項、提示和解釋](src/hans.js)。原稿第一項為正解。主持端開局洗牌一次，回座沿用同一份題目和選項。另見[抽題程式](src/deck.js)、[規格第七節](GAME.md)與[畫作館藏清單](src/art/README.md)。
 
 團契題事前做好即可。主持人在大廳按「私人題包」讀取本機 JSON，1–5 題，檔案上限 64 KB，依題數替換選邊站。每欄依序為繁中、英文，每段 1–90 字，每題 2–4 個不重複選項。以下是虛構統計示例。題目和解說會傳給在場玩家，請勿放原始名單、生日或未同意展示的資訊。免核對出席。不匯入也能玩。
 
@@ -62,6 +64,7 @@ npm start
 
 ~~~text
 GAME.md、STATUS.md         規格及驗收紀錄
+QUESTION_BANK.md          主持人查題、選題紀錄與出題規則
 src/app.js                開房、回座、主持控制與手機操作
 src/room.js               房間存檔格式、回復時鐘與畫作
 src/checkpoints.js        分頁暫存、本機備份、倒數與期限

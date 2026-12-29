@@ -2,7 +2,7 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
-import { simulateSignaling, socketCount, onlinePeers } from './signaling.mjs'
+import { simulateSignaling, acceptPrompts, socketCount, onlinePeers } from './signaling.mjs'
 
 const base = process.env.BASE_URL || 'http://127.0.0.1:4196/'
 const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
@@ -24,7 +24,16 @@ async function room(t, offerFault) {
     p.setDefaultTimeout(12000)
     await p.setViewportSize({ width, height: 780 })
     p.on('pageerror', (e) => errors.push(e.message))
-    p.on('dialog', (d) => d.accept())
+    await acceptPrompts(p)
+    await p.addInitScript(() => {
+      window.links = []
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        constructor(...options) {
+          super(...options)
+          window.links.push(this)
+        }
+      }
+    })
     await simulateSignaling(p, 0, offerFault)
     return p
   }
@@ -208,7 +217,7 @@ test('同一個 Chrome 設定檔整個關閉、重開，可復原房間且到期
     })
     const p = session.pages()[0]
     p.setDefaultTimeout(10000)
-    p.on('dialog', (d) => d.accept())
+    await acceptPrompts(p)
     if (expire)
       await p.addInitScript(() => {
         const real = Date.now
@@ -370,4 +379,71 @@ test('連續兩次配對無回應才換手機連線，首次換線不套用第�
   await host.click('#pause')
   await phone.getByText(/已收到/).waitFor()
   await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+})
+
+test('確認視窗久開不讓手機斷線，換關後自動關閉且不誤收下一題', async (t) => {
+  const { host, play } = await room(t)
+  const phone = await play()
+  host.removeAllListeners('dialog')
+  let native
+  host.once('dialog', (d) => { native = d })
+  await host.evaluate(() => {
+    window.holdAsk = true
+  })
+  await phone.evaluate(() => {
+    const warn = document.querySelector('#warn')
+    new MutationObserver(() => {
+      if (!warn.hidden) window.warned = warn.textContent
+    }).observe(warn, { attributes: true, childList: true })
+  })
+  const opening = host.click('#close', { timeout: 20000 })
+  await phone.waitForTimeout(12000)
+  if (native) await native.dismiss()
+  await opening
+  assert.equal(await phone.evaluate(() => window.warned), undefined)
+  assert(await host.isVisible('dialog.ask'))
+  await phone.click('[data-i="0"]')
+  await phone.click('#submit')
+  await phone.getByText(/已收到/).waitFor()
+  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  assert(await host.isVisible('dialog.ask'))
+  await host.keyboard.press('p')
+  assert.equal(await host.innerText('#pause'), '暫停')
+  await host.waitForSelector('#stage[data-phase=sealed], #stage[data-phase=result]', { timeout: 30000 })
+  assert.equal(await host.locator('dialog.ask').count(), 0)
+  await host.waitForSelector('#next, #reveal')
+})
+
+test('確認視窗可取消；開始前又有人離線時重新詢問，不足兩人不開局', async (t) => {
+  const { host, join } = await room(t)
+  const phones = [await join('One'), await join('Two'), await join('Three'), await join('Four')]
+  // Closing a page can take the host half a minute to notice. Hang up first.
+  async function leave(phone) {
+    await phone.evaluate(() => window.links.forEach((link) => link.close()))
+    await phone.close()
+  }
+  await host.evaluate(() => {
+    window.holdAsk = true
+  })
+  await leave(phones[2])
+  await host.getByText(/待回座 1/).waitFor()
+  await host.click('#start')
+  await host.keyboard.press('Escape')
+  await host.waitForSelector('dialog.ask', { state: 'detached' })
+  await host.click('#start')
+  await host.click('#askNo')
+  assert.equal(await host.locator('dialog.ask').count(), 0)
+  assert(await host.isVisible('.join'))
+  await host.click('#start')
+  await leave(phones[3])
+  await host.getByText(/待回座 2/).waitFor()
+  await host.click('#askYes')
+  assert(await host.isVisible('dialog.ask'))
+  assert.equal(await host.locator('#stage[data-kind]').count(), 0)
+  await leave(phones[1])
+  await host.getByText(/待回座 3/).waitFor()
+  await host.click('#askYes')
+  assert.equal(await host.locator('dialog.ask').count(), 0)
+  assert(await host.isVisible('.join'))
+  assert.equal(await host.locator('#stage[data-kind]').count(), 0)
 })

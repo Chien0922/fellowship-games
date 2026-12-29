@@ -56,6 +56,37 @@ const click = (id, f) => {
   const b = $('#' + id)
   if (b) b.onclick = f
 }
+const moment = () => (game ? game.seq + ':' + game.phase : '')
+// A native dialog freezes this page, so phones would take the host for offline.
+// The game goes on behind this one. hostView drops it once its question is stale.
+function ask(message, act) {
+  $('dialog.ask')?.remove()
+  const dialog = document.createElement('dialog')
+  dialog.className = 'ask'
+  dialog.dataset.moment = moment()
+  dialog.innerHTML =
+    '<p>' +
+    esc(message) +
+    '</p><nav>' +
+    (act ? button('askNo', '取消 · Cancel') : '') +
+    button('askYes', '確定 · OK') +
+    '</nav>'
+  document.body.append(dialog)
+  dialog.onclose = () => dialog.remove()
+  click('askNo', () => dialog.remove())
+  click('askYes', () => {
+    dialog.remove()
+    act?.()
+  })
+  dialog.showModal()
+  $('#askYes').focus()
+}
+// Leaving players behind needs a fresh answer if someone else drops meanwhile.
+function askAbsent(message, act, again) {
+  const absent = () => players.filter((p) => !p.online).map((p) => p.name).join('\n')
+  const before = absent()
+  ask(message, () => (absent() === before ? act() : again()))
+}
 let storageWarning = ''
 function warning(s = '') {
   s = [storageWarning, s].filter(Boolean).join('　')
@@ -238,26 +269,20 @@ function lobby() {
       button('start', '開始 · Start', n < 2 || loading),
   )
   click('backup', () => {
-    if (roomKey === saves.tab) {
-      if (!navigator.locks) return warning('瀏覽器無法保護備份，請使用原分頁 · Backup requires Web Locks')
-      if (
-        !confirm(
-          '只在可信任的電腦啟用。此瀏覽器將保存暱稱、性別、作答、畫作、私人題包和回座憑證。使用此瀏覽器的人可復原本場。4 小時後失效，下次開啟清除。確定啟用？\nSave names, gender, answers, drawings, private questions and seat credentials in this browser? Anyone using it can restore the room for 4 hours. Expired data is deleted on next launch.',
-        )
-      )
-        return
-      roomKey = saves.enable(code)
-    } else {
-      if (
-        !confirm(
-          '移除本機備份？本場會繼續，只能在原分頁復原。\nRemove the backup and keep playing in this tab?',
-        )
-      )
-        return
-      disableBackup()
-    }
-    save()
-    lobby()
+    const off = roomKey === saves.tab
+    if (off && !navigator.locks)
+      return warning('瀏覽器無法保護備份，請使用原分頁 · Backup requires Web Locks')
+    ask(
+      off
+        ? '只在可信任的電腦啟用。此瀏覽器將保存暱稱、性別、作答、畫作、私人題包和回座憑證。使用此瀏覽器的人可復原本場。4 小時後失效，下次開啟清除。確定啟用？\nSave names, gender, answers, drawings, private questions and seat credentials in this browser? Anyone using it can restore the room for 4 hours. Expired data is deleted on next launch.'
+        : '移除本機備份？本場會繼續，只能在原分頁復原。\nRemove the backup and keep playing in this tab?',
+      () => {
+        if (off) roomKey = saves.enable(code)
+        else disableBackup()
+        save()
+        lobby()
+      },
+    )
   })
   click('pack', () => $('#file').click())
   $('#file').onchange = async (e) => {
@@ -280,18 +305,22 @@ function lobby() {
   }
   click('rules', hostRules)
   click('full', fullscreen)
-  click('start', () => {
-    if (connected().length < 2 || game || loading) return
-    if (connected().length < players.length && !confirm('仍有玩家未回座，開始後將排除離線者。確定開始？'))
-      return
-    for (const p of players.filter((p) => !p.online)) {
-      players.splice(players.indexOf(p), 1)
-      seats.delete(p)
-    }
-    game = create(players, extra)
-    startAt = performance.now()
-    publish()
-  })
+  click('start', askStart)
+}
+function askStart() {
+  if (connected().length < 2 || game || loading) return
+  if (connected().length < players.length)
+    askAbsent('仍有玩家未回座，開始後將排除離線者。確定開始？', start, askStart)
+  else start()
+}
+function start() {
+  for (const p of players.filter((p) => !p.online)) {
+    players.splice(players.indexOf(p), 1)
+    seats.delete(p)
+  }
+  game = create(players, extra)
+  startAt = performance.now()
+  publish()
 }
 let page = 0,
   revision = 0,
@@ -307,6 +336,8 @@ function fullscreen() {
       .catch(() => warning('無法進入全螢幕，請用瀏覽器全螢幕功能。'))
 }
 function hostView() {
+  const open = $('dialog.ask')
+  if (open && open.dataset.moment !== moment()) open.remove()
   const s = screen(game),
     k = s.kind,
     playing = s.phase === 'play'
@@ -377,7 +408,7 @@ function hostView() {
       if (changeSender(game, Number(e.target.value))) publish()
       else {
         e.target.value = ''
-        alert('該隊已交卷或沒有其他在線隊員。')
+        ask('該隊已交卷或沒有其他在線隊員。')
       }
     }
   click('replay', () => {
@@ -409,65 +440,67 @@ function hostView() {
     publish()
   })
   click('close', () => {
-    if (confirm('確定立即收題？未送出的答案不計分。')) closeRound()
+    ask('確定立即收題？未送出的答案不計分。', closeRound)
   })
   click('void', () => {
-    if (confirm('取消這題並返還能力？')) {
-      if (!reveal(game, true)) return alert('必須保留任務所需回合。')
+    ask('取消這題並返還能力？', () => {
+      if (!reveal(game, true)) return ask('必須保留任務所需回合。')
       publish()
-    }
+    })
   })
   click('retry', () => {
     retryPaint(game)
     publish()
   })
   click('skipMissing', () => {
-    if (!confirm(s.missing.map(teamName).join('、') + ' 隊本輪傳畫將得 0 分，其他隊保留畫作。確定略過？'))
-      return
-    if (retryPaint(game, true)) {
+    ask(s.missing.map(teamName).join('、') + ' 隊本輪傳畫將得 0 分，其他隊保留畫作。確定略過？', () => {
+      if (!retryPaint(game, true)) return
       page = 0
       publish()
-    }
+    })
   })
   click('reveal', () => {
     reveal(game)
     page = 0
     publish()
   })
-  click('next', () => {
-    if (k === 'rank' && drop && !confirm('確定移除尚未回座的離線玩家？')) return
-    if (!advance(game, pickSize, drop)) {
-      if (game.plan[nextIndex(game)]?.kind !== 'relay') return alert('至少需要兩名玩家。')
-      const short = game.teams.filter((t) => t.ids.filter((id) => game.players[id].online).length < 2)
-      if (
-        !confirm(
-          short.map((t) => teamName(t.id)).join('、') +
-            ' 隊不足兩人。確定讓這些隊伍本輪傳畫得 0 分？取消可等待回座。',
-        )
-      )
-        return
-      if (!advance(game, pickSize, drop, true)) return
+  function next() {
+    const go = (skip) => {
+      if (!advance(game, pickSize, drop, skip)) return false
+      page = 0
+      publish()
+      return true
     }
-    page = 0
-    publish()
-  })
-  click('trim', () => {
-    if (
-      !target ||
-      !confirm(
-        titles[target.kind][0] +
-          ' 將從 ' +
-          target.count +
-          ' 題減到 ' +
-          (target.count - 1) +
-          ' 題。本關尚未開始，總分上限不變。確定縮減？',
-      )
+    if (go()) return
+    if (game.plan[nextIndex(game)]?.kind !== 'relay') return ask('至少需要兩名玩家。')
+    const short = game.teams.filter((t) => t.ids.filter((id) => game.players[id].online).length < 2)
+    askAbsent(
+      short.map((t) => teamName(t.id)).join('、') +
+        ' 隊不足兩人。確定讓這些隊伍本輪傳畫得 0 分？取消可等待回座。',
+      () => go(true),
+      next,
     )
-      return
-    if (trimRound(game)) publish()
+  }
+  function askNext() {
+    if (k === 'rank' && drop) askAbsent('確定移除尚未回座的離線玩家？', next, askNext)
+    else next()
+  }
+  click('next', askNext)
+  click('trim', () => {
+    if (!target) return
+    ask(
+      titles[target.kind][0] +
+        ' 將從 ' +
+        target.count +
+        ' 題減到 ' +
+        (target.count - 1) +
+        ' 題。本關尚未開始，總分上限不變。確定縮減？',
+      () => {
+        if (trimRound(game)) publish()
+      },
+    )
   })
-  click('finish', () => {
-    if (!confirm('確認關閉房間？成績不會保存。')) return
+  function finish() {
     closing = true
     clearTimeout(presenceTimer)
     clearCopy(roomKey)
@@ -477,7 +510,8 @@ function hostView() {
       peer.destroy()
       location.replace('./')
     }, 450)
-  })
+  }
+  click('finish', () => ask('確認關閉房間？成績不會保存。', finish))
   stageGraphics(s, game.duration - time(game), page)
 }
 function closeRound() {
@@ -1220,7 +1254,7 @@ setInterval(tick, 80)
 document.addEventListener('keydown', (e) => {
   if (
     !game ||
-    $('dialog.rules[open]') ||
+    $('dialog[open]') ||
     e.repeat ||
     e.target.matches('input,select,textarea') ||
     (e.key === ' ' && e.target.matches('button'))

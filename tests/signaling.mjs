@@ -39,3 +39,13 @@ export async function simulateSignaling(page, failures = 0, offerFault) {
     },
   )
 }
+
+// Accept every host prompt, native or in-page, unless a test sets window.holdAsk.
+export async function acceptPrompts(page) {
+  page.on('dialog', (d) => d.accept())
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (!window.holdAsk) document.querySelector('#askYes')?.click()
+    }).observe(document, { childList: true, subtree: true })
+  })
+}

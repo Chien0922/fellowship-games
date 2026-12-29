@@ -1,5 +1,5 @@
 // Run separately from the full game. Each page has its own session storage.
-import { simulateSignaling } from './signaling.mjs'
+import { simulateSignaling, acceptPrompts } from './signaling.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 const local = process.argv.includes('--local-signal')
@@ -10,7 +10,7 @@ async function open(width = 1366) {
   const p = await browser.newPage({ viewport: { width, height: 720 } })
   p.on('pageerror', (e) => errors.push(e.message))
   if (local) await simulateSignaling(p, width === 320 ? 1 : 0)
-  p.on('dialog', (d) => d.accept())
+  await acceptPrompts(p)
   await p.goto(base)
   return p
 }

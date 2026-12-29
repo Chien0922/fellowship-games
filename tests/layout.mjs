@@ -1,13 +1,14 @@
 import { chromium } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { create, screen, advance, submit, eligible, seal, reveal } from '../src/engine.js'
+import { create, createNight, screen, advance, submit, eligible, seal, reveal } from '../src/engine.js'
 import { hans } from '../src/hans.js'
 import { drawHans } from '../src/deck.js'
 import { mobile, board, pageCount } from '../src/views.js'
 const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
 const p = await browser.newPage({ reducedMotion: 'reduce' })
-const g = create(
+const start = process.argv.includes('--short') ? createNight : create
+const g = start(
   Array.from({ length: 40 }, (_, i) => ({
     online: true,
     name: '投影測試' + String(i + 1),

@@ -1,14 +1,19 @@
 // node tests/late-entry.mjs http://127.0.0.1:4173/ --local-signal
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import { acceptPrompts, simulateSignaling } from './signaling.mjs'
 
-const base = process.argv.slice(2).find((arg) => arg !== '--local-signal') || 'http://127.0.0.1:4173/'
+const base = process.argv.slice(2).find((arg) => !arg.startsWith('--')) || 'http://127.0.0.1:4173/'
 const local = process.argv.includes('--local-signal')
+if (['--freeze', '--silent', '--defer-close', '--no-pagehide'].some((flag) => process.argv.includes(flag))) {
+  assert(local && process.env.WEBKIT, '故障演練需 --local-signal 和 WEBKIT 執行檔')
+}
+console.log('手機瀏覽器', process.env.WEBKIT ? 'WebKit' : 'Chromium')
 const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
+const phones = process.env.WEBKIT ? await webkit.launch({ executablePath: process.env.WEBKIT }) : browser
 const errors = []
 async function open(url, phone = false) {
-  const p = await browser.newPage({
+  const p = await (phone ? phones : browser).newPage({
     viewport: phone ? { width: 375, height: 740 } : { width: 1280, height: 720 },
     reducedMotion: 'reduce',
   })
@@ -22,6 +27,22 @@ async function open(url, phone = false) {
       window.RTCPeerConnection = class extends RTCPeerConnection {
         constructor(config) {
           super({ ...config, iceServers: [] })
+          // Simulate a remote transport that reports neither close nor ICE failure on navigation.
+          this.addEventListener('datachannel', ({ channel }) => {
+            window.inbound = channel
+            channel.addEventListener('message', (e) => {
+              if (channel === window.blocked) {
+                window.blockedCount++
+                e.stopImmediatePropagation()
+              }
+            }, true)
+            channel.addEventListener('close', (e) => {
+              if (window.deferClose) e.stopImmediatePropagation()
+            }, true)
+          }, true)
+          this.addEventListener('iceconnectionstatechange', (e) => {
+            if (window.deferClose) e.stopImmediatePropagation()
+          }, true)
         }
       }
     })
@@ -63,6 +84,50 @@ try {
   const [first, second] = await Promise.all([open(invitation, true), open(invitation, true)])
   await Promise.all([join(first, 'One'), join(second, 'Two', 'm')])
   await host.click('#start')
+  if (local && process.argv.includes('--freeze')) {
+    await advance('side')
+    await first.click('[data-i="0"]')
+    await second.click('[data-i="1"]')
+    await second.click('#submit')
+    await received('1 / 2')
+    await host.click('#pause')
+    // Suspend both event loops past the heartbeat limit, including queued WebRTC callbacks.
+    const pauses = [first, second].map((p) => p.evaluate(() => {
+      const until = performance.now() + 10500
+      while (performance.now() < until) {}
+    }))
+    await online('0 / 2')
+    await Promise.all(pauses)
+    const awake = Date.now()
+    await online('2 / 2')
+    console.log('兩席喚醒至回座', Date.now() - awake, 'ms')
+    await host.click('#pause')
+    await first.waitForSelector('[data-i="0"][aria-pressed=true]')
+    await second.getByText(/已收到/).waitFor()
+    await received('1 / 2')
+    await first.click('#submit')
+    await received('2 / 2')
+    assert.deepEqual(errors, [])
+    console.log('草稿保留、已送答案未重複、兩人送達，無頁面錯誤')
+    await host.click('#close')
+    await host.click('#reveal')
+    await host.click('#next')
+    // Tap submit in the very first task on wake, before the queued close event.
+    await first.waitForSelector('form[data-kind=side] #submit')
+    await first.click('[data-i="0"]')
+    const wakeSubmit = first.evaluate(() => {
+      const until = performance.now() + 10500
+      while (performance.now() < until) {}
+      document.querySelector('#submit').click()
+    })
+    await online('1 / 2')
+    await wakeSubmit
+    await online('2 / 2')
+    await first.getByText(/已收到/).waitFor()
+    await received('1 / 2')
+    assert.deepEqual(errors, [])
+    console.log('喚醒第一時間按送出，回座後補送成功')
+  }
   await advance('cube')
   await first.fill('#value', '16')
   await online('2 / 2')
@@ -136,8 +201,37 @@ try {
   console.log('個人榜重整後同房回座，第 4 人零分加入並分隊')
 
   // Try another name from the same tab so the test never opens a fifth phone.
-  await fourth.reload()
+  if (local && process.argv.includes('--defer-close')) {
+    await fourth.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    })
+    await host.waitForTimeout(450)
+    await online('4 / 4')
+    await host.evaluate(() => { window.deferClose = true })
+    if (process.argv.includes('--no-pagehide')) await fourth.evaluate(() => { window.onpagehide = null })
+  }
+  const silent = local && process.argv.includes('--silent')
+  const start = Date.now()
+  if (silent) {
+    // The transport stays open and accepts incoming traffic but no phone packet gets back.
+    await host.evaluate(() => {
+      window.blocked = window.inbound
+      window.blockedCount = 0
+    })
+  } else await fourth.reload()
   await online('3 / 4')
+  const latency = Date.now() - start
+  console.log(silent ? '無回應至主持端顯示 3 / 4' : '重整至主持端顯示 3 / 4', latency, 'ms')
+  if (silent) {
+    assert(await host.evaluate(() => {
+      const { players } = JSON.parse(sessionStorage.getItem('chosen-night-host-v1'))
+      return window.blockedCount >= 3 && players.find((p) => p.name === 'Four')?.online === false
+    }))
+    assert(latency < 10000)
+    await fourth.reload()
+  }
+  if (local && process.argv.includes('--defer-close')) assert(latency < (process.argv.includes('--no-pagehide') ? 10000 : 5000))
   await join(fourth, 'Five', 'f', /已確認分隊，無法加入新玩家/)
   await fourth.reload()
   assert.equal(await fourth.inputValue('[name=nick]'), 'Four')
@@ -149,5 +243,6 @@ try {
   console.log('確認分隊後拒絕新名字，原席回座 4 / 4，無頁面錯誤')
 } finally {
   await Promise.all(browser.contexts().map((context) => context.close()))
+  if (phones !== browser) await phones.close()
   await browser.close()
 }

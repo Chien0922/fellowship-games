@@ -8,7 +8,7 @@ import { watchChannel } from './connection.js'
 import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
 import {
-  create,
+  createNight,
   entryOpen,
   addLatePlayer,
   advance,
@@ -51,6 +51,8 @@ const peers = new Map(),
 let players = []
 const connected = () => players.filter((p) => p.online)
 const lastSent = new WeakMap()
+const unanswered = new WeakMap()
+const heartbeatMs = 2000, missedLimit = 3
 const send = (c, data) => {
   if (!c?.open) return
   if (Number.isSafeInteger(data.revision)) lastSent.set(c, data.revision)
@@ -255,12 +257,12 @@ function hostRules() {
     pause(game)
     publish()
   }
-  const kind = scenes[game?.r.scene]?.chapter ?? game?.r.kind
+  const kind = game?.scoringVersion >= 5 && game.r.kind === 'intro' ? 'intro' : scenes[game?.r.scene]?.chapter ?? game?.r.kind
   const next =
     game?.phase === 'result' && !['rank', 'draft', 'end'].includes(kind)
       ? (scenes[game.plan[nextIndex(game)]?.scene]?.chapter ?? game.plan[nextIndex(game)]?.kind)
       : null
-  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 4)
+  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 5)
 }
 function shell(body, footer) {
   app.innerHTML = '<article id="stage">' + body + '</article><footer>' + footer + button('sound', '聲音') + '</footer>'
@@ -351,7 +353,7 @@ function start() {
     players.splice(players.indexOf(p), 1)
     seats.delete(p)
   }
-  game = create(players, extra)
+  game = createNight(players, extra)
   game.excluded = excluded
   startAt = performance.now()
   publish()
@@ -392,6 +394,8 @@ function hostView() {
   const s = screen(game),
     k = s.kind,
     playing = s.phase === 'play'
+  const prior = $('#stage')?.dataset
+  const changed = prior?.seq !== String(s.seq) || prior?.phase !== s.phase
   const count = pageCount(s)
   page = Math.min(page, count - 1)
   if (s.online === s.present) drop = false
@@ -447,7 +451,12 @@ function hostView() {
         ? button('void', '取消本題')
         : '')
   if (s.phase === 'retry') controls = button('retry', '重開未交棒') + button('skipMissing', '略過缺畫隊伍')
-  if (s.phase === 'result') controls = button('next', k === 'rank' ? '確認分隊' : '下一步 →')
+  if (s.phase === 'result') {
+    const next = game.plan[nextIndex(game)]
+    const label = next?.scene ? scenes[next.scene].title[0] : titles[next?.kind]?.[0]
+    const action = k === 'rank' ? '確認分隊' : label && k !== next.kind ? label + ' →' : '下一步 →'
+    controls = button('next', action)
+  }
   if (s.phase === 'result' && k === 'intro') controls += button('replay', '重播片頭')
   if (s.phase === 'end') controls = button('finish', '結束房間')
   const target = trimTarget(game)
@@ -462,6 +471,7 @@ function hostView() {
   click('join-code', toggleInvite)
   displayInvite()
   Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '' })
+  if (changed && !s.paused) $('#stage').classList.add('enter')
   sound.sync(s)
   if ($('#delegate'))
     $('#delegate').onchange = (e) => {
@@ -634,6 +644,7 @@ function publish() {
 }
 function accept(c) {
   let p,
+    disconnectTimer,
     retired = false
   if (c.serialization !== 'binary') {
     c.close()
@@ -648,6 +659,7 @@ function accept(c) {
     setTimeout(() => c.close(), 400)
   }
   function lost() {
+    clearTimeout(disconnectTimer)
     retired = true
     clearTimeout(timeout)
     if (p && peers.get(p) === c) {
@@ -656,6 +668,14 @@ function accept(c) {
       presence()
     }
   }
+  // Match the phone's ICE grace period. A transient network switch can recover.
+  c.on('iceStateChanged', (status) => {
+    clearTimeout(disconnectTimer)
+    if (!retired && status === 'disconnected')
+      disconnectTimer = setTimeout(() => {
+        if (p && peers.get(p) === c && c.peerConnection?.iceConnectionState === 'disconnected') c.close()
+      }, 5000)
+  })
   c.on('error', lost)
   c.on('close', lost)
   c.on('data', (msg) => {
@@ -693,6 +713,7 @@ function accept(c) {
       clearTimeout(timeout)
       const old = peers.get(p)
       peers.set(p, c)
+      if (msg.heartbeat === true) unanswered.set(c, 0)
       p.online = true
       if (old) {
         send(old, { phase: 'replaced' })
@@ -701,12 +722,14 @@ function accept(c) {
       // Save the new seat before acknowledging it. Refresh the draft controls
       // synchronously so the host cannot confirm a count from the previous roster.
       if (!match) save()
-      send(c, { phase: 'seat', seat: seats.get(p), probes: true })
+      send(c, { phase: 'seat', seat: seats.get(p), probes: true, heartbeat: unanswered.has(c) })
       if (!match && game?.r.kind === 'rank') publish()
       else presence()
       return
     }
     if (peers.get(p) !== c || msg.room !== code) return
+    if (unanswered.has(c)) unanswered.set(c, 0)
+    if (msg.kind === 'alive') return
     if (msg.kind === 'probe') {
       const stale = game && msg.revision !== lastSent.get(c)
       if (msg.refresh === true || stale)
@@ -921,7 +944,7 @@ function frame(inner, entrance = false) {
     (entrance ? '<div class="poster"><div>' + titleBlock + '</div>' + art + '</div>' : '') +
     inner +
     '</aside>'
-  click('rules', () => showRules(scenes[state?.scene]?.chapter ?? state?.kind, en, false, state?.kind ? state.scoringVersion || 1 : 4))
+  click('rules', () => showRules(scenes[state?.scene]?.chapter ?? state?.kind, en, false, state?.kind ? state.scoringVersion || 1 : 5))
   click('language', setLang)
 }
 function joinForm() {
@@ -982,9 +1005,26 @@ const reasons = {
   INVALID: ['請檢查所選答案', 'Check your answer'],
 }
 let reconnect,
-  readyToSend = false
+  readyToSend = false,
+  lastReply = Infinity
+function sendToHost(message) {
+  // WebKit can run an overdue probe before dispatching close on wake. Once the
+  // host may have retired this seat's channel, rejoin before sending anything.
+  const now = performance.now()
+  if (!link?.open || now - lastReply >= heartbeatMs * missedLimit) {
+    reconnect()
+    return false
+  }
+  if (lastReply !== Infinity) lastReply = now
+  send(link, message)
+  return true
+}
 function connect() {
   app.innerHTML = '<h2>' + tr('連線中', 'Connecting') + ' · ' + code + '</h2>'
+  // Notify the host before WebKit tears down the page. Never retire a background or cached tab.
+  window.onpagehide = (event) => {
+    if (!event.persisted && link?.open) link.close({ flush: true })
+  }
   const key = 'night-seat-' + code + '-' + nick.toLowerCase()
   let seat = recall(key) || uuid().replaceAll('-', '')
   // The host may already have reserved this seat when the first reply is lost.
@@ -1073,7 +1113,7 @@ function connect() {
           clearTimeout(limit)
           limit = setTimeout(retry, Math.min(15000, until - Date.now()))
         }
-        send(c, { kind: 'hello', name: nick, gender, room: code, seat })
+        send(c, { kind: 'hello', name: nick, gender, room: code, seat, heartbeat: true })
       })
       c.on('error', retry)
       c.on('close', retry)
@@ -1094,10 +1134,10 @@ function connect() {
         if (s.phase === 'seat' && typeof s.seat === 'string') {
           if (joined) return
           joined = true
+          lastReply = s.heartbeat === true ? performance.now() : Infinity
           if (s.probes)
             health = watchChannel((refresh) => {
-              if (!c.open) return retry()
-              send(c, { kind: 'probe', room: code, refresh, revision: state?.revision })
+              if (!dropped) sendToHost({ kind: 'probe', room: code, refresh, revision: state?.revision })
             }, retry)
           seat = s.seat
           remember(key, seat)
@@ -1106,6 +1146,7 @@ function connect() {
           return
         }
         if (!joined) return
+        if (s.phase === 'ping') return sendToHost({ kind: 'alive', room: code })
         health?.received()
         if (s.phase === 'pong') return
         if (s.phase === 'finished') {
@@ -1186,8 +1227,8 @@ function transmit(type, value) {
 function deliver(attempt = 0) {
   clearTimeout(ackTimer)
   if (!pending || !readyToSend || state.paused) return
-  if (attempt >= 3 || !link?.open) return reconnect()
-  send(link, pending)
+  if (attempt >= 3) return reconnect()
+  if (!sendToHost(pending)) return
   ackTimer = setTimeout(() => deliver(attempt + 1), 2500)
 }
 function drawMobile() {
@@ -1209,6 +1250,8 @@ function drawMobile() {
     return
   }
   const s = state
+  const was = $('form[data-seq]')?.dataset
+  const turn = s.can && !s.done && !s.paused && !pending && s.phase === 'play'
   const content =
     pending && !s.paused
       ? '<p>' +
@@ -1230,6 +1273,11 @@ function drawMobile() {
       esc(feedback) +
       '</p></form>',
   )
+  const form = $('form')
+  if (turn && $('#submit')) {
+    form.classList.add('turn')
+    if (was?.seq !== String(s.seq) || was?.phase !== s.phase) form.classList.add('enter')
+  }
   if (s.focus && $('#focus') && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.focus))
     $('#focus').src = s.focus
   for (const el of document.querySelectorAll('[data-use]')) el.onclick = () => transmit('use', el.dataset.use)
@@ -1240,6 +1288,7 @@ function drawMobile() {
     for (const el of opt)
       el.setAttribute('aria-pressed', String(draft.selection.includes(draft.items[Number(el.dataset.i)].v)))
     if ($('#order')) $('#order').textContent = draft.selection.map((i) => icons[i][+en]).join(' → ')
+    if (s.kind === 'offer') form.classList.toggle('picked', draft.selection.length > 0)
     if (opt.length) $('#submit').disabled = draft.selection.length !== (multi ? 3 : 1)
   }
   for (const el of opt)
@@ -1278,7 +1327,18 @@ function tick() {
   const now = performance.now()
   if (closing) return
   if (hosting && now >= nextClock) {
-    nextClock = now + 2000
+    nextClock = now + heartbeatMs
+    // Native state can move to closed before PeerJS gets its close event.
+    for (const c of peers.values()) {
+      const missed = unanswered.get(c)
+      if (c.dataChannel?.readyState === 'closed' || c.peerConnection?.connectionState === 'failed' || missed >= missedLimit) {
+        c.close()
+      } else if (missed !== undefined) {
+        // Count actual unanswered checks, not elapsed time across host sleep. Old phones never opt in.
+        unanswered.set(c, missed + 1)
+        send(c, { phase: 'ping' })
+      }
+    }
     if (expired()) {
       save()
       if (!game) lobby()
@@ -1308,6 +1368,7 @@ function tick() {
         ' 分（不含講解）'
     if ($('#stage time')) {
       const seconds = locking && left > 5000 ? left - 5000 : left
+      $('#stage time').classList.toggle('urgent', game.phase === 'play' && seconds <= 5000)
       $('#stage time').textContent = game.phase === 'play' ? Math.ceil(seconds / 1000) + 's' : ''
     }
     if (locking && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止 · Closed'
@@ -1341,7 +1402,10 @@ function tick() {
       $('#freeze').disabled = remaining <= 0
     }
     if (remaining <= 0 && $('#submit')) $('#submit').disabled = true
-    if ($('#player time')) $('#player time').textContent = Math.max(0, Math.ceil(remaining / 1000)) + 's'
+    if ($('#player time')) {
+      $('#player time').classList.toggle('urgent', remaining <= 5000)
+      $('#player time').textContent = Math.max(0, Math.ceil(remaining / 1000)) + 's'
+    }
   }
 }
 setInterval(tick, 80)

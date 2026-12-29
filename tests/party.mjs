@@ -130,6 +130,12 @@ try {
     await copy.waitForSelector('form[data-phase=result]')
     await m.getByText('已從另一個分頁回座').waitFor()
     await a.host.click('#next')
+    for (let i = 0; i < 4; i++) {
+      await a.host.waitForSelector('#stage[data-kind=side][data-phase=play]')
+      await a.host.click('#close')
+      await a.host.click('#reveal')
+      await a.host.click('#next')
+    }
     await a.host.waitForSelector('#stage[data-kind=scene][data-scene=solo][data-phase=play]')
     await copy.locator('form[data-kind=intro][data-phase=play]').getByText(/個人戰|Solo round/).waitFor()
     assert.equal(await copy.locator('#submit').count(), 0)

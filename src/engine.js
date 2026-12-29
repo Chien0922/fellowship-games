@@ -51,7 +51,12 @@ export function addLatePlayer(g, p) {
   g.players.push(p)
   return null
 }
-export function create(players, extra = [], clock = () => performance.now()) {
+// New rooms use the shorter running order. Saved rooms resume the plan in their snapshot.
+export function createNight(players, extra = [], clock = () => performance.now()) {
+  return create(players, extra, clock, 5)
+}
+
+export function create(players, extra = [], clock = () => performance.now(), scoringVersion = 4) {
   if (players.length < 2 || players.length > 40) throw Error('2–40 players')
   const plan = []
   function add(kind, seconds, props = {}) {
@@ -59,7 +64,10 @@ export function create(players, extra = [], clock = () => performance.now()) {
   }
   const show = (scene) => add(scene === 'intro' ? 'intro' : 'scene', lengths[scene], { scene })
   show('intro')
-  add('mission', 30)
+  const short = scoringVersion >= 5
+  const deck = roundDeck(extra)
+  if (short) deck.side.forEach((q, i) => add('side', i === 0 ? 30 : 20, q))
+  else add('mission', 30)
   show('solo')
   ;[20, 25, 30, 30].forEach((sec, i) => {
     const side = i < 2 ? 3 : 4
@@ -67,9 +75,8 @@ export function create(players, extra = [], clock = () => performance.now()) {
     heights[Math.floor(heights.length / 2)] = i + 2
     add('cube', sec, { heights, key: sum(heights), hide: i === 3 })
   })
-  const deck = roundDeck(extra)
-  for (const q of deck.side) add('side', 20, q)
-  for (let i = 0; i < 4; i++) {
+  if (!short) for (const q of deck.side) add('side', 20, q)
+  for (let i = 0; !short && i < 4; i++) {
     const grid = shuffle(range(12)).slice(0, 9)
     const [a, b] = shuffle(range(9))
     const after = [...grid]
@@ -99,12 +106,14 @@ export function create(players, extra = [], clock = () => performance.now()) {
     if (i === 3) add('offer', 20, { batch: 1 })
   })
   paintings().forEach((q) => add('art', 20, q))
-  add('offer', 20, { batch: 2 })
-  for (let i = 0; i < 2; i++) add('relay', 0, { batch: i })
-  deck.mix.forEach((q, i) => {
-    add('mix', 25, q)
-    if (i === 4) add('offer', 20, { batch: 3 })
-  })
+  if (!short) {
+    add('offer', 20, { batch: 2 })
+    for (let i = 0; i < 2; i++) add('relay', 0, { batch: i })
+    deck.mix.forEach((q, i) => {
+      add('mix', 25, q)
+      if (i === 4) add('offer', 20, { batch: 3 })
+    })
+  }
   show('final')
   add('standings', 0)
   add('stake', 25)
@@ -114,7 +123,7 @@ export function create(players, extra = [], clock = () => performance.now()) {
   // Rooms saved by older releases keep their own rules. v0.2.0 has no version, v0.3.0 is 2,
   // v0.4.0 and v0.5.0 are 3.
   const g = {
-    scoringVersion: 4,
+    scoringVersion,
     players,
     teams: [],
     plan,
@@ -171,6 +180,7 @@ function relayRounds(batch, count) {
 }
 const current = (g) => g.scoringVersion >= 3
 function roll(g, t, batch) {
+  if (g.scoringVersion >= 5) return shuffle(['half', 'retry', 'clue', 'focus']).slice(0, 3)
   const relayLength = Math.min(...g.teams.map((t) => online(g, t).length))
   if (current(g)) {
     const pool = ['half', 'retry', 'clue', 'insure', 'double']

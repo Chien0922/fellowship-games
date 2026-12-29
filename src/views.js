@@ -72,7 +72,9 @@ const names = (s, t) =>
     .join('　')
 const table = (s) =>
   '<div class="roster">' +
-  s.teams.map((t) => '<div><b>' + teamName(t.id) + '　</b>' + names(s, t) + '</div>').join('') +
+  s.teams.map((t) => '<div><b>' + teamName(t.id) + '　</b>' +
+    t.ids.map((id) => '<bdi>' + esc(s.players.find((p) => p.id === id)?.name) + '</bdi>').join('　') +
+    '</div>').join('') +
   '</div>'
 const grid = (items, highlight = []) =>
   '<div class="grid">' +
@@ -117,8 +119,8 @@ const prompt = (s) => {
     case 'port':
       if (s.pays)
         return [
-          '開口談判吧，虛張聲勢也行。可改選一次，或留下。',
-          'Talk it out. Bluffing is fair play. Switch once or stay.',
+          '看看各區人數。可以談判、改選一次，沒改就留下。',
+          'Bluff or negotiate. Switch once, or do nothing to stay.',
         ]
       return [
         '改選一次，或留下。沒改就維持原選。',
@@ -131,7 +133,9 @@ const prompt = (s) => {
     case 'offer':
       if (s.phase === 'result')
         return ['選卡完成，請在手機確認手牌。', 'Cards dealt. Check your hand on your phone.']
-      return ['答對的隊伍，由隊長選一張能力卡。', 'Captains of qualifying teams, pick one card.']
+      return s.scoringVersion >= 5
+        ? ['隊長選一張卡，猜名畫時用。', 'Captains, pick one card for Art in Focus.']
+        : ['答對的隊伍，由隊長選一張能力卡。', 'Captains of qualifying teams, pick one card.']
     case 'paint':
       return [
         '第 ' + (s.leg + 1) + ' 棒，只能畫圖，禁文字與數字。',
@@ -156,7 +160,7 @@ function resultInfo(s) {
   const a = answerText(s)
   return (
     '<div class="answer">' +
-    (s.options ? letters[s.key] + '　' : '') +
+    (s.options ? '<b>' + letters[s.key] + '</b>　' : '') +
     bi(a) +
     '</div>' +
     (s.why ? '<p class="explain">' + bi(s.why) + '</p>' : '') +
@@ -171,7 +175,7 @@ const bins = (s, counts) =>
   (s.pays ?? ports)
     .map(
       (pts, i) =>
-        '<div><b>' +
+        '<div' + (s.counts && counts[i] > s.limits[i] ? ' class="over"' : '') + '><b>' +
         letters[i] +
         '　' +
         pts +
@@ -229,14 +233,16 @@ export function board(s, page = 0) {
             (k === 'rank' && !p.online ? '<small class="offline">待回座 · Offline</small>' : '') +
             '<strong>' +
             (k === 'reveal'
-              ? p.base + ' ' + (p.delta >= 0 ? '+' : '') + p.delta + ' +' + p.bonus + ' = '
+              ? p.base + ' ' + (p.delta >= 0 ? '+' : '') + p.delta + (s.scoringVersion >= 5 ? '' : ' +' + p.bonus) + ' = '
               : '') +
             p.score +
             '</strong></div>',
         )
         .join('') +
       '</div>'
-    if (k === 'reveal') body = '<p>原分 ＋ 風險增減 ＋ 任務 / Base + return + bonus</p>' + body
+    if (k === 'reveal') body = (s.scoringVersion >= 5
+      ? '<p>原分 ＋ 風險增減 / Base + return</p>'
+      : '<p>原分 ＋ 風險增減 ＋ 任務 / Base + return + bonus</p>') + body
     if (k === 'end')
       body =
         heading(['今晚的最終排名', 'Final standings']) +
@@ -374,7 +380,9 @@ export function stageGraphics(s, ms, page) {
     const c = $('#stage canvas')
     if (c) {
       c.style.visibility = !result && s.hide && ms > 15000 ? 'hidden' : 'visible'
-      cubes(c, s.heights, ms / 1000)
+      if (result && !c.dataset.reveal) c.dataset.reveal = String(performance.now())
+      const split = result ? Math.min(1, (performance.now() - Number(c.dataset.reveal)) / 900) : 0
+      cubes(c, s.heights, ms / 1000, split)
     }
   }
   if (s.kind === 'intro') {
@@ -430,7 +438,13 @@ export function mobile(s, lang, d) {
     '<input id="value" type="number" inputmode="numeric" min="0" max="99" required aria-label="Answer" value="' +
     esc(d.number) +
     '">'
-  const submit = '<button class="cta" id="submit" type="submit">' + t('確認送出', 'Submit') + '</button>'
+  const sendLabel = {
+    draft: ['確認選人', 'Draft player'],
+    offer: ['拿這張卡', 'Take card'],
+    stake: ['確認投入', 'Confirm stake'],
+    port: ['確認席位', 'Confirm zone'],
+  }[k]
+  const submit = '<button class="cta" id="submit" type="submit">' + (sendLabel ? local(sendLabel) : t('確認送出', 'Submit')) + '</button>'
   function choices(items, mode = '') {
     return (
       '<div class="choices-live ' +
@@ -513,7 +527,7 @@ export function mobile(s, lang, d) {
           '投入 ' + f.amount + ' × ' + f.mult + '，增減 ' + f.delta,
           'Stake ' + f.amount + ' × ' + f.mult + ', change ' + f.delta,
         ]) +
-        text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus])
+        (s.scoringVersion >= 5 ? '' : text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus]))
     return (
       content +
       '<div class="ranks">' +
@@ -633,6 +647,7 @@ export function mobile(s, lang, d) {
   if (k === 'offer' && s.offer?.length && !s.can)
     content += text([0, 1].map((i) => s.offer.map((key) => cards[key][i]).join(' · ')))
   if (!s.can) {
+    if (s.options && k !== 'guess') content += h(prompt(s))
     if (s.focus) content += '<img id="focus" class="answerpic" alt="">'
     if (s.options && k !== 'guess')
       content +=
@@ -646,7 +661,7 @@ export function mobile(s, lang, d) {
         '</ol>'
     return (
       content +
-      h(prompt(s)) +
+      (s.options && k !== 'guess' ? '' : h(prompt(s))) +
       line(s.rep ? ['由 ' + s.rep + ' 提交', 'Submitting: ' + s.rep] : ['請看大螢幕', 'Watch the screen'])
     )
   }

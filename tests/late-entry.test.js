@@ -213,3 +213,55 @@ test('中途加入保留既有分數，只計下一題，最後一輪顯示等�
   assert.equal(screen(g, last).mine.score, 0)
   assert.equal(screen(g, last).waiting, undefined)
 })
+
+test('精簡房只有五個計分關卡，舊房復原仍保留原賽程', () => {
+  const g = engine.createNight(Array.from({ length: 8 }, (_, i) => person(i)), [], () => 0)
+  const kinds = g.plan.map((r) => r.kind)
+  assert.deepEqual([...new Set(kinds)], [
+    'intro', 'side', 'scene', 'cube', 'first', 'port', 'rank', 'bible', 'offer', 'art',
+    'standings', 'stake', 'reveal', 'end',
+  ])
+  assert.deepEqual(g.plan.filter((r) => r.kind === 'side').map((r) => r.seconds), [30, 20, 20, 20, 20])
+  assert.equal(kinds.filter((k) => k === 'offer').length, 1)
+  assert.equal(kinds[kinds.indexOf('offer') - 1], 'bible')
+  assert.equal(kinds[kinds.indexOf('offer') + 1], 'art')
+  const old = restore(room())
+  assert.equal(old.scoringVersion, 4)
+  for (const k of ['mission', 'memory', 'relay', 'mix']) assert(old.plan.some((r) => r.kind === k))
+  assert.deepEqual(restore(g).plan.map((r) => r.kind), kinds)
+})
+
+test('精簡房各關上限、能力可用、舊任務不加分，終榜復原一致', () => {
+  for (const n of [2, 8, 30, 40]) {
+    let g = engine.createNight(Array.from({ length: n }, (_, i) => person(i)), [], () => 0)
+    const played = []
+    for (let i = 0; i < 100 && g.r.kind !== 'end'; i++) {
+      const k = g.r.kind
+      if (k === 'rank') g = restore(g)
+      if (k === 'offer') {
+        for (const t of g.teams) {
+          assert.equal(new Set(t.offer).size, 3)
+          assert(t.offer.every((card) => ['half', 'retry', 'focus', 'clue'].includes(card)))
+        }
+      }
+      if (k === 'art') played.push(k)
+      for (const p of g.players) {
+        if (!engine.eligible(g, p)) continue
+        const s = screen(g, p.id)
+        if (k === 'art' && played.length === 1) assert.equal(s.allowed.length, 1)
+        const v = k === 'draft' ? s.legal[0] : k === 'offer' ? s.offer[0] :
+          k === 'first' || k === 'port' ? (p.id === 0 ? 0 : 4) : k === 'stake' ? 0 : g.r.key
+        assert.equal(send(g, p.id, v), null, k)
+      }
+      step(g)
+    }
+    assert.equal(g.r.kind, 'end')
+    assert.equal(played.length, 4)
+    assert.equal(g.players[0].personal, 300)
+    assert.equal(g.players[0].score, 500)
+    assert(g.teams.every((t) => t.score === 200))
+    assert(g.players.every((p) => p.bonus === 0 && p.score === p.base))
+    assert.deepEqual(screen(restore(g)).players, screen(g).players)
+    assert.doesNotMatch(mobile(screen(g, 0), false, {}), /秘密任務/)
+  }
+})

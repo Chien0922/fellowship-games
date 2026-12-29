@@ -1,5 +1,5 @@
 // The projector shows both languages. A phone uses its selected language.
-const chapters = [
+const fullChapters = [
   [
     ['intro'],
     ['怎麼贏？', 'How to win'],
@@ -277,7 +277,38 @@ const before4 = {
   },
 }
 
-export function showRules(kind, lang, paused, version = 4) {
+// Keep the original pages for rooms restored with the longer running order.
+const quickRules = {
+  intro: [
+    ['在手機選答案，按「確認送出」，看到「已收到」就完成。', 'Choose on your phone, confirm and wait for “Received”.'],
+    ['先自己玩選邊站、數方塊、搶席位，每關最多 100 分。', 'Play solo first. Take a Side, Cube Count and Limited Seats are worth up to 100 each.'],
+    ['分隊後一起解經文、猜名畫。兩關共 200 分，每人都加上隊分。', 'Solve Bible clues and paintings together. Everyone adds their team’s score, up to 200.'],
+    ['最後自己決定投入多少。總分最高的人獲勝，同分並列。', 'Choose your own final stake. Highest total wins. Ties share a rank.'],
+  ],
+  side: [
+    ['看題目，在手機選一個答案送出。第一題 30 秒，之後每題 20 秒。', 'Choose and submit on your phone. The first question gives you 30 seconds, then 20.'],
+    ['只看指定經節。「本節沒交代」也可能是正解。', 'Use the named passage only. “Not stated” can be correct.'],
+    ['揭曉後看解釋和出處。英文經文以 NIV 為準。', 'See the explanation and source after each reveal. English references use the NIV.'],
+  ],
+  offer: [
+    ['隊長有 20 秒選一張卡，沒選就拿第一張。', 'Captains have 20 seconds to pick a card. The first is the default.'],
+    ['猜名畫時，當題代表可在送出前用卡。全隊只能用一次。', 'During Art in Focus, your representative can use the card before submitting. One use per team.'],
+    ['卡片可以刪去兩個錯項、給提示、讓你答錯再試，或提前看清一階。', 'Cards remove two options, give a clue, allow a retry or sharpen the picture.'],
+  ],
+  art: [
+    ['看投影猜聖經故事。每 2 秒更清楚，原始分從 100 降到 30。', 'Name the Bible story. The image sharpens every 2 seconds as raw points drop from 100 to 30.'],
+    ['代表在 20 秒內送出，越早答對分越高。答錯或沒答得零分。', 'Your representative has 20 seconds. Earlier correct answers earn more. Wrong or missing answers earn zero.'],
+    ['要用「看清一階」，請在前 14 秒按。整關最高 100 分。', 'Use Focus in the first 14 seconds. This chapter is worth up to 100 points.'],
+  ],
+}
+const shortChapters = ['intro', 'side', 'cube', 'first', 'rank', 'bible', 'offer', 'art', 'standings'].map((key) => {
+  const [kinds, title, ...lines] = fullChapters.find(([keys]) => keys[0] === key)
+  if (key === 'standings') lines[2] = ['不送出就保留全部積分。投入只影響個人排名。', 'No pick keeps all your points. Stakes only affect individual standings.']
+  return [kinds, title, ...(quickRules[key] ?? lines)]
+})
+
+export function showRules(kind, lang, paused, version = 5) {
+  const chapters = version >= 5 ? shortChapters : fullChapters
   const legacy = version === 1
   const dialog = document.createElement('dialog')
   dialog.className = 'rules'

@@ -155,17 +155,17 @@ async function skip(host) {
   })
 }
 
-async function mission({ host, phones }) {
+async function side({ host, phones }) {
   await host.click('#next')
-  await host.waitForSelector('#stage[data-kind=mission][data-phase=play]')
+  await host.waitForSelector('#stage[data-kind=side][data-phase=play]')
   for (const phone of phones) {
-    await phone.waitForSelector('form[data-kind=mission] #submit')
+    await phone.waitForSelector('form[data-kind=side] #submit')
     assert.equal(await phone.evaluate(() => window.audioProbe.starts), 0)
     assert.equal(await phone.evaluate(() => window.audioProbe.peaks), 0)
   }
 }
 
-test('片頭暫停、繼續、靜音重播與重整回座，主持可略過並讓雙語手機開始選任務', async (t) => {
+test('片頭暫停、繼續、靜音重播與重整回座，主持可略過並讓雙語手機開始選邊站', async (t) => {
   const room = await show(t)
   const { host, phones } = room
   assert.equal(await host.getAttribute('#sound', 'aria-pressed'), 'true')
@@ -200,7 +200,7 @@ test('片頭暫停、繼續、靜音重播與重整回座，主持可略過並�
   await host.click('#pause')
   await quiet(host, false)
   await skip(host)
-  await mission(room)
+  await side(room)
 })
 
 test('投影畫面與中英字幕隨片頭更新，完整播放 35 秒後等待主持人操作', async (t) => {
@@ -224,15 +224,15 @@ test('投影畫面與中英字幕隨片頭更新，完整播放 35 秒後等待�
   await host.waitForTimeout(1200)
   assert(await host.isVisible(result))
   assert(await host.isVisible('#replay'))
-  await mission({ host, phones })
+  await side({ host, phones })
 })
 
-test('音訊裝置無法初始化，無聲片頭仍能播放、略過並進入任務', async (t) => {
+test('音訊裝置無法初始化，無聲片頭仍能播放、略過並進入選邊站', async (t) => {
   const room = await show(t, true)
   assert(await room.host.evaluate(() => window.audioProbe.attempts > 0), '未觸發音訊失敗路徑')
   await quiet(room.host, false)
   await skip(room.host)
-  await mission(room)
+  await side(room)
 })
 
 test('單一過場檔失效時，其餘聲音仍可開關且不誤報靜音', async (t) => {

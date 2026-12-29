@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="760" height="800" viewBox="0 0 760 800">
+<svg id="still" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="760" height="800" viewBox="0 0 760 800">
   <defs>
     <linearGradient id="foil" x1="0" y1="0" x2="1" y2=".7">
       <stop stop-color="#ffedb8"/><stop offset=".24" stop-color="#b18443"/><stop offset=".48" stop-color="#fff3c3"/><stop offset=".74" stop-color="#c49043"/><stop offset="1" stop-color="#f6d493"/>
@@ -63,25 +63,77 @@
         <path d="M3 -6Q14 18 47 30L46 32Q37 34 33 43Q9 30 1 -5Z"/>
       </g>
     </g>
+    <radialGradient id="halo">
+      <stop stop-color="#559abe" stop-opacity=".82"/><stop offset=".62" stop-color="#134273" stop-opacity=".53"/>
+      <stop offset="1" stop-color="#071328" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arc" x1=".18" x2=".67" y2="1">
+      <stop stop-color="#936739"/><stop offset=".24" stop-color="#ffe4a0"/>
+      <stop offset=".51" stop-color="#ba9051"/><stop offset=".78" stop-color="#ffebbb"/><stop offset="1" stop-color="#81603b"/>
+    </linearGradient>
+    <path id="spark" fill="#fff2c7" d="M0-15Q1-1 10 0Q1 1 0 15Q-1 1-10 0Q-1-1 0-15"/>
+    <g id="dial-sector" stroke="url(#foil)" fill="none">
+      <path d="M0-325V-246M-6-314 0-326 6-314 0-302Z" fill="#ead49a"/>
+      <path d="M-77-288 0-270 77-288M-26-294 0-260 26-294M-77-288Q0-268 77-288" opacity=".6"/>
+      <path d="M0-263 9-248 0-233-9-248Z" fill="#081329"/>
+    </g>
+    <g id="triad">
+      <use xlink:href="#dial-sector"/><use xlink:href="#dial-sector" transform="rotate(30)"/>
+      <use xlink:href="#dial-sector" transform="rotate(60)"/>
+    </g>
+    <linearGradient id="foil-sweep" x1="0" x2="1" y2=".2">
+      <stop stop-color="white" stop-opacity="0"/><stop offset=".48" stop-color="#fff" stop-opacity=".53"/>
+      <stop offset=".6" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="crop"><rect x="-120" y="-199" width="240" height="398" rx="12"/></clipPath>
+    <style>
+      #still:target * { animation:none !important }
+      @media (prefers-reduced-motion:no-preference) {
+        .wheel {animation:turn 130s linear infinite}
+        .light {animation:swing 11s ease-in-out infinite alternate;transform-origin:510px 0}
+        .float {animation:lift 6s ease-in-out infinite alternate}
+        .glint {animation:glint 8s ease-in-out infinite}
+        .sparks {animation:sparkle 3.8s ease-in-out infinite alternate}
+      }
+      @keyframes turn {to{transform:rotate(360deg)}}
+      @keyframes swing {from{transform:rotate(-6deg)}to{transform:rotate(11deg)}}
+      @keyframes lift {from{transform:translateY(5px)}to{transform:translateY(-12px)}}
+      @keyframes glint {0%,55%{transform:translateX(-300px)}85%,100%{transform:translateX(260px)}}
+      @keyframes sparkle {from{opacity:.25}to{opacity:1}}
+    </style>
   </defs>
-  <ellipse cx="398" cy="351" rx="400" ry="467" fill="url(#aura)"/>
-  <g filter="url(#soft)">
-    <path fill="url(#beam)" d="M490 -180H585L416 629H98Z"/>
-    <path fill="url(#beam)" opacity=".58" d="M652 -140H691L599 616H310Z"/>
+  <ellipse cx="368" cy="376" rx="389" ry="440" fill="url(#halo)"/>
+  <g transform="translate(363 377)">
+    <circle r="339" fill="none" stroke="#d5b881" stroke-opacity=".32"/>
+    <circle r="314" fill="none" stroke="url(#arc)" stroke-width="2"/>
+    <circle r="302" fill="none" stroke="url(#arc)"/>
+    <circle r="280" fill="none" stroke="#e7c994" stroke-opacity=".42" stroke-dasharray="1 5" stroke-width="6"/>
+    <circle r="255" fill="none" stroke="url(#arc)" stroke-width="2"/>
+    <circle r="222" fill="none" stroke="#fbe3ae" stroke-dasharray="1 9" stroke-width="96" opacity=".45"/>
+    <g class="wheel">
+      <use xlink:href="#triad"/><use xlink:href="#triad" transform="rotate(90)"/>
+      <use xlink:href="#triad" transform="rotate(180)"/><use xlink:href="#triad" transform="rotate(270)"/>
+    </g>
+    <g class="sparks">
+      <use xlink:href="#spark" x="-301" y="-151"/><use xlink:href="#spark" x="300" y="147"/>
+      <use xlink:href="#spark" x="131" y="-284"/><use xlink:href="#spark" x="-118" y="292"/>
+    </g>
   </g>
-  <path fill="url(#beam)" opacity=".33" d="M535 -140H573L372 587H148Z"/>
-  <ellipse cx="371" cy="704" rx="366" ry="94" fill="url(#aura)" opacity=".43"/>
-  <g transform="translate(363 640)">
-    <ellipse cy="52" rx="302" ry="42" fill="#030711" filter="url(#soft)"/>
-    <path d="M-290 0H290V42A290 43 0 0 1 -290 42Z" fill="url(#edge)"/>
-    <path d="M-290 30A290 43 0 0 0 290 30" stroke="url(#foil)" stroke-width="1.5" fill="none"/>
-    <ellipse rx="290" ry="43" fill="url(#floor)" stroke="url(#foil)" stroke-width="2.6"/>
-    <ellipse rx="266" ry="36" fill="none" stroke="#dfbe82" opacity=".5"/>
-    <ellipse cy="-6" rx="166" ry="19" fill="#020817" filter="url(#soft)"/>
+  <g class="light" opacity=".64">
+    <path fill="url(#beam)" d="M449 -160H533L391 630H25Z"/>
+    <path fill="url(#beam)" opacity=".42" d="M565 -160H590L480 633H320Z"/>
   </g>
-  <g filter="url(#shade)">
-    <use xlink:href="#back" transform="translate(227 392) rotate(-21) scale(.92)"/>
-    <use xlink:href="#back" transform="translate(499 392) rotate(21) scale(.92)"/>
+  <ellipse cx="363" cy="698" rx="343" ry="89" fill="url(#aura)" opacity=".65"/>
+  <ellipse cx="363" cy="678" rx="258" ry="29" fill="#010615" filter="url(#soft)"/>
+  <g transform="translate(363 379)">
+    <g filter="url(#shade)">
+      <use xlink:href="#back" transform="translate(-141 29) rotate(-22) scale(.87)"/>
+      <use xlink:href="#back" transform="translate(141 29) rotate(22) scale(.87)"/>
+    </g>
+    <g class="float">
+      <use xlink:href="#face" filter="url(#shade)"/>
+      <g clip-path="url(#crop)"><path class="glint" transform="translate(-300)" fill="url(#foil-sweep)" d="M-20-220H108L-20 220H-147Z"/></g>
+      <g class="sparks"><use xlink:href="#spark" transform="translate(117 -192) scale(1.85)"/><use xlink:href="#spark" x="-120" y="170"/></g>
+    </g>
   </g>
-  <use xlink:href="#face" transform="translate(363 352)" filter="url(#shade)"/>
 </svg>

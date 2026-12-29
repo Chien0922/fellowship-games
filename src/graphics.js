@@ -42,15 +42,18 @@ export function picture(canvas, lines, editable) {
     document.querySelector('#submit').disabled = !lines.length
   }
 }
-export function cubes(canvas, heights, elapsed) {
+export function cubes(canvas, heights, elapsed, split = 0) {
   // Orthographic projection. Sort by depth, then draw the two outward faces and top.
   const c = canvas.getContext('2d'),
     a = matchMedia('(prefers-reduced-motion: reduce)').matches
       ? 0.6 + (Math.floor(elapsed / 3) % 4) * (Math.PI / 2)
       : 0.55 + elapsed * 0.24
+  const separation = split && matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : split
+  const gap = 20 * (1 - (1 - separation) ** 3)
   const x = Math.cos(a),
     y = Math.sin(a)
-  const project = ([u, v, h]) => [340 + 100 * (u * x - v * y), 465 + 38 * (u * y + v * x) - 70 * h]
+  let layer = 0
+  const project = ([u, v, h]) => [340 + 100 * (u * x - v * y), 465 + 38 * (u * y + v * x) - 70 * h + (2 - layer) * gap]
   function face(color, points) {
     c.beginPath()
     for (const point of points) c.lineTo(...project(point))
@@ -71,19 +74,21 @@ export function cubes(canvas, heights, elapsed) {
   for (const [u, v, h] of blocks) {
     const r = u + Number(y > 0),
       s = v + Number(x > 0)
-    face('#7399b1', [
+    layer = h
+    const blue = Math.round(117 + 29 * Math.abs(x))
+    face('rgb(' + (blue - 40) + ',' + blue + ',182)', [
       [r, v, h],
       [r, v + 1, h],
       [r, v + 1, h + 1],
       [r, v, h + 1],
     ])
-    face('#d6a356', [
+    face('rgb(219,' + Math.round(146 + 39 * Math.abs(y)) + ',88)', [
       [u, s, h],
       [u + 1, s, h],
       [u + 1, s, h + 1],
       [u, s, h + 1],
     ])
-    face('#fff8e9', [
+    face(h % 2 && split ? '#ffdc93' : '#fff8e9', [
       [u, v, h + 1],
       [u + 1, v, h + 1],
       [u + 1, v + 1, h + 1],

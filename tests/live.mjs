@@ -200,7 +200,7 @@ try {
         await p.getByText(/選卡完成/).waitFor()
         if (++report.cardBreaks === 1) assert.equal(await p.locator('#trim').count(), 1)
       }
-      if (recover && localSignal && n === 2 && h.kind === 'mission') {
+      if (recover && localSignal && n === 2 && h.kind === 'scene' && h.scene === 'solo') {
         await p.click('#trim')
         assert.equal(await p.locator('#trim').count(), 0)
         report.trimmed = true
@@ -295,9 +295,9 @@ try {
       assert(await players[0].locator('#value').evaluate((el) => el === document.activeElement))
       report.editor = true
     }
-    if (h.kind === 'mission') {
+    if (h.kind === 'side' && !report.side) {
       await click(p, '#rules')
-      assert.equal(await p.locator('#ruleTitle').innerText(), '秘密任務 / Secret mission')
+      assert.equal(await p.locator('#ruleTitle').innerText(), '選邊站 / Take a side')
       await p.keyboard.press('p')
       await p.keyboard.press('Escape')
       await p.waitForSelector('dialog', { state: 'detached' })
@@ -307,7 +307,7 @@ try {
       await click(p, '#pause')
       await Promise.all(players.map((pl) => pl.waitForSelector('#submit')))
     }
-    const saved = recover && h.kind === 'mission' ? Math.floor(n / 2) : 0
+    const saved = recover && h.kind === 'side' && !report.side ? Math.floor(n / 2) : 0
     if (saved) {
       await Promise.all(
         players.map(async (pl, i) => {
@@ -326,7 +326,7 @@ try {
         }),
       )
     }
-    if (h.kind === 'side' && !report.rejoined) {
+    if (h.kind === 'side' && !saved && !report.rejoined) {
       const group = players.slice(0, heavy ? 3 : 1)
       const started = Date.now()
       if (heavy) {
@@ -422,7 +422,7 @@ try {
           }
         }),
       )
-    // Only the test host knows the randomized answer. Select it for both card checkpoints.
+    // Only the test host knows the randomized answer. Select it for the card checkpoint.
     const cardKey = ['bible', 'mix', 'art'].includes(h.kind)
       ? await p.evaluate(() => {
           const saved = sessionStorage.getItem('chosen-night-host-v1')
@@ -434,9 +434,10 @@ try {
     const submits = await Promise.all(
       players.map((pl, playerIndex) =>
         pl.evaluate(
-          ({ heavy, playerIndex, cardKey }) => {
+          ({ heavy, playerIndex, cardKey, seq }) => {
             const $ = (sel) => document.querySelector(sel)
-            if (!$('#submit')) return false
+            // A captain's pick instantly opens the next turn while slower tabs are still scheduled.
+            if ($('form')?.dataset.seq !== seq || !$('#submit')) return false
             if ($('#value')) {
               $('#value').value = '12'
               $('#value').dispatchEvent(new Event('input'))
@@ -468,7 +469,7 @@ try {
             $('#submit').click()
             return true
           },
-          { heavy, playerIndex, cardKey },
+          { heavy, playerIndex, cardKey, seq: h.seq },
         ),
       ),
     )
@@ -485,7 +486,7 @@ try {
       ),
     )
     h.sent = submits.filter(Boolean).length + saved
-    if (recover && h.kind === 'paint' && !report.paintRestoreMs) {
+    if (recover && h.kind === 'bible' && !report.bibleRestoreMs) {
       await reloadHost(h)
       await p.getByText('已收 / Received ' + h.sent + ' / ' + h.sent, { exact: true }).waitFor()
     }
@@ -532,24 +533,19 @@ try {
   if (heavy) assert(report.distinctScores > 1)
   for (const k of [
     'intro',
-    'mission',
+    'side',
     'cube',
-    'watch',
-    'memory',
     'first',
     'port',
     'bible',
     'offer',
     'art',
-    'paint',
-    'guess',
-    'mix',
     'stake',
     'reveal',
   ])
     assert(seen.has(k), k)
   if (localSignal) assert(onlinePeers() >= n + 1)
-  assert.equal(report.cardBreaks, 3)
+  assert.equal(report.cardBreaks, 1)
   assert.equal(report.idRequests, 0)
   assert.deepEqual(report.errors, [])
 

@@ -76,7 +76,7 @@ async function room(t, offerFault) {
     await host.click('#start')
     await host.click('#close')
     await host.click('#next')
-    for (const p of [a, b]) await p.waitForSelector('form[data-kind=mission]')
+    for (const p of [a, b]) await p.waitForSelector('form[data-kind=side]')
     return a
   }
   return { host, play, open, join }
@@ -169,7 +169,7 @@ test('倒數期間無人送件，主持頁異常中斷仍能在接近中斷的�
     window.skipSave = true
   })
   await host.reload()
-  await host.waitForSelector('#stage[data-kind=mission]')
+  await host.waitForSelector('#stage[data-kind=side]')
   assert.equal(await host.innerText('#pause'), '繼續')
   const restored = await host.evaluate(
     () => JSON.parse(sessionStorage.getItem('chosen-night-host-v1')).game.left,
@@ -210,7 +210,7 @@ test('開啟備份後關閉主持分頁，從首頁重新接手原局，保留�
   await restored.goto(base)
   assert((await restored.innerText('#resume')).includes(code))
   await restored.click('#resume')
-  await restored.waitForSelector('#stage[data-kind=mission]')
+  await restored.waitForSelector('#stage[data-kind=side]')
   assert.equal(await restored.innerText('#pause'), '繼續')
   await restored.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
   await restored.click('#pause')
@@ -327,7 +327,7 @@ test('從背景返回會重抓自己的狀態，保留同題的草選，不重�
       target.dispatchEvent(new Event(type))
     }, event)
     if (event === 'visibilitychange') await phone.getByText(/主持人暫停中/).waitFor({ timeout: 3000 })
-    else await phone.waitForSelector('form[data-kind=mission]', { timeout: 3000 })
+    else await phone.waitForSelector('form[data-kind=side]', { timeout: 3000 })
   }
   await phone.waitForSelector('[data-i="0"][aria-pressed=true]')
   await host.getByText('已收 / Received 0 / 2', { exact: true }).waitFor()

@@ -479,6 +479,28 @@ function interlude(c, scene, t) {
   }
 }
 
+// The lobby dial opens behind the three cards, then frames each name on the podium.
+function dial(c, t, opening, opacity) {
+  const face = plate('dial', 680, 680, (ctx) => {
+    ctx.translate(340, 340)
+    oval(ctx, 0, 0, 305, 305, null, gold, 2)
+    oval(ctx, 0, 0, 316, 316, null, gold, 1)
+    rays(ctx, 180, 267, 26, ivory)
+    for (let i = 0; i < 12; i++) {
+      path(ctx, 'M0 -334L8 -308 0 -277 -8 -308Z', blue, gold, 1.8)
+      star(ctx, 0, -306, 12, gold)
+      ctx.rotate(turn / 12)
+    }
+  })
+  c.save()
+  c.translate(720, 316)
+  c.rotate(t * .048)
+  const radius = 310 + 132 * opening
+  c.globalAlpha = opacity
+  c.drawImage(face, -radius, -radius, 2 * radius, 2 * radius)
+  c.restore()
+}
+
 function flecks(c, t, award) {
   c.save()
   for (let i = 1; i <= (award ? 147 : 97); i++) {
@@ -523,6 +545,12 @@ export function drawStage(canvas, scene, elapsed, duration, reduced) {
   c.fillStyle = '#030919'
   c.fillRect(0, 0, 1440, 810)
   c.restore()
+  if (award) {
+    dial(c, t, ease(t, 3, 7), .38)
+  } else if (intro) {
+    const show = ease(t, 7, 10) - ease(t, 17, 21) + ease(t, 26.7, 30)
+    dial(c, t, ease(t, 8, 17), show * .58)
+  }
   if (intro) {
     if (t < 28) invitation(c, t)
     if (t >= 26.7) badge(c, t)

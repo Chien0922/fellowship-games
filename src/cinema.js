@@ -60,6 +60,11 @@ export function runCinema(s, position) {
         sub.lastElementChild.textContent = line[2]
         caption = line
       }
+      if (!reduce && line[1]) {
+        const enter = Math.max(0, 1 - (t - line[0]) / .36) ** 2
+        sub.style.opacity = String(1 - .6 * enter)
+        sub.style.transform = 'translateY(' + enter * .7 + 'cqw)'
+      }
       const row = s.podium?.findLast((x) => t >= x.at && t < 15.6)
       if (rank !== row) {
         if (row) announce(headline, row)
@@ -79,7 +84,8 @@ export function runCinema(s, position) {
         const at = row?.at ?? (s.scene === 'intro' ? 30 : t < 15.6 ? 0 : 15.6)
         const u = Math.min(1, (t - at) / (row ? 0.42 : 0.8))
         headline.style.opacity = String(1 - (1 - u) ** 3)
-        headline.style.transform = 'translateY(' + (1 - u) ** 3 * 1.2 + 'cqw)'
+        const zoom = row ? 1 + .12 * (1 - u) ** 2 : 1
+        headline.style.transform = 'translateY(' + (1 - u) ** 3 * 1.2 + 'cqw) scale(' + zoom + ')'
       }
       last = t
     }

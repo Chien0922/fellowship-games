@@ -5,10 +5,14 @@
 依使用者裁示，將 `claude/host-dialog`（53e1da3）整合至 v0.6.1（a828c17），通過審查與測試後直接合併 main、部署原網址，不開 PR。
 
 - [x] 先在 v0.6.1 重現，驗證開窗保持收件、正常計時與階段切換。
-- [ ] 保留回座故障測試，檢查名單變動、取消與鍵盤操作，完成獨立審查和整合測試。
-- [ ] 核對 main、標籤、Pages 發布與原網址的雙人實測。
+- [x] 保留回座故障測試，檢查名單變動、取消與鍵盤操作。獨立驗收另發現長按誤確認，已補回歸測試。
+- v0.6.2 發布前再驗長按修正、完整復原與雙人全場。標籤與 main 由 [Pages 工作流程](https://github.com/Chien0922/fellowship-games/actions/workflows/pages.yml?query=event%3Aworkflow_dispatch) 比對，原網址雙人驗收另記於發布後的工作卡。
 
 以 v0.6.1 的建置與整合版本分別執行 `CHANNEL=chromium node --test --test-name-pattern=確認視窗久開 tests/resilience.mjs`（本機 4196 埠）。原生視窗使主持頁無法回應手機每 5 秒的閒置探測，開窗 12 秒後舊版測試失敗，顯示「連線中斷，保留本頁自動重試」。整合後同一測試通過，開窗期間手機送出後收到回執，投影顯示已收 1 / 2，按 P 不會穿透視窗，原題倒數結束時舊確認自動消失。
+
+[整合程式 cb33bd5](https://github.com/Chien0922/fellowship-games/commit/cb33bd5ae0f37721015e26e1adb1135df2e1f312) 通過 [GitHub 檢查](https://github.com/Chien0922/fellowship-games/actions/runs/52437139393)。依 README 的 Chromium 指令執行，單元 62 項、建置、預覽 9 項、復原 14 項、雙房 3 組、玩法 3 種寬度各 13 頁皆通過。投影 2 種寬度各 397 幕、手機 4 種寬度各 610 幕無溢位。雙人場開備份並重整，128 個狀態、66 次送件，排名一致。另以兩個模擬手機在確認視窗開啟 12 秒後各送一份，倒數 30 秒降到 18 秒，在線與已收均 2 / 2。以上為本機 WebRTC，未做本輪壓測或實體手機驗收。
+
+Claude Code 審查並通過 62 項單元測試。其瀏覽器指令未獲執行權限，另一獨立工作階段通過 62 項單元、兩項確認視窗及一項快速回座測試，另發現長按 Enter 可直接確認收題。以 `CHANNEL=chromium node --test --test-name-pattern=確認視窗忽略 tests/resilience.mjs` 重現，修正前實際為 sealed、預期為 play。改為阻止視窗內 Enter 與空白鍵重複觸發預設點擊，修正後同測試 1 / 1 通過，放開再按才確認。
 
 ## 主持人確認視窗不再讓手機斷線（分支 claude/host-dialog，原分支驗收紀錄）
 

@@ -72,6 +72,10 @@ function ask(message, act) {
     button('askYes', '確定 · OK') +
     '</nav>'
   document.body.append(dialog)
+  // Holding the key that opened the dialog must not also click OK.
+  dialog.onkeydown = (e) => {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault()
+  }
   dialog.onclose = () => dialog.remove()
   click('askNo', () => dialog.remove())
   click('askYes', () => {

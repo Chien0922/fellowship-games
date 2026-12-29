@@ -508,7 +508,7 @@ try {
     await save()
   }
   assert.deepEqual(report.scenes, sceneOrder)
-  assert.equal(report.briefs?.[0], 'first')
+  assert.equal(report.briefs?.[0], 'side')
   assert(report.briefs.includes('stake'))
   await Promise.all(players.map((pl) => pl.waitForSelector('form[data-kind=end]')))
   const lists = await Promise.all(players.map((pl) => pl.locator('.ranks div').allInnerTexts()))

@@ -158,6 +158,7 @@ async function skip(host) {
 async function side({ host, phones }) {
   await host.click('#next')
   await host.waitForSelector('#stage[data-kind=side][data-phase=play]')
+  await host.click('#open')
   for (const phone of phones) {
     await phone.waitForSelector('form[data-kind=side] #submit')
     assert.equal(await phone.evaluate(() => window.audioProbe.starts), 0)

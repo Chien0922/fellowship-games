@@ -210,7 +210,7 @@ function stakeOptions(g, p) {
   if (!g.scoringVersion) return leading ? [0, 20, 50] : [0, 20, 50, 100]
   return leading ? [0, 10, 20] : [0, 10, 20, 30]
 }
-const briefed = ['first', 'offer', 'stake']
+const briefed = ['side', 'cube', 'first', 'bible', 'offer', 'art', 'stake']
 // Once per chapter, before its first choice. Rooms with older rules keep their original flow.
 const needsBrief = (g, r) =>
   g.scoringVersion >= 5 && briefed.includes(r.kind) && !g.plan.slice(0, g.pos).some((x) => x.kind === r.kind)
@@ -415,6 +415,11 @@ function rep(g, t) {
     return reserves.find((i) => !t.firstRelaySenders?.includes(i)) ?? reserves[0]
   }
   return t.sender ?? t.queue.find((i) => g.players[i].online)
+}
+// The public face of a team: whoever answers for it this time.
+function sender(g, t) {
+  const p = g.players[g.phase === 'play' ? rep(g, t) : t.sender]
+  return { id: t.id, team: true, ...(p ? { name: p.name, look: lookOf(p) } : {}) }
 }
 export function eligible(g, p) {
   if (!p?.online || p.left || g.phase !== 'play' || waiting(g, p)) return false
@@ -797,7 +802,7 @@ export function screen(g, id = null, saveReserve) {
       out.crew = group(g)
         ? g.teams
             .filter((t) => (relay ? !t.skipped : k !== 'offer' || t.canDraw))
-            .map((t) => ({ id: t.id, team: true, done: g.answers.has(t.id) }))
+            .map((t) => ({ ...sender(g, t), done: g.answers.has(t.id) }))
         : members(g)
             .filter((q) => (k === 'port' ? g.initial.has(q.id) : !waiting(g, q)))
             .map((q) => ({ id: q.id, name: q.name, look: lookOf(q), done: g.answers.has(q.id), online: q.online }))
@@ -948,6 +953,14 @@ export function screen(g, id = null, saveReserve) {
     out.key = r.key
     if (host) {
       out.gains = g.gains
+      const shown = (q) => ({ id: q.id, name: q.name, look: lookOf(q) })
+      if (['bible', 'art', 'mix'].includes(k))
+        out.sides = g.teams.map((t) => ({
+          ...sender(g, t), value: g.answers.get(t.id), right: right(g, t.id), points: g.awarded?.[t.id] ?? g.gains[t.id],
+        }))
+      if (['side', 'cube', 'memory'].includes(k)) out.solved = members(g).filter((q) => g.gains[q.id] > 0).map(shown)
+      // Picks stay anonymous while people bargain. The settled round shows who ended up where.
+      if (k === 'port') out.zones = range(5).map((i) => members(g).filter((q) => g.answers.get(q.id) === i).map(shown))
       if (r.options)
         out.distribution = r.options.map((_, i) => [...g.answers.values()].filter((v) => v === i).length)
     } else {
@@ -956,6 +969,11 @@ export function screen(g, id = null, saveReserve) {
       out.value = g.answers.get(a)
       out.correct = right(g, a)
     }
+  }
+  if (g.brief && ['side', 'cube', 'bible', 'art'].includes(k)) {
+    // The rules come first. Nothing about the actual question leaves the host yet.
+    if (host && k === 'cube') out.masked = g.plan.some((x) => x.kind === k && x.hide && !x.void)
+    for (const key of ['q', 'options', 'clues', 'heights', 'hide', 'art', 'unlock', 'allowed']) delete out[key]
   }
   if (k === 'end' && p)
     out.final = {

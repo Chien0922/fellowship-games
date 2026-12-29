@@ -516,7 +516,8 @@ function hostView() {
       '</select>'
   let main = ''
   let tools = ''
-  if (s.brief) main = primary('open', '開放選擇 →', 'Open choices')
+  if (s.brief)
+    main = ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →', 'Start') : primary('open', '開放選擇 →', 'Open choices')
   else if (playing) {
     // While paused, Resume is the one thing the host needs. Closing early stays a quieter choice.
     const [zh, english] =
@@ -872,7 +873,7 @@ function accept(c) {
     if (strip && game.phase === 'play') {
       const total = screen(game).total
       strip.textContent = '已收 / Received　' + game.answers.size + ' / ' + total
-      for (const id of game.answers.keys()) $('#stage .crew [data-who="' + id + '"]')?.classList.add('done')
+      for (const id of game.answers.keys()) $('#stage [data-who="' + id + '"]')?.classList.add('done')
     }
   })
 }
@@ -1538,6 +1539,8 @@ function tick() {
       $('#stage').style.setProperty('--left', game.phase === 'play' && !game.brief ? Math.max(0, left / game.duration).toFixed(4) : 0)
     }
     if (locking && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止 · Closed'
+    // The sample pile keeps turning while the host explains.
+    if (game.brief && game.r.kind === 'cube') stageGraphics({ kind: 'cube', brief: true, phase: 'play' }, now)
     if (game.paused !== null) return
     sound.tick(left)
     if (!game.r.scene && ['intro', 'cube', 'art'].includes(game.r.kind)) stageGraphics(screen(game), ms, page)

@@ -76,6 +76,7 @@ async function room(t, offerFault) {
     await host.click('#start')
     await host.click('#close')
     await host.click('#next')
+    await host.click('#open')
     for (const p of [a, b]) await p.waitForSelector('form[data-kind=side]')
     return a
   }

@@ -258,7 +258,7 @@ test('精簡房各關上限、能力可用、舊任務不加分，終榜復原�
       step(g)
     }
     assert.equal(g.r.kind, 'end')
-    assert.deepEqual(briefings, ['first', 'offer', 'stake'])
+    assert.deepEqual(briefings, ['side', 'cube', 'first', 'bible', 'offer', 'art', 'stake'])
     assert.equal(played.length, 4)
     assert.equal(g.players[0].personal, 300)
     assert.equal(g.players[0].score, 500)
@@ -273,7 +273,15 @@ test('先說明再開放：說明中不收件、不倒數、可入房，重整�
   let now = 0
   const people = Array.from({ length: 8 }, (_, i) => person(i))
   let g = engine.createNight(people, [], () => now)
-  while (g.r.kind !== 'first') step(g)
+  const next = () => {
+    engine.openChoices(g)
+    step(g)
+  }
+  next()
+  // The rules come before the question, so neither screen has anything to leak yet.
+  assert.equal(g.r.kind, 'side')
+  for (const s of [screen(g), screen(g, 0)]) for (const key of ['q', 'options', 'heights', 'clues', 'art']) assert.equal(s[key], undefined)
+  while (g.r.kind !== 'first') next()
   assert(screen(g).brief && screen(g, 0).brief)
   now += 600000
   assert.equal(engine.time(g), 15000)

@@ -76,7 +76,10 @@ try {
   const received = (count) => host.getByText('已收 / Received ' + count, { exact: true }).waitFor()
   const advance = async (target) => {
     for (let i = 0; i < 100; i++) {
-      if (await host.isVisible('#stage[data-kind=' + target + ']')) return
+      if (await host.isVisible('#stage[data-kind=' + target + ']')) {
+        if (await host.isVisible('#open')) await host.click('#open')
+        return
+      }
       await host.locator('#open, #close, #reveal, #next').click()
     }
     assert.fail('未抵達 ' + target)

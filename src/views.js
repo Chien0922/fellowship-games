@@ -194,6 +194,7 @@ const bins = (s, counts) =>
         (s.limits[i] ?? '∞') +
         '</strong>' +
         bi(counts ? ['人數 / 名額', 'Picks / limit'] : ['名額', 'Capacity']) +
+        (s.zones ? '<p class="there">' + s.zones[i].map((p) => '<i class="named"' + face(p.look) + ' title="' + esc(p.name) + '"></i>').join('') + '</p>' : '') +
         '</div>',
     )
     .join('') +
@@ -235,7 +236,63 @@ const guide =
   '</div>'
 // What the host reads out before the choices open. Phones stay short because this page carries the detail.
 const rounds = (s) => s.round.split('/')[1]
+const demo = {
+  phone:
+    '<div class="demo"><p>' + bi(['例題　一週有幾天？', 'Sample · Days in a week?']) + '</p><div><b>A</b>5</div><div class="pick"><b>B</b>7</div><div><b>C</b>9</div>' +
+    '<strong>' + bi(['確認送出', 'Submit']) + '</strong><em>✓ ' + bi(['已收到', 'Received']) + '</em></div>',
+  cube: '<div class="demo-cube"><canvas width="680" height="680"></canvas><p>' + bi(['例：這堆有 5 顆。', 'Sample: 5 cubes.']) + '</p></div>',
+  clues:
+    '<div class="three">' +
+    [['有兩個輪子', 'Two wheels'], ['要用腳踩', 'You pedal it'], ['要戴安全帽', 'Wear a helmet']]
+      .map((x, i) => '<div><strong>' + (i + 1) + '</strong><p>' + bi(x) + '</p></div>')
+      .join('') +
+    '<p>' + bi(['合起來就猜得到：腳踏車。', 'Together: a bicycle.']) + '</p></div>',
+  blur: '<div class="blur">' + [100, 70, 30].map((n, i) => '<div><canvas data-demo="' + i + '"></canvas><b>' + n + ' 分</b></div>').join('') + '</div>',
+}
 const briefs = {
+  side: (s) => ({
+    title: ['看題目，在手機選一個。', 'Read it, then pick on your phone.'],
+    steps: [
+      ['選答案，按「確認送出」。', 'Choose, then tap Submit.'],
+      ['看到「已收到」才算交卷，之後不能改。', 'It counts once you see “Received”. No changes after that.'],
+      ['共 ' + rounds(s) + ' 題。第一題 30 秒，之後每題 20 秒。', rounds(s) + ' questions. 30 seconds for the first, then 20 each.'],
+      ['題目說「本節」，就只看那節經文。「沒交代」也可能是對的。', 'Go by the named passage only. “Not stated” can be right.'],
+    ],
+    visual: demo.phone,
+    beside: true,
+  }),
+  cube: (s) => ({
+    title: ['數方塊，看不見的也要算。', 'Count every cube, hidden ones too.'],
+    steps: [
+      ['每一柱都從底部堆滿，沒有懸空。', 'Every column is filled from the bottom. Nothing floats.'],
+      ['在手機輸入總數，按「確認送出」。', 'Enter the total on your phone and submit.'],
+      s.masked
+        ? ['最後一題只看 15 秒就會遮住，先數好再填。', 'The last one is covered after 15 seconds.']
+        : ['共 ' + rounds(s) + ' 題，答對的人分數一樣。', rounds(s) + ' rounds. Everyone who is right scores the same.'],
+    ],
+    visual: demo.cube,
+    beside: true,
+  }),
+  bible: () => ({
+    title: ['全隊一起想，代表送出。', 'Think together. One player submits.'],
+    steps: [
+      ['第一題每支手機的線索不同，輪流唸出來。', 'For question one, each phone holds different clues. Read them out.'],
+      ['每題換一位代表。輪到誰，手機會亮「輪到你了」。', 'The sender changes each time. Their phone says “Your turn”.'],
+      ['最後一題答對的隊，可以自己挑能力卡。', 'Get the last one right and your captain picks a card.'],
+    ],
+    visual: demo.clues,
+    beside: true,
+  }),
+  art: () => ({
+    title: ['猜畫裡的聖經故事，越早越高分。', 'Name the Bible story. Sooner scores more.'],
+    steps: [
+      ['畫面每 2 秒清楚一點，分數從 100 掉到 30。', 'The picture sharpens every 2 seconds as the value drops from 100 to 30.'],
+      ['代表要在 20 秒內送出。答錯 0 分，不倒扣。', 'Submit within 20 seconds. A miss scores zero, never less.'],
+      ['想用能力卡，要在送出答案前按。', 'Play your card before you submit.'],
+    ],
+    visual: demo.blur,
+    beside: true,
+  }),
   first: (s) => ({
     title: ['名額越少的區，分數越高。', 'Fewer seats, more points.'],
     steps: [
@@ -280,7 +337,7 @@ const briefs = {
 const briefing = (s) => {
   const b = briefs[s.kind](s)
   return (
-    '<div class="brief">' + heading(b.title) + '<ol>' + b.steps.map((x) => '<li><span>' + bi(x) + '</span></li>').join('') + '</ol>' +
+    '<div class="brief' + (b.beside ? ' beside' : '') + '">' + heading(b.title) + '<ol>' + b.steps.map((x) => '<li><span>' + bi(x) + '</span></li>').join('') + '</ol>' +
     b.visual + (b.example ? '<p class="example">' + bi(b.example) + '</p>' : '') + '</div>'
   )
 }
@@ -319,6 +376,27 @@ function moves(s, page) {
     '</div>'
   )
 }
+// One card per team: who is answering, whether they locked in, then what they said.
+const sides = (list, options) =>
+  '<div class="sides" data-many="' + (list.length > 6) + '">' +
+  list
+    .map((t) => {
+      const known = t.right !== undefined
+      return (
+        '<div data-who="' + t.id + '" class="' + (known ? (t.right ? 'right' : 'wrong') : t.done ? 'done' : '') + '"><b>' + teamName(t.id) + '</b>' +
+        (t.name ? '<span class="named"' + face(t.look) + '>' + esc(t.name) + '</span>' : '<span></span>') +
+        (known
+          ? '<strong>' + (Number.isInteger(t.value) ? letters[t.value] + ' ' + (t.right ? '✓' : '✕') : '—') + (t.points ? ' ' + (t.points > 0 ? '+' : '−') + Math.abs(t.points) : '') + '</strong>'
+          : '<strong class="state"></strong>') +
+        '</div>'
+      )
+    })
+    .join('') +
+  '</div>'
+const people = (list) => list.map((p) => '<bdi class="named"' + face(p.look) + '>' + esc(p.name) + '</bdi>').join('')
+const solved = (s) =>
+  '<div class="solved' + (s.solved.length ? '' : ' nobody') + '" data-size="' + (s.solved.length > 14 ? 's' : 'l') + '"><strong>' +
+  bi(s.solved.length ? ['答對 ' + s.solved.length + ' 人', s.solved.length + ' correct'] : ['這題沒有人答對', 'Nobody got it']) + '</strong>' + people(s.solved) + '</div>'
 const crew = (list) =>
   '<div class="crew" data-size="' + (list.length > 24 ? 's' : list.length > 12 ? 'm' : 'l') + '">' +
   list
@@ -398,7 +476,7 @@ export function board(s, page = 0) {
     body +=
       table(s, k === 'draft' ? s.team : undefined) +
       (k === 'draft' && !result
-        ? '<p class="small">' + bi(pool(s)) + '</p>'
+        ? '<div class="pool" data-size="' + (s.players.length > 20 ? 's' : 'l') + '"><strong>' + bi(pool(s)) + '</strong>' + people(s.players.filter((p) => p.team < 0)) + '</div>'
         : '') +
       (k === 'teams' && s.minority < s.teams.length
         ? '<p>男女混合上限 / Mixed teams possible · ' + s.minority + '</p>'
@@ -513,10 +591,12 @@ export function board(s, page = 0) {
     (s.unlock ? ' · 抽卡題 / Card' : '') +
     '</b><time class="timer"></time></header>' +
     body +
+    (s.solved && !s.void ? solved(s) : '') +
+    (s.sides && !s.void ? sides(s.sides) : s.crew?.[0]?.team && !s.brief ? sides(s.crew) : '') +
     '<div class="strip"><span>' +
     label +
     '</span>' +
-    (s.crew && !s.paused ? crew(s.crew) : '') +
+    (s.crew && !s.paused && !s.crew[0]?.team ? crew(s.crew) : '') +
     (double.length ? '<strong class="double">' + double.join('　') + '</strong>' : '') +
     '<span>在線 / Online ' +
     s.online +
@@ -527,6 +607,21 @@ export function board(s, page = 0) {
 }
 export function stageGraphics(s, ms, page) {
   const result = s.phase === 'result'
+  if (s.brief) {
+    const c = $('#stage .demo-cube canvas')
+    if (c) cubes(c, [2, 1, 1, 1], ms / 1000, 0)
+    document.querySelectorAll('#stage [data-demo]').forEach((c, i) => {
+      if (c.dataset.drawn) return
+      c.dataset.drawn = '1'
+      c.width = c.height = [7, 16, 96][i]
+      const x = c.getContext('2d')
+      x.font = c.width * 0.82 + 'px sans-serif'
+      x.textAlign = 'center'
+      x.textBaseline = 'middle'
+      x.fillText('⛵', c.width / 2, c.height * 0.55)
+    })
+    return
+  }
   if (s.kind === 'cube') {
     const c = $('#stage canvas')
     if (c) {

@@ -64,13 +64,13 @@ try {
     source: ['虛構', 'Fictional sample'],
   }
   await upload([question])
-  await a.host.getByText('私人題包 1').waitFor()
+  await a.host.getByText('私人題包 1').waitFor({ state: 'attached' })
   assert.equal(await b.host.locator('#pack').innerText(), '私人題包 0')
   const m = await join(a.code, 'Guest', 320)
   await m.waitForSelector('#lobby,#again')
   assert.equal(await m.locator('#again').count(), 0, '首輪配對斷線後應自動入房')
   await a.host.reload()
-  await a.host.getByText('私人題包 1').waitFor()
+  await a.host.getByText('私人題包 1').waitFor({ state: 'attached' })
   assert.equal(await a.host.locator('code').innerText(), a.code)
   await a.host.getByText(/1 人已加入/).waitFor()
   assert(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth))

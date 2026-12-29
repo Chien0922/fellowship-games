@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { chromium } from 'playwright'
-import { acceptPrompts, simulateSignaling } from './signaling.mjs'
+import { acceptPrompts, simulateSignaling, fromMenu } from './signaling.mjs'
 import { scenes } from '../src/story.js'
 
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:4196/')
@@ -175,20 +175,20 @@ test('片頭暫停、繼續、靜音重播與重整回座，主持可略過並�
   await quiet(host, true)
   await host.click('#pause')
   await audible(host)
-  await host.click('#sound')
+  await fromMenu(host, '#sound')
   assert.equal(await host.getAttribute('#sound', 'aria-pressed'), 'false')
   await quiet(host, false)
   const muted = await host.evaluate(() => window.audioProbe.peaks)
   await skip(host)
-  await host.click('#replay')
+  await fromMenu(host, '#replay')
   await host.waitForSelector(playing)
   assert.equal(await host.getAttribute('#sound', 'aria-pressed'), 'false')
   await quiet(host, false)
   assert.equal(await host.evaluate(() => window.audioProbe.peaks), muted, '略過和重播時不得短暫出聲')
-  await host.click('#sound')
+  await fromMenu(host, '#sound')
   assert.equal(await host.getAttribute('#sound', 'aria-pressed'), 'true')
   await audible(host)
-  await host.click('#sound')
+  await fromMenu(host, '#sound')
   await host.reload()
   await host.waitForSelector(playing)
   assert.equal(await host.innerText('#pause'), '繼續')
@@ -223,7 +223,7 @@ test('投影畫面與中英字幕隨片頭更新，完整播放 35 秒後等待�
   assert(elapsed >= 34800 && elapsed < 40000)
   await host.waitForTimeout(1200)
   assert(await host.isVisible(result))
-  assert(await host.isVisible('#replay'))
+  assert.equal(await host.locator('#menu #replay').count(), 1)
   await side({ host, phones })
 })
 
@@ -239,10 +239,11 @@ test('單一過場檔失效時，其餘聲音仍可開關且不誤報靜音', as
   const { host } = await show(t, false, true)
   await audible(host)
   assert.match(await host.innerText('#sound'), /⚠/)
+  assert.notEqual(await host.getAttribute('#options', 'data-alert'), null)
   assert.equal(await host.getAttribute('#sound', 'aria-pressed'), 'true')
-  await host.click('#sound')
+  await fromMenu(host, '#sound')
   assert.equal(await host.getAttribute('#sound', 'aria-pressed'), 'false')
   await quiet(host, false)
-  await host.click('#sound')
+  await fromMenu(host, '#sound')
   await audible(host)
 })

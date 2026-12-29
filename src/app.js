@@ -264,10 +264,39 @@ function hostRules() {
       : null
   showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 5)
 }
-function shell(body, footer) {
-  app.innerHTML = '<article id="stage">' + body + '</article><footer>' + footer + button('sound', '聲音') + '</footer>'
-  sound.bind((off) => remember('night-muted', off ? '1' : null))
+// The bar keeps one large action. Everything the audience does not need sits in the options menu.
+const primary = (id, zh, english = '', { quiet = false, disabled = false } = {}) =>
+  '<button type="button" id="' + id + '" class="primary' + (quiet ? ' quiet' : '') + '" ' +
+  (disabled ? 'disabled' : '') + '><b>' + esc(zh) + '</b>' + (english ? '<small>' + esc(english) + '</small>' : '') + '</button>'
+let menuOpen = false
+function showMenu(open, focus = false) {
+  menuOpen = open
+  const menu = $('#menu')
+  if (!menu) return
+  menu.hidden = !open
+  $('#options').setAttribute('aria-expanded', String(open))
+  if (focus) (open ? menu.querySelector('button,select') : $('#options'))?.focus()
 }
+function shell(body, { left = '', tools = '', main = '', menu = '', note = '' }) {
+  app.innerHTML =
+    '<article id="stage">' + body + '</article><footer><div class="left">' + left + '</div><div class="main">' + main +
+    '</div><div class="tools">' + tools +
+    '</div><button type="button" id="options" aria-expanded="false" aria-controls="menu"><i aria-hidden="true"></i>選項<small>Options</small></button>' +
+    '<div id="menu" hidden><p>' + note + '</p><p>空白鍵 主要按鈕 · Space　P 暫停 · Pause</p>' + menu +
+    button('rules', '玩法 · Rules') + button('full', '全螢幕 · Fullscreen') + button('sound', '聲音') + '</div></footer>'
+  sound.bind((off) => remember('night-muted', off ? '1' : null))
+  click('options', () => showMenu(!menuOpen, true))
+  showMenu(menuOpen)
+}
+// Capture runs before the item redraws the bar, so the new menu starts closed.
+document.addEventListener(
+  'click',
+  (e) => {
+    if (!menuOpen || e.target.closest('#options')) return
+    if (!e.target.closest('#menu') || e.target.closest('#menu button')) showMenu(false)
+  },
+  true,
+)
 function lobby() {
   const n = connected().length
   const missing = absent()
@@ -293,15 +322,16 @@ function lobby() {
           '</aside>'
         : '') +
       '</div>',
-    '<span>同分頁可重整 · Keep this tab open　' +
-      (n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
-      '</span>' +
-      button('rules', '玩法 · Rules') +
-      button('backup', roomKey === saves.tab ? '本機備份 · Off' : '本機備份 ✓ On') +
-      button('pack', '私人題包 ' + extra.length) +
-      '<input type="file" id="file" accept=".json" hidden>' +
-      button('full', '全螢幕') +
-      button('start', '開始 · Start', n < 2 || loading),
+    {
+      left: '<span>' + (n < 2 ? '至少 2 人才能開始 · Need 2 players' : n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
+        (extra.length ? '　✓ 已載入私人題 ' + extra.length + ' 題' : '') + '</span>',
+      main: primary('start', '開始遊戲', 'Start', { disabled: n < 2 || loading }),
+      note: '同分頁可重整 · Keep this tab open',
+      menu:
+        button('backup', roomKey === saves.tab ? '本機備份 · Off' : '本機備份 ✓ On') +
+        button('pack', '私人題包 ' + extra.length) +
+        '<input type="file" id="file" accept=".json" hidden>',
+    },
   )
   click('backup', () => {
     const off = roomKey === saves.tab
@@ -401,6 +431,7 @@ function hostView() {
   if (s.online === s.present) drop = false
   const n = drop ? s.online : s.present
   let options = ''
+  let extras = ''
   let teamCount = pickSize
   if (k === 'rank') {
     const ks = sizes(n)
@@ -433,41 +464,59 @@ function hostView() {
       options += '<label><input type="checkbox" id="drop" ' + (drop ? 'checked' : '') + '>排除離線</label>'
   }
   if (playing && ['bible', 'mix', 'art'].includes(k))
-    options =
+    extras +=
       '<select aria-label="更換代表" id="delegate"><option value="">更換代表</option>' +
       game.teams
         .map((t) => '<option value="' + t.id + '">' + String.fromCharCode(t.id + 65) + ' 隊</option>')
         .join('') +
       '</select>'
-  let controls = ''
-  if (playing)
-    controls =
-      button('pause', s.paused ? '繼續' : '暫停') +
-      button('close', k === 'intro' ? '略過片頭' : k === 'scene' ? (s.scene === 'podium' ? '略過頒獎' : '略過過場') : '提前收題', s.paused)
-  if (s.phase === 'sealed')
-    controls =
-      button('reveal', '揭曉 · Reveal') +
-      (['cube', 'side', 'memory', 'port', 'bible', 'art', 'mix'].includes(k)
-        ? button('void', '取消本題')
-        : '')
-  if (s.phase === 'retry') controls = button('retry', '重開未交棒') + button('skipMissing', '略過缺畫隊伍')
+  let main = ''
+  let tools = ''
+  if (playing) {
+    // While paused, Resume is the one thing the host needs. Closing early stays a quieter choice.
+    const [zh, english] =
+      k === 'intro' ? ['略過片頭', 'Skip intro']
+      : k === 'scene' ? (s.scene === 'podium' ? ['略過頒獎', 'Skip'] : ['略過過場', 'Skip'])
+      : ['提前收題', 'Close now']
+    if (s.paused) main = primary('pause', '繼續')
+    else tools = button('pause', '暫停')
+    if (s.paused) tools = button('close', zh, true)
+    else main = primary('close', zh, english, { quiet: true })
+  }
+  if (s.phase === 'sealed') {
+    main = primary('reveal', '揭曉答案', 'Reveal')
+    if (['cube', 'side', 'memory', 'port', 'bible', 'art', 'mix'].includes(k)) extras += button('void', '取消本題')
+  }
+  if (s.phase === 'retry') {
+    main = primary('retry', '重開未交棒', 'Retry')
+    tools = button('skipMissing', '略過缺畫隊伍')
+  }
   if (s.phase === 'result') {
     const next = game.plan[nextIndex(game)]
-    const label = next?.scene ? scenes[next.scene].title[0] : titles[next?.kind]?.[0]
-    const action = k === 'rank' ? '確認分隊' : label && k !== next.kind ? label + ' →' : '下一步 →'
-    controls = button('next', action)
+    const label = next?.scene ? scenes[next.scene].title : titles[next?.kind]
+    // The two halves of Limited Seats and Flash Memory are one round to the players.
+    const same = k === next?.kind || (k === 'port' && next?.kind === 'first') || (k === 'memory' && next?.kind === 'watch')
+    main =
+      k === 'rank'
+        ? primary('next', '確認分隊', 'Confirm teams')
+        : same
+          ? k === 'port'
+            ? primary('next', '下一輪 →', 'Next round')
+            : primary('next', '下一題 →', 'Next question')
+          : primary('next', label ? label[0] + ' →' : '下一步 →', label ? 'Next · ' + label[1] : 'Next')
   }
-  if (s.phase === 'result' && k === 'intro') controls += button('replay', '重播片頭')
-  if (s.phase === 'end') controls = button('finish', '結束房間')
+  if (s.phase === 'result' && k === 'intro') extras += button('replay', '重播片頭')
+  if (s.phase === 'end') main = primary('finish', '結束房間', 'End game', { quiet: true })
   const target = trimTarget(game)
-  if (target) controls += button('trim', '縮減' + titles[target.kind][0] + ' 1 題')
-  controls += button('rules', '玩法 · Rules')
-  const navigation = count > 1 ? button('prev', '‹') + (page + 1) + ' / ' + count + button('more', '›') : ''
-  shell(
-    board(s, page),
-    (entryOpen(game) ? button('join-code', 'QR · ' + code) : '') +
-      '<span id="elapsed"></span>' + options + navigation + controls + button('full', '全螢幕'),
-  )
+  if (target) extras += button('trim', '縮減' + titles[target.kind][0] + ' 1 題')
+  if (count > 1) tools += button('prev', '‹') + '<span class="page">' + (page + 1) + ' / ' + count + '</span>' + button('more', '›')
+  shell(board(s, page), {
+    left: entryOpen(game) ? button('join-code', 'QR · ' + code) : '',
+    tools: options + tools,
+    main,
+    menu: extras,
+    note: '<span id="elapsed"></span>',
+  })
   click('join-code', toggleInvite)
   displayInvite()
   Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '' })
@@ -476,6 +525,7 @@ function hostView() {
   if ($('#delegate'))
     $('#delegate').onchange = (e) => {
       if (e.target.value === '') return
+      menuOpen = false
       if (changeSender(game, Number(e.target.value))) publish()
       else {
         e.target.value = ''
@@ -769,8 +819,11 @@ function accept(c) {
       for (const [q, channel] of peers)
         if (q.team !== p.team && game.used.get(q.team) === 'peek') send(channel, playerState(q))
     const strip = $('#stage .strip span')
-    if (strip && game.phase === 'play')
-      strip.textContent = '已收 / Received　' + game.answers.size + ' / ' + screen(game).total
+    if (strip && game.phase === 'play') {
+      const total = screen(game).total
+      strip.textContent = '已收 / Received　' + game.answers.size + ' / ' + total
+      $('#stage .gauge')?.style.setProperty('--p', game.answers.size / Math.max(1, total))
+    }
   })
 }
 // Opening many new cloud sockets at once can hit the signaling service's rate limit.
@@ -883,6 +936,7 @@ async function startHost(source) {
       if (failed) return
       clearTimeout(limit)
       ready = hosting = true
+      stayAwake()
       if (saved) {
         ;({ extra, revision, page, pickSize, game } = saved)
         players = saved.players
@@ -1179,6 +1233,7 @@ function connect() {
           until = attempt = failedOffers = socketRetries = 0
           warning()
           readyToSend = true
+          stayAwake()
         }
         const changed = s.seq !== state?.seq || s.phase !== state?.phase
         if (changed) {
@@ -1218,6 +1273,27 @@ function connect() {
   // Stagger QR joins even if thirty players tap at the same moment.
   setTimeout(dial, Math.random() * 2400)
 }
+function buzz(pattern) {
+  // iPhones have no vibration API. Browsers may also refuse it.
+  try {
+    navigator.vibrate?.(pattern)
+  } catch (e) {
+    console.warn(e.name)
+  }
+}
+let awake
+async function stayAwake() {
+  if (!navigator.wakeLock || document.hidden || (awake && !awake.released)) return
+  try {
+    awake = await navigator.wakeLock.request('screen')
+  } catch (e) {
+    // Low battery or browser policy. The game does not depend on it.
+    console.warn(e.name)
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (hosting || readyToSend) stayAwake()
+})
 function transmit(type, value) {
   if (pending) return
   pending = { seq: state.seq, room: code, type, value, uid: uuid() }
@@ -1242,7 +1318,7 @@ function drawMobile() {
         state.count +
         ' ' +
         tr('人已加入', 'joined') +
-        '</div><p>' +
+        '</div><p class="hold" data-icon="wait">' +
         tr('請保持此分頁開啟，等候主持人開始。', 'Keep this tab open and wait for the host.') +
         '</p></form>',
       true,
@@ -1254,7 +1330,7 @@ function drawMobile() {
   const turn = s.can && !s.done && !s.paused && !pending && s.phase === 'play'
   const content =
     pending && !s.paused
-      ? '<p>' +
+      ? '<p class="hold" data-icon="wait">' +
         (readyToSend
           ? tr('等待收件確認…', 'Waiting for receipt…')
           : tr('連回後自動送出', 'Will send on reconnect')) +
@@ -1274,9 +1350,12 @@ function drawMobile() {
       '</p></form>',
   )
   const form = $('form')
-  if (turn && $('#submit')) {
-    form.classList.add('turn')
-    if (was?.seq !== String(s.seq) || was?.phase !== s.phase) form.classList.add('enter')
+  const fresh = was?.seq !== String(s.seq) || was?.phase !== s.phase
+  if (fresh) form.classList.add('enter')
+  if (turn && $('#submit')) form.classList.add('turn')
+  if (fresh && was && !s.paused) {
+    if (turn && $('#submit')) buzz(60)
+    else if (s.phase === 'result' && !s.void && s.gain != null) buzz(s.gain > 0 ? [40, 60, 90] : 25)
   }
   if (s.focus && $('#focus') && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.focus))
     $('#focus').src = s.focus
@@ -1301,6 +1380,11 @@ function drawMobile() {
     }
   update()
   if ($('#value')) $('#value').oninput = (e) => (draft.number = e.target.value)
+  for (const b of document.querySelectorAll('[data-step]'))
+    b.onclick = () => {
+      const n = Math.min(99, Math.max(0, Number($('#value').value || 0) + Number(b.dataset.step)))
+      $('#value').value = draft.number = String(n)
+    }
   if ($('canvas')) {
     if (s.image) picture($('canvas'), s.image, false)
     else {
@@ -1370,6 +1454,7 @@ function tick() {
       const seconds = locking && left > 5000 ? left - 5000 : left
       $('#stage time').classList.toggle('urgent', game.phase === 'play' && seconds <= 5000)
       $('#stage time').textContent = game.phase === 'play' ? Math.ceil(seconds / 1000) + 's' : ''
+      $('#stage').style.setProperty('--left', game.phase === 'play' ? Math.max(0, left / game.duration).toFixed(4) : 0)
     }
     if (locking && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止 · Closed'
     if (game.paused !== null) return
@@ -1405,12 +1490,14 @@ function tick() {
     if ($('#player time')) {
       $('#player time').classList.toggle('urgent', remaining <= 5000)
       $('#player time').textContent = Math.max(0, Math.ceil(remaining / 1000)) + 's'
+      $('#player').style.setProperty('--left', Math.max(0, Math.min(1, left / state.duration)).toFixed(4))
     }
   }
 }
 setInterval(tick, 80)
 document.addEventListener('click', () => sound?.unlock(), true)
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && menuOpen && !$('dialog[open]')) return showMenu(false, true)
   if (
     !game ||
     $('dialog[open]') ||

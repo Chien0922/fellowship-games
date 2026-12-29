@@ -9,7 +9,7 @@ export const esc = (x) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   )
 export const $ = (s) => document.querySelector(s)
-const bi = ([a, b]) => esc(a) + '<span class="en">' + esc(b) + '</span>'
+const bi = ([a, b]) => esc(a) + (a === b ? '' : '<span class="en">' + esc(b) + '</span>')
 export const emblem =
   '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 0 28 16 16 32 4 16Z M16 3 6.3 16 16 29 25.7 16Z M16 6Q17 15 23 16Q17 17 16 26Q15 17 9 16Q15 15 16 6Z"/></svg>'
 export const mark = '<span class="brand">' + emblem + '天選之夜</span>'
@@ -61,21 +61,24 @@ export const icons = [
   '魚|Fish',
 ].map((x) => x.split('|'))
 const letters = 'ABCDEFGHIJKL'
+const pool = (s) => {
+  const n = s.players.length - s.teams.reduce((sum, t) => sum + t.ids.length, 0)
+  return ['還有 ' + n + ' 人待選', n + (n === 1 ? ' player' : ' players') + ' left']
+}
 const pair = (n) => [String(n), String(n)]
 const heading = (q) =>
   '<h2 class="' + (q[0].length > 25 || q[1].length > 66 ? 'long' : '') + '">' + bi(q) + '</h2>'
 const rankKinds = ['rank', 'standings', 'reveal', 'end']
-const names = (s, t) =>
-  t.ids
-    .map((i) => s.players.find((x) => x.id === i)?.name)
-    .map(esc)
-    .join('　')
-const table = (s) =>
-  '<div class="roster">' +
-  s.teams.map((t) => '<div><b>' + teamName(t.id) + '　</b>' +
-    t.ids.map((id) => '<bdi>' + esc(s.players.find((p) => p.id === id)?.name) + '</bdi>').join('　') +
+// Team cards. The first name in each card is the captain.
+const table = (s, picking) =>
+  '<div class="roster" style="--cols:' + (s.teams.length > 5 ? Math.ceil(s.teams.length / 2) : s.teams.length) +
+  '" data-rows="' + (s.teams.length > 5 ? 2 : 1) + '">' +
+  s.teams.map((t) => '<div' + (picking === t.id ? ' class="now"' : '') + '><b>' + teamName(t.id) + '</b>' +
+    t.ids.map((id) => '<bdi>' + esc(s.players.find((p) => p.id === id)?.name) + '</bdi>').join('') +
     '</div>').join('') +
   '</div>'
+const card = '<i class="card">' + emblem + '</i>'
+const deck = '<div class="deck" aria-hidden="true">' + card.repeat(3) + '</div>'
 const grid = (items, highlight = []) =>
   '<div class="grid">' +
   items
@@ -117,6 +120,10 @@ const prompt = (s) => {
         return ['最後一輪，分數加倍。超過名額，該區全員零分。', 'Last round pays double. Over capacity scores zero.']
       return ['選一區。超過名額，該區全員零分。', 'Pick a zone. Too many picks? Everyone there scores zero.']
     case 'port':
+      if (s.counts)
+        return s.counts.some((n, i) => n > s.limits[i])
+          ? ['紅色區超額，全員零分。', 'Red zones went over and score zero.']
+          : ['沒有超額，各區照分數得分。', 'No zone went over. Everyone scores.']
       if (s.pays)
         return [
           '看看各區人數。可以談判、改選一次，沒改就留下。',
@@ -175,7 +182,8 @@ const bins = (s, counts) =>
   (s.pays ?? ports)
     .map(
       (pts, i) =>
-        '<div' + (s.counts && counts[i] > s.limits[i] ? ' class="over"' : '') + '><b>' +
+        '<div' + (s.counts && counts[i] > s.limits[i] ? ' class="over"' : '') +
+        ' style="--fill:' + (counts ? Math.min(1, counts[i] / (s.limits[i] ?? Math.max(1, s.total))) : 0) + '"><b>' +
         letters[i] +
         '　' +
         pts +
@@ -192,6 +200,20 @@ const legacyStake = [
   '本局沿用原規則。投入額可能增減 50% 或 100%，機會均等。',
   'Original rules for this game. Gain or lose 50% or 100% of the stake with equal odds.',
 ]
+function votes(s) {
+  const most = Math.max(1, ...s.distribution)
+  return (
+    '<div class="votes">' +
+    s.distribution
+      .map(
+        (n, i) =>
+          '<div' + (i === s.key ? ' class="key"' : '') + ' style="--fill:' + n / most + '"><b>' + letters[i] +
+          '</b><span>' + esc(s.options[i][0]) + '</span><strong>' + (i === s.key ? '✓ ' : '') + n + '</strong></div>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
 export function board(s, page = 0) {
   const k = s.kind,
     result = s.phase === 'result',
@@ -225,7 +247,8 @@ export function board(s, page = 0) {
         .slice(page * 10, page * 10 + 10)
         .map(
           (p) =>
-            '<div><b>' +
+            '<div class="r' + p.rank + '" style="--fill:' +
+            Math.max(0, p.score) / Math.max(1, ...s.players.map((q) => q.score)) + '"><b>' +
             p.rank +
             '</b><span>' +
             esc(p.name) +
@@ -256,7 +279,10 @@ export function board(s, page = 0) {
         '</p>'
   } else if (k === 'draft' || k === 'teams')
     body +=
-      table(s) +
+      table(s, k === 'draft' ? s.team : undefined) +
+      (k === 'draft' && !result
+        ? '<p class="small">' + bi(pool(s)) + '</p>'
+        : '') +
       (k === 'teams' && s.minority < s.teams.length
         ? '<p>男女混合上限 / Mixed teams possible · ' + s.minority + '</p>'
         : '')
@@ -309,14 +335,19 @@ export function board(s, page = 0) {
       '</p>'
   } else if (s.options) {
     body = result
-      ? resultInfo(s) + '<p>' + s.distribution.map((n, i) => letters[i] + ' · ' + n).join('　　 ') + '</p>'
+      ? '<section class="verdict"><div>' + resultInfo(s) + '</div>' + votes(s) + '</section>'
       : body +
         '<div class="list">' +
         s.options.map((x, i) => '<div><b>' + letters[i] + '</b><span>' + bi(x) + '</span></div>').join('') +
         '</div>'
-  } else if (k === 'stake')
+  } else if (k === 'offer') body = '<section><div>' + body + '</div>' + deck + '</section>'
+  else if (k === 'stake')
     body +=
-      '<p>' +
+      '<div class="odds">' +
+      (s.scoringVersion === 1 ? [-100, -50, 50, 100] : [-50, -25, 25, 50])
+        .map((n) => '<div class="' + (n > 0 ? 'up' : 'down') + '">' + (n > 0 ? '▲ +' : '▼ −') + Math.abs(n) + '%</div>')
+        .join('') +
+      '</div><p>' +
       bi(
         s.scoringVersion === 1
           ? legacyStake
@@ -354,6 +385,9 @@ export function board(s, page = 0) {
     s.arming?.length ? names(s.arming) + ' 隊可宣告加倍 / May double' : '',
   ].filter(Boolean)
   return (
+    (s.phase === 'play' && /^1\//.test(s.round || '') && !['port', 'memory', 'offer'].includes(k)
+      ? '<div class="stinger" aria-hidden="true"><b>' + titles[k][0] + '</b><span>' + titles[k][1] + '</span></div>'
+      : '') +
     '<div class="board"><header>' +
     mark +
     '<span>' +
@@ -366,6 +400,9 @@ export function board(s, page = 0) {
     '<div class="strip"><span>' +
     label +
     '</span>' +
+    (s.phase === 'play' && s.total && !s.paused
+      ? '<i class="gauge" style="--p:' + s.received / s.total + '"></i>'
+      : '') +
     (double.length ? '<strong class="double">' + double.join('　') + '</strong>' : '') +
     '<span>在線 / Online ' +
     s.online +
@@ -426,25 +463,25 @@ export function mobile(s, lang, d) {
   const miss = s.scoringVersion === 3 ? 10 : 20
   // Rooms opened on v0.4.0 or v0.5.0 keep the smaller penalty.
   const cards = { ...cardText, double: cardText.double.map((x) => x.replace('20', miss)) }
-  const signed = (n) => (n < 0 ? '' : '+') + n
   const t = (zh, en) => (lang ? en : zh)
   const local = (pair) => esc(pair[+lang])
   const h = (a) => '<h2>' + local(a) + '</h2>'
   const text = (a) => '<p>' + local(a) + '</p>'
-  const line = (a) => '<div class="status">' + local(a) + '</div>'
-  const plain = (v, label) => ({ v, label })
+  const line = (a, icon = 'screen') => '<div class="status" data-icon="' + icon + '">' + local(a) + '</div>'
+  const plain = (v, label, note) => ({ v, label, note })
   const namesById = (i) => s.players.find((p) => p.id === i)?.name
   const num = () =>
+    '<div class="stepper"><button type="button" data-step="-1" aria-label="−1">−</button>' +
     '<input id="value" type="number" inputmode="numeric" min="0" max="99" required aria-label="Answer" value="' +
     esc(d.number) +
-    '">'
+    '"><button type="button" data-step="1" aria-label="+1">+</button></div>'
   const sendLabel = {
     draft: ['確認選人', 'Draft player'],
     offer: ['拿這張卡', 'Take card'],
     stake: ['確認投入', 'Confirm stake'],
     port: ['確認席位', 'Confirm zone'],
   }[k]
-  const submit = '<button class="cta" id="submit" type="submit">' + (sendLabel ? local(sendLabel) : t('確認送出', 'Submit')) + '</button>'
+  const submit = '<div class="dock"><button class="cta" id="submit" type="submit">' + (sendLabel ? local(sendLabel) : t('確認送出', 'Submit')) + '</button></div>'
   function choices(items, mode = '') {
     return (
       '<div class="choices-live ' +
@@ -452,7 +489,7 @@ export function mobile(s, lang, d) {
       '">' +
       items
         .map(
-          ({ v, label, off }, i) =>
+          ({ v, label, note, off }, i) =>
             '<button type="button" data-i="' +
             i +
             '" class="option" aria-pressed="' +
@@ -463,6 +500,7 @@ export function mobile(s, lang, d) {
             (letters[i] ?? i + 1) +
             '</b><span>' +
             esc(label) +
+            (note ? '<em>' + esc(note) + '</em>' : '') +
             '</span></button>',
         )
         .join('') +
@@ -470,15 +508,16 @@ export function mobile(s, lang, d) {
     )
   }
   const profile = s.mine
+  const turn = s.can && !s.done && !s.paused && s.phase === 'play' && !s.waiting
   let content =
-    '<small>' +
-    local(scenes[s.scene]?.title ?? titles[k]) +
-    '　·　' +
-    (profile.team >= 0 ? esc(teamName(profile.team)) + '　' : '') +
-    esc(profile.name) +
-    '　' +
-    Number(profile.score) +
-    ' pt</small>'
+    '<div class="hud">' +
+    (profile.team >= 0 ? '<b class="team">' + esc(teamName(profile.team)) + '</b>' : '') +
+    '<span class="who"><strong>' + esc(profile.name) + '</strong><small>' +
+    local(scenes[s.scene]?.title ?? titles[k]) + (s.round ? ' ' + esc(s.round) : '') +
+    '</small></span><span class="pts">' + Number(profile.score) + '<small> ' + t('分', 'pts') + '</small></span></div>'
+  // Teammates act one at a time, so say plainly when this phone is the one that sends.
+  if (turn && (k === 'draft' || k === 'offer' || s.rep || (k === 'paint' || k === 'guess')))
+    content += '<p class="yours">' + t('輪到你了', 'Your turn') + '</p>'
   function doubleAction() {
     if (s.armed) return text(['已宣告，下一題加倍。', 'Declared. The next question counts double.'])
     if (!s.arm) return ''
@@ -496,9 +535,9 @@ export function mobile(s, lang, d) {
         : t('已加入，從下一個完整回合開始作答。', 'You’re in. Start playing next round.')) +
       '</p>'
   }
-  if (s.paused) return content + line(['主持人暫停中', 'Paused by host'])
+  if (s.paused) return content + line(['主持人暫停中', 'Paused by host'], 'pause')
   if (s.waiting && s.phase !== 'result') return content
-  if (s.scene) return content + h(['請看大螢幕', 'Watch the big screen'])
+  if (s.scene) return content + line(['請看大螢幕', 'Watch the big screen'])
   if (s.skipped)
     return content + line(['本隊略過這輪傳畫，得 0 分。', 'Your team skipped this relay and scored 0.']) + doubleAction()
   if (s.void) return content + line(['本題已取消', 'Question voided']) + doubleAction()
@@ -528,13 +567,17 @@ export function mobile(s, lang, d) {
           'Stake ' + f.amount + ' × ' + f.mult + ', change ' + f.delta,
         ]) +
         (s.scoringVersion >= 5 ? '' : text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus]))
+    const me = s.players.find((p) => p.id === profile.id)
+    if (!f && me)
+      content += '<div class="earned place"><strong>' + Number(me.rank) + '</strong><span>' +
+        t('目前名次 / 共 ' + s.players.length + ' 人', 'Your rank of ' + s.players.length) + '</span></div>'
     return (
       content +
       '<div class="ranks">' +
       s.players
         .map(
           (p) =>
-            '<div><span>' +
+            '<div class="r' + Number(p.rank) + (p === me ? ' me' : '') + '"><span>' +
             Number(p.rank) +
             '　' +
             esc(p.name) +
@@ -549,12 +592,11 @@ export function mobile(s, lang, d) {
   if (k === 'teams')
     return (
       content +
+      '<div class="crest" aria-hidden="true">' + esc(teamName(profile.team)) + '</div>' +
       h(['你在 ' + teamName(profile.team) + ' 隊', 'You are on team ' + teamName(profile.team)]) +
-      '<p>' +
-      t('隊長排第一位', 'Captain listed first') +
-      '<br>' +
-      names(s, s.teams[profile.team]) +
-      '</p>'
+      '<p>' + t('隊長排第一位，請和隊員坐在一起。', 'Captain listed first. Sit with your team.') + '</p><ul class="mates">' +
+      s.teams[profile.team].ids.map((i) => '<li' + (i === profile.id ? ' class="me"' : '') + '>' + esc(namesById(i)) + '</li>').join('') +
+      '</ul>'
     )
   if (s.phase === 'result') {
     if (profile.mission) content += text(profile.mission)
@@ -562,10 +604,10 @@ export function mobile(s, lang, d) {
       content += text(['最終選擇 · ' + letters[s.value] + ' 區', 'Final choice · Zone ' + letters[s.value]])
     if (s.gain != null) {
       const earned = s.awarded ?? s.gain
+      const mood = earned > 0 ? 'win' : earned < 0 ? 'loss' : 'none'
       content +=
-        s.awarded == null
-          ? h(['原始分 ' + signed(earned), 'Raw points ' + signed(earned)])
-          : h(['本題實得 ' + signed(earned) + ' 分', 'Points earned ' + signed(earned)])
+        '<div class="earned ' + mood + '"><strong>' + (earned > 0 ? '+' : earned < 0 ? '−' : '') + Math.abs(earned) + '</strong><span>' +
+        local(s.awarded == null ? ['原始分', 'Raw points'] : ['本題實得', 'Points earned']) + '</span></div>'
       if (s.gain !== earned)
         content += text([
           '原始分 ' + s.gain + '，按關卡上下限換算。',
@@ -573,9 +615,12 @@ export function mobile(s, lang, d) {
         ])
     }
     if (s.options || s.word || k === 'memory' || k === 'cube') {
-      content += text([0, 1].map((i) => ['正解　', 'Answer　'][i] + answerText(s)[i]))
+      const fact = (name, pair, cls) =>
+        '<div class="' + cls + '"><small>' + local(name) + '</small><strong>' + local(pair) + '</strong></div>'
+      content += '<div class="facts">' + fact(['正解', 'Answer'], answerText(s), 'right')
       if (Number.isInteger(s.value) && s.options)
-        content += text([0, 1].map((i) => ['已選　', 'Your pick　'][i] + s.options[s.value][i]))
+        content += fact(['已選', 'Your pick'], s.options[s.value], s.value === s.key ? 'right' : 'wrong')
+      content += '</div>'
     }
     if (s.why) content += text(s.why)
     if (s.source) content += text(s.source)
@@ -606,13 +651,13 @@ export function mobile(s, lang, d) {
     if (profile.cards?.length)
       content += text([0, 1].map((i) => profile.cards.map((key) => cards[key][i]).join(' · ')))
     content += doubleAction()
-    return content + line(['等待下一步', 'Waiting for host'])
+    return content + line(['等待下一步', 'Waiting for host'], 'wait')
   }
   if (s.phase !== 'play') return content + line(['已收題，請看大螢幕', 'Closed. Watch the screen.'])
-  if (k === 'intro') return content + h(['請看大螢幕', 'Watch the big screen'])
+  if (k === 'intro') return content + line(['請看大螢幕', 'Watch the big screen'])
   if (s.done && s.pts)
-    return content + line(['已收到，答對可得 ' + s.pts + ' 原始分', 'Received. Worth ' + s.pts + ' raw points if right.'])
-  if (s.done) return content + line(['已收到，請等待揭曉', 'Received. Waiting for results.'])
+    return content + line(['已收到，答對可得 ' + s.pts + ' 原始分', 'Received. Worth ' + s.pts + ' raw points if right.'], 'check')
+  if (s.done) return content + line(['已收到，請等待揭曉', 'Received. Waiting for results.'], 'check')
   if (s.offer?.length === 0)
     return (
       content +
@@ -647,11 +692,14 @@ export function mobile(s, lang, d) {
   if (k === 'offer' && s.offer?.length && !s.can)
     content += text([0, 1].map((i) => s.offer.map((key) => cards[key][i]).join(' · ')))
   if (!s.can) {
-    if (s.options && k !== 'guess') content += h(prompt(s))
+    if (s.options && k !== 'guess') {
+      if (s.rep) content += '<p class="rep">' + local(['由 ' + s.rep + ' 提交，一起討論', s.rep + ' submits. Talk it over.']) + '</p>'
+      content += h(prompt(s))
+    }
     if (s.focus) content += '<img id="focus" class="answerpic" alt="">'
     if (s.options && k !== 'guess')
       content +=
-        '<ol type="A">' +
+        '<ol type="A" class="readonly">' +
         s.options
           .map(
             (pair, i) =>
@@ -662,7 +710,9 @@ export function mobile(s, lang, d) {
     return (
       content +
       (s.options && k !== 'guess' ? '' : h(prompt(s))) +
-      line(s.rep ? ['由 ' + s.rep + ' 提交', 'Submitting: ' + s.rep] : ['請看大螢幕', 'Watch the screen'])
+      (s.options && k !== 'guess' && s.rep
+        ? ''
+        : line(s.rep ? ['由 ' + s.rep + ' 提交', 'Submitting: ' + s.rep] : ['請看大螢幕', 'Watch the screen'], s.rep ? 'wait' : 'screen'))
     )
   }
   if (s.allowed?.length)
@@ -749,8 +799,8 @@ export function mobile(s, lang, d) {
     items = (s.pays ?? ports).map((v, i) =>
       plain(
         i,
-        v + t(' 分　', ' pt　') +
-          (s.initial ? t('已選 ', 'Picks ') + s.initial[i] + ' / ' : t('名額 ', 'Limit ')) +
+        v + t(' 分', ' pts'),
+        (s.initial ? t('已選 ', 'Picks ') + s.initial[i] + ' / ' + t('名額 ', 'limit ') : t('名額 ', 'Limit ')) +
           (s.limits[i] ?? '∞'),
       ),
     )
@@ -769,22 +819,23 @@ export function mobile(s, lang, d) {
         n,
         n === 0
           ? t('保留全部積分', 'Keep all points')
-          : n +
-              '% · ' +
-              amount +
-              ' pt · ' +
-              t('最多', 'up to ') +
-              '±' +
+          : n + '%',
+        n === 0
+          ? ''
+          : t('投入 ' + amount + ' 分，最多 ±', 'Stake ' + amount + ' pts, up to ±') +
               (legacy ? amount : Math.round(amount / 2)),
       )
     })
   }
   if (k === 'draft')
     items = s.free.map((i) => ({
-      ...plain(i, namesById(i) + (s.legal.includes(i) ? '' : t(' · 比例限制', ' · Balance limit'))),
+      ...plain(i, namesById(i), s.legal.includes(i) ? '' : t('比例限制', 'Balance limit')),
       off: !s.legal.includes(i),
     }))
-  if (k === 'offer') items = s.offer.map((key) => plain(key, cards[key][+lang]))
+  if (k === 'offer') items = s.offer.map((key) => {
+    const [name, ...rest] = cards[key][+lang].split(' · ')
+    return plain(key, name, rest.join(' · '))
+  })
   if (s.options) items = s.options.map((a, i) => ({ ...plain(i, a[+lang]), off: s.disabled?.includes(i) }))
   d.items = items
   return content + choices(items, k === 'offer' ? 'offers' : mode) + submit

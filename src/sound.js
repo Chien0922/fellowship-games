@@ -26,6 +26,8 @@ export function soundDesk(muted, elapsed) {
     const unavailable = failed && !ctx
     b.setAttribute('aria-pressed', String(!muted && !unavailable))
     b.textContent = unavailable ? '無法播放聲音' : muted ? '聲音 關' : failed ? '聲音 開 ⚠' : '聲音 開'
+    // The label sits inside the options menu, so flag trouble on the button that opens it.
+    document.querySelector('#options')?.toggleAttribute('data-alert', failed && !muted)
     b.title = (failed ? '部分聲音無法播放。' : '') + (muted ? '開啟投影聲音 · Unmute' : '關閉投影聲音 · Mute')
   }
   function warn(error) {

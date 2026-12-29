@@ -49,3 +49,9 @@ export async function acceptPrompts(page) {
     }).observe(document, { childList: true, subtree: true })
   })
 }
+
+// Secondary host controls sit behind the options menu, which closes after each pick.
+export async function fromMenu(page, selector) {
+  if (!(await page.isVisible('#menu'))) await page.click('#options')
+  await page.click(selector)
+}

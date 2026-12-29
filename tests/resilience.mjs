@@ -2,7 +2,7 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
-import { simulateSignaling, acceptPrompts, socketCount, onlinePeers } from './signaling.mjs'
+import { simulateSignaling, acceptPrompts, socketCount, onlinePeers, fromMenu } from './signaling.mjs'
 
 const base = process.env.BASE_URL || 'http://127.0.0.1:4196/'
 const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
@@ -199,7 +199,7 @@ test('開啟備份後關閉主持分頁，從首頁重新接手原局，保留�
   const { host, play, open } = await room(t)
   assert.equal(await host.evaluate(() => localStorage.length), 0)
   const code = await host.innerText('code')
-  await host.click('#backup')
+  await fromMenu(host, '#backup')
   assert.match(await host.innerText('#backup'), /On/)
   const phone = await play()
   await phone.click('[data-i="0"]')
@@ -220,10 +220,10 @@ test('開啟備份後關閉主持分頁，從首頁重新接手原局，保留�
 
 test('關閉備份立即清除；空間不足時保留分頁復原並提醒主持人', async (t) => {
   const { host } = await room(t)
-  await host.click('#backup')
-  await host.click('#backup')
+  await fromMenu(host, '#backup')
+  await fromMenu(host, '#backup')
   assert.equal(await host.evaluate(() => localStorage.length), 0)
-  await host.click('#backup')
+  await fromMenu(host, '#backup')
   await host.evaluate(() => {
     const original = Storage.prototype.setItem
     Storage.prototype.setItem = function (k, v) {
@@ -288,7 +288,7 @@ test('同一個 Chrome 設定檔整個關閉、重開，可復原房間且到期
   const host = await restart()
   await host.click('#host')
   const roomCode = await host.innerText('code')
-  await host.click('#backup')
+  await fromMenu(host, '#backup')
   await host.waitForFunction(() =>
     Object.keys(localStorage).some((k) => k.startsWith('chosen-night-backup-')),
   )
@@ -336,7 +336,7 @@ test('從背景返回會重抓自己的狀態，保留同題的草選，不重�
 test('缺少跨分頁鎖時，仍可一般開房但拒絕持久備份', async (t) => {
   const { host } = await room(t)
   await host.evaluate(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
-  await host.click('#backup')
+  await fromMenu(host, '#backup')
   await host.getByText(/Backup requires Web Locks/).waitFor()
   assert.equal(await host.evaluate(() => localStorage.length), 0)
   assert.match(await host.innerText('#backup'), /Off/)
@@ -357,7 +357,7 @@ test('舊首頁接手時採用同一場最新的本機備份', async (t) => {
   await copy.goto(base)
   await copy.waitForSelector('#resume')
   await host.click('#resume')
-  await host.click('#backup')
+  await fromMenu(host, '#backup')
   await join('Two')
   await host.getByText(/2 人已加入|1 人已加入 .*待回座 1/).waitFor()
   await host.close()
@@ -373,7 +373,7 @@ test('切換到另一房時取消，原分頁的房間仍可回復', async (t) =
   const other = await open(1280)
   await other.goto(base)
   await other.click('#host')
-  await other.click('#backup')
+  await fromMenu(other, '#backup')
   await other.close()
   await host.goto('about:blank')
   await host.goto(base)

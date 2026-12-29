@@ -3,7 +3,7 @@ import { sizes } from '../src/draft.js'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { simulateSignaling, acceptPrompts, onlinePeers, socketCount } from './signaling.mjs'
+import { simulateSignaling, acceptPrompts, onlinePeers, socketCount, fromMenu } from './signaling.mjs'
 const n = Number(process.argv[2] || 2)
 const teamCount = sizes(n)[0]
 const sceneOrder = ['intro', 'solo', 'draft', 'team', 'final', 'podium']
@@ -120,7 +120,7 @@ try {
   }
   await p.waitForSelector('code')
   if (backup) {
-    await p.click('#backup')
+    await fromMenu(p, '#backup')
     assert.match(await p.innerText('#backup'), /On/)
   }
   const href = await p.locator('a').first().getAttribute('href')
@@ -201,7 +201,7 @@ try {
         if (++report.cardBreaks === 1) assert.equal(await p.locator('#trim').count(), 1)
       }
       if (recover && localSignal && n === 2 && h.kind === 'scene' && h.scene === 'solo') {
-        await p.click('#trim')
+        await fromMenu(p, '#trim')
         assert.equal(await p.locator('#trim').count(), 0)
         report.trimmed = true
       }

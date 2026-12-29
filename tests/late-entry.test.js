@@ -4,6 +4,8 @@ import * as engine from '../src/engine.js'
 import { sizes } from '../src/draft.js'
 import { encodeRoom, decodeRoom } from '../src/room.js'
 import { mobile } from '../src/views.js'
+import { looks, validLook, lookOf } from '../src/looks.js'
+import { award } from '../src/report.js'
 
 const { create, advance, seal, reveal, pause, receive, screen, addLatePlayer } = engine
 const person = (i) => ({ name: 'P' + i, gender: i % 2 ? 'm' : 'f', online: true })
@@ -310,4 +312,46 @@ test('先說明再開放：說明中不收件、不倒數、可入房，重整�
   const old = room()
   reach(old, 'first')
   assert(!old.brief && old.paused === null)
+})
+
+test('頭像只收合法編號，投影看得到誰已送出，看不到選了什麼', () => {
+  assert(validLook(0) && validLook(looks - 1))
+  for (const bad of [-1, looks, 1.5, '3', null, undefined, NaN]) assert(!validLook(bad))
+  assert(validLook(lookOf({ id: 39, look: 'x' })))
+  const g = engine.createNight(Array.from({ length: 8 }, (_, i) => person(i)), [], () => 0)
+  step(g)
+  engine.openChoices(g)
+  assert.equal(send(g, 2, 1), null)
+  const { crew } = screen(g)
+  assert.deepEqual(crew.filter((c) => c.done).map((c) => c.id), [2])
+  assert.deepEqual(Object.keys(crew[2]).sort(), ['done', 'id', 'look', 'name', 'online'])
+  assert.equal(screen(g, 0).crew, undefined)
+  assert.equal(screen(g, 0).solved, undefined)
+})
+
+test('戰況頁記住上一次名次，個人戰報的各關分數加總等於賽前總分', () => {
+  const g = engine.createNight(Array.from({ length: 8 }, (_, i) => person(i)), [], () => 0)
+  const boards = []
+  for (let i = 0; i < 100 && g.r.kind !== 'end'; i++) {
+    engine.openChoices(g)
+    if (g.r.kind === 'board') boards.push(screen(g).players)
+    // Player 1 takes the first chapter, player 2 the second.
+    const winner = { side: 1, cube: 2 }[g.r.kind]
+    if (g.phase === 'play' && winner) assert.equal(send(g, winner, g.r.key), null)
+    step(g)
+  }
+  assert.equal(boards.length, 2)
+  assert(boards[0].every((p) => p.was === undefined))
+  assert.deepEqual(boards[1].find((p) => p.id === 2).was, [2, 0])
+  assert.equal(boards[1].find((p) => p.id === 2).rank, 1)
+  for (const p of g.players) {
+    const { final } = screen(g, p.id)
+    assert.deepEqual(final.chapters.map(([k]) => k), ['side', 'cube', 'port', 'bible', 'art'])
+    assert.equal(final.chapters.reduce((sum, [, n]) => sum + n, 0), p.base)
+    assert.match(mobile(screen(g, p.id), false, {}), /存成戰報圖片/)
+  }
+  assert.equal(award(screen(g, 2).final.chapters)[0], '透視眼')
+  assert.equal(award(screen(g, 5).final.chapters)[0], '勇敢參加')
+  const { chapters, ...older } = screen(g, 0).final
+  assert.doesNotMatch(mobile({ ...screen(g, 0), final: older }, false, {}), /存成戰報圖片|undefined/)
 })

@@ -78,6 +78,7 @@ src/engine.js、draft.js    房間判定、分隊、計分、個人資料篩選
 questions.json、src/content.js   原稿與資料入口
 src/hans.js、deck.js、art/  雙語題庫、抽題、名畫與來源
 src/rules.js              投影和手機的分關玩法說明
+src/looks.js、report.js    頭像、表情與手機端戰報圖片
 src/story.js、cinema.js、stage-art.js  雙語字幕、頒獎順序與投影動畫
 src/sound.js、audio/      主持端播放、預錄旁白、原創配樂和音效
 src/views.js、graphics.js  投影與手機畫面、方塊、繪圖、馬賽克

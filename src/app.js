@@ -1,4 +1,5 @@
 import { runCinema } from './cinema.js'
+import { award, drawReport } from './report.js'
 import { animals, colors, looks, validLook, lookOf, face, cheers } from './looks.js'
 import { soundDesk } from './sound.js'
 import { scenes } from './story.js'
@@ -333,7 +334,8 @@ function showCheer(p, value) {
   }
   if (layer.childElementCount >= 36) return
   const el = document.createElement('div')
-  el.style.left = 3 + Math.random() * 90 + '%'
+  // Keep to the two edges, clear of the question and the QR code.
+  el.style.left = (Math.random() < 0.5 ? 1 : 84) + Math.random() * 10 + '%'
   el.textContent = cheers[value]
   const name = document.createElement('small')
   name.textContent = p.name
@@ -801,6 +803,7 @@ function accept(c) {
         } else {
           if (players.length >= 40) return reject('FULL')
           players.push(newcomer)
+          sound?.joined()
         }
         p = newcomer
         // The first hello can be delivered even if its reply is lost.
@@ -855,6 +858,7 @@ function accept(c) {
       return
     }
     if (game.r.kind === 'offer') sound.picked()
+    else if (msg.type === 'submit') sound.sent()
     // A declared double changes the projector, unlike every other card.
     if (msg.type === 'use' && msg.value === 'double') {
       publish()
@@ -1360,6 +1364,30 @@ async function stayAwake() {
 document.addEventListener('visibilitychange', () => {
   if (hosting || readyToSend) stayAwake()
 })
+async function saveReport(s) {
+  const f = s.final, canvas = document.createElement('canvas')
+  drawReport(canvas, {
+    look: s.mine.look, name: s.mine.name, rank: f.rank, total: s.players.length, score: s.mine.score, en,
+    team: s.teams.length > 1 ? teamName(s.mine.team) : '',
+    title: award(f.chapters)[+en],
+    rows: f.chapters.map(([k, n, max]) => [titles[k === 'port' ? 'first' : k][+en], n, max]),
+  })
+  const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'))
+  if (!blob) return warning(tr('這支手機無法產生圖片，請直接截圖。', 'Could not make an image. Take a screenshot instead.'))
+  const file = new File([blob], 'chosen-night.png', { type: 'image/png' })
+  try {
+    if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] })
+  } catch (e) {
+    // Closing the share sheet is a choice, not a failure.
+    if (e.name === 'AbortError') return
+    console.warn(e.name)
+  }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = file.name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
 function transmit(type, value) {
   if (pending) return
   pending = { seq: state.seq, room: code, type, value, uid: uuid() }
@@ -1441,6 +1469,7 @@ function drawMobile() {
   }
   if (s.focus && $('#focus') && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.focus))
     $('#focus').src = s.focus
+  click('keep', () => saveReport(s))
   for (const el of document.querySelectorAll('[data-use]')) el.onclick = () => transmit('use', el.dataset.use)
   click('freeze', () => transmit('lock', null))
   const multi = s.kind === 'memory' && s.mode === 3

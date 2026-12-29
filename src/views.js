@@ -3,6 +3,7 @@ import { scenes } from './story.js'
 import { cards as cardText, shortCards, scriptureLinks } from './deck.js'
 import { teamName } from './draft.js'
 import { face, lookOf, cheers } from './looks.js'
+import { award } from './report.js'
 import { picture, cubes, pixel } from './graphics.js'
 export const esc = (x) =>
   String(x ?? '').replace(
@@ -211,7 +212,7 @@ function votes(s) {
       .map(
         (n, i) =>
           '<div' + (i === s.key ? ' class="key"' : '') + ' style="--fill:' + n / most + '"><b>' + letters[i] +
-          '</b><span>' + esc(s.options[i][0]) + '</span><strong>' + (i === s.key ? '✓ ' : '') + n + '</strong></div>',
+          '</b><span>' + esc(s.options[i][0]) + '</span><strong>' + (i === s.key ? '<em>✓</em> ' : '') + n + '</strong></div>',
       )
       .join('') +
     '</div>'
@@ -360,7 +361,7 @@ function moves(s, page) {
   const old = [...s.players].sort((a, b) => (a.was?.[0] ?? 99) - (b.was?.[0] ?? 99))
   return (
     heading(title) +
-    '<div class="moves">' +
+    '<div class="moves" data-few="' + (s.players.length <= 7) + '">' +
     s.players
       .slice(page * 10, page * 10 + 10)
       .map((p, i) => {
@@ -392,6 +393,10 @@ const sides = (list, options) =>
       )
     })
     .join('') +
+  '</div>'
+const confetti =
+  '<div class="confetti" aria-hidden="true">' +
+  Array.from({ length: 36 }, (_, i) => '<i style="left:' + ((i * 37) % 100) + '%;--d:' + ((i * 7) % 12) / 8 + 's;--x:' + (((i * 29) % 17) - 8) + 'cqw"></i>').join('') +
   '</div>'
 const people = (list) => list.map((p) => '<bdi class="named"' + face(p.look) + '>' + esc(p.name) + '</bdi>').join('')
 const solved = (s) =>
@@ -451,7 +456,7 @@ export function board(s, page = 0) {
             (k === 'rank' && !p.online ? '<small class="offline">待回座 · Offline</small>' : '') +
             '<strong>' +
             (k === 'reveal'
-              ? p.base + ' ' + (p.delta >= 0 ? '+' : '') + p.delta + (s.scoringVersion >= 5 ? '' : ' +' + p.bonus) + ' = '
+              ? p.base + ' <i class="' + (p.delta > 0 ? 'up' : p.delta < 0 ? 'down' : '') + '">' + (p.delta >= 0 ? '+' : '') + p.delta + '</i>' + (s.scoringVersion >= 5 ? '' : ' +' + p.bonus) + ' = '
               : '') +
             p.score +
             '</strong></div>',
@@ -465,13 +470,13 @@ export function board(s, page = 0) {
       body =
         heading(['今晚的最終排名', 'Final standings']) +
         body +
-        '<p class="small">隊伍 / Teams　' +
+        '<div class="finalteams"><span>' + bi(['隊伍', 'Teams']) + '</span>' +
         s.teams
           .slice()
           .sort((a, b) => b.score - a.score)
-          .map((t) => teamName(t.id) + ' ' + t.score)
-          .join('　') +
-        '</p>'
+          .map((t, i, all) => '<div' + (t.score === all[0].score ? ' class="best"' : '') + '><b>' + teamName(t.id) + '</b>' + t.score + '</div>')
+          .join('') +
+        '</div>' + confetti
   } else if (k === 'draft' || k === 'teams')
     body +=
       table(s, k === 'draft' ? s.team : undefined) +
@@ -514,9 +519,7 @@ export function board(s, page = 0) {
         ? resultInfo(s) + '<p class="small">' + esc(s.author) + ' · The Met ' + s.art + '</p>'
         : body +
           '<p class="mosaic" id="pts"></p><p>' +
-          (s.scoringVersion >= 3
-            ? '手機選答案，越早送出分越高 / Answer sooner to score more'
-            : '手機鎖分再回答 / Lock first, then answer') +
+          bi(s.scoringVersion >= 3 ? ['越早送出，分數越高。', 'Answer sooner to score more.'] : ['手機鎖分再回答。', 'Lock first, then answer.']) +
           '</p>') +
       '</div><div id="art"></div></section>'
   else if (k === 'guess' && result) {
@@ -785,15 +788,23 @@ export function mobile(s, lang, d) {
     if (f && profile.mission) content += text(profile.mission)
     if (f)
       content +=
-        h([
-          '第 ' + f.rank + ' 名 · ' + profile.score + ' 分',
-          'Rank ' + f.rank + ' · ' + profile.score + ' pts',
-        ]) +
+        '<div class="report"><i class="named face"' + face(lookOf(profile)) + '></i><strong>' +
+        t('第 ' + f.rank + ' 名', 'No. ' + f.rank) + '</strong><span>' + profile.score + t(' 分', ' pts') + '</span><em>' +
+        (f.chapters?.length ? t('「', '“') + award(f.chapters)[+lang] + t('」', '”') : '') + '</em>' +
+        (f.chapters ?? [])
+          .map(([key, n, max]) => '<div style="--fill:' + n / max + '"><small>' + local(key === 'port' ? titles.first : titles[key]) + '</small><b>' + n + '</b></div>')
+          .join('') +
+        // A host on an older release sends no chapter scores to draw.
+        (f.chapters?.length ? '<button type="button" id="keep">' + t('存成戰報圖片', 'Save my card') + '</button>' : '') + '</div>' +
         text(['個人 ' + f.personal + '　團隊 ' + f.team, 'Individual ' + f.personal + '　Team ' + f.team]) +
-        text([
-          '投入 ' + f.amount + ' × ' + f.mult + '，增減 ' + f.delta,
-          'Stake ' + f.amount + ' × ' + f.mult + ', change ' + f.delta,
-        ]) +
+        text(
+          f.amount
+            ? [
+                '投入 ' + f.amount + ' 分，' + (f.delta < 0 ? '輸 ' : '贏 ') + Math.abs(f.delta) + ' 分',
+                'Staked ' + f.amount + ', ' + (f.delta < 0 ? 'lost ' : 'won ') + Math.abs(f.delta),
+              ]
+            : ['沒有投入，分數不變。', 'No stake. Score unchanged.'],
+        ) +
         (s.scoringVersion >= 5 ? '' : text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus]))
     const me = s.players.find((p) => p.id === profile.id)
     if (!f && me)

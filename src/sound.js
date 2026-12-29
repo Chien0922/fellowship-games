@@ -93,6 +93,30 @@ export function soundDesk(muted, elapsed) {
   function cue(name) {
     play('cues', ...cues[name])
   }
+  // Small interface sounds are synthesised, so they add nothing to download.
+  function tone(freq, delay = 0, length = 0.16, gain = 0.09, type = 'sine') {
+    if (muted || ctx?.state !== 'running') return
+    const at = ctx.currentTime + delay
+    const osc = ctx.createOscillator(), volume = ctx.createGain()
+    osc.type = type
+    osc.frequency.value = freq
+    volume.gain.setValueAtTime(0.0001, at)
+    volume.gain.exponentialRampToValueAtTime(gain, at + 0.015)
+    volume.gain.exponentialRampToValueAtTime(0.0001, at + length)
+    osc.connect(volume).connect(ctx.destination)
+    osc.start(at)
+    osc.stop(at + length + 0.02)
+  }
+  let lastTone = -Infinity
+  function sent() {
+    if (performance.now() - lastTone < 90) return
+    lastTone = performance.now()
+    tone(880, 0, 0.09, 0.05, 'triangle')
+  }
+  function joined() {
+    tone(523, 0, 0.14, 0.08)
+    tone(784, 0.09, 0.2, 0.08)
+  }
   function sync(s) {
     // Opening a briefing for choices is its own moment, so the card cue plays then.
     const key = s.seq + ':' + s.phase + (s.brief ? ':brief' : '')
@@ -105,6 +129,8 @@ export function soundDesk(muted, elapsed) {
         cue(s.void ? 'lock' : 'answer')
       if (s.kind === 'offer' && s.phase === 'play') cue('card')
       if (s.kind === 'draft' || s.kind === 'teams') cue('lock')
+      // The scoreboard slides for about a second, then lands.
+      if (s.kind === 'board') [392, 494, 587, 784].forEach((f, i) => tone(f, 0.5 + i * 0.2, 0.32, 0.07, 'triangle'))
     }
     if (key !== moment) lastSecond = null
     moment = key
@@ -148,5 +174,5 @@ export function soundDesk(muted, elapsed) {
     }
   }
   unlock()
-  return { bind, sync, tick, picked, stop, unlock }
+  return { bind, sync, tick, picked, sent, joined, stop, unlock }
 }

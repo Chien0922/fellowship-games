@@ -615,17 +615,17 @@ function gain(g, i, v) {
   return card === 'double' ? miss : card === 'insure' ? Math.floor(worth / 2) : 0
 }
 const right = (g, i) => g.answers.has(i) && JSON.stringify(g.answers.get(i)) === JSON.stringify(g.r.key)
+// One chapter's scaled score for a player or a team.
+function chapter(g, k, i) {
+  const rounds = g.history.filter((h) => h.kind === k)
+  const valid = g.plan.filter((r) => r.kind === k && !r.void)
+  const most = k === 'guess' ? 2 * points[k] : sum(valid.map((r) => r.pays?.[0] ?? points[k]))
+  const score = most ? Math.round((sum(rounds.map((h) => h.gains[i] || 0)) * cap[k]) / most) : 0
+  // Doubled questions can overshoot either end. A chapter never leaves 0 to its cap.
+  return Math.min(cap[k], Math.max(0, score))
+}
 function refreshScores(g) {
-  const totals = (i, team) =>
-    Object.entries(cap).reduce((s, [k, max]) => {
-      if (teamKinds.includes(k) !== team) return s
-      const rounds = g.history.filter((h) => h.kind === k)
-      const valid = g.plan.filter((r) => r.kind === k && !r.void)
-      const most = k === 'guess' ? 2 * points[k] : sum(valid.map((r) => r.pays?.[0] ?? points[k]))
-      const score = most ? Math.round((sum(rounds.map((h) => h.gains[i] || 0)) * max) / most) : 0
-      // Doubled questions can overshoot either end. A chapter never leaves 0 to its cap.
-      return s + Math.min(max, Math.max(0, score))
-    }, 0)
+  const totals = (i, team) => sum(Object.keys(cap).filter((k) => teamKinds.includes(k) === team).map((k) => chapter(g, k, i)))
   for (const t of g.teams) t.score = totals(t.id, true)
   for (const p of members(g)) {
     p.personal = totals(p.id, false)
@@ -985,6 +985,10 @@ export function screen(g, id = null, saveReserve) {
       bonus: p.bonus,
       mission: p.mission,
       rank: rank(members(g), p),
+      chapters: Object.keys(cap)
+        .filter((k) => g.plan.some((r) => r.kind === k && !r.void))
+        .sort((a, b) => g.plan.findIndex((r) => r.kind === a) - g.plan.findIndex((r) => r.kind === b))
+        .map((k) => [k, chapter(g, k, teamKinds.includes(k) ? p.team : p.id), cap[k]]),
     }
   return out
 }

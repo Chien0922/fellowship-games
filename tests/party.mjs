@@ -74,6 +74,13 @@ try {
   assert.equal(await a.host.locator('code').innerText(), a.code)
   await a.host.getByText(/1 人已加入/).waitFor()
   assert(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  // Reactions float over the projector, one at a time per player, and can be switched off.
+  await m.evaluate(() => {
+    for (let i = 0; i < 6; i++) document.querySelector('[data-cheer="0"]').click()
+  })
+  await a.host.locator('#cheers div').first().waitFor()
+  assert.match(await a.host.locator('#cheers div').first().textContent(), /^👏/)
+  assert.equal(await a.host.locator('#cheers div').count(), 1)
   assert(await a.host.isDisabled('#start'))
   assert((await b.host.locator('.join').innerText()).includes('0 人'))
   const impersonator = await join(a.code, 'GUEST', 360)

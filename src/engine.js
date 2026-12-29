@@ -45,7 +45,8 @@ export function addLatePlayer(g, p) {
   if (g.players.length >= 40) return 'FULL'
   initPlayer(p, g.players.length)
   // Watch/recall and first pick/switch are indivisible pairs. Seq survives a host restore.
-  const kind = g.r.kind
+  // Nobody can choose during a briefing, so a newcomer has missed nothing yet.
+  const kind = g.brief ? null : g.r.kind
   if (kind === 'watch' || kind === 'first') p.waitThrough = g.seq + 1
   else if (['cube', 'side', 'memory', 'port'].includes(kind)) p.waitThrough = g.seq
   g.players.push(p)
@@ -204,6 +205,20 @@ function stakeOptions(g, p) {
   if (!g.scoringVersion) return leading ? [0, 20, 50] : [0, 20, 50, 100]
   return leading ? [0, 10, 20] : [0, 10, 20, 30]
 }
+const briefed = ['first', 'offer', 'stake']
+// Once per chapter, before its first choice. Rooms with older rules keep their original flow.
+const needsBrief = (g, r) =>
+  g.scoringVersion >= 5 && briefed.includes(r.kind) && !g.plan.slice(0, g.pos).some((x) => x.kind === r.kind)
+const setLimits = (g) => {
+  g.limits = [2, 4, 6, 10].map((n) => Math.max(1, Math.round((active(g).length * n) / 30)))
+}
+export function openChoices(g) {
+  if (!g.brief) return false
+  g.brief = false
+  // Players may have joined or dropped while the host was talking.
+  if (g.r.kind === 'first') setLimits(g)
+  return pause(g)
+}
 function begin(g, r) {
   g.r = r
   g.seq++
@@ -211,6 +226,9 @@ function begin(g, r) {
   g.duration = r.seconds * 1000
   g.deadline = g.clock() + g.duration
   g.phase = r.seconds ? 'play' : r.kind === 'end' ? 'end' : 'result'
+  // Strategic choices are explained on the projector first. The clock waits for the host.
+  g.brief = needsBrief(g, r)
+  if (g.brief) g.paused = g.duration
   g.answers = new Map()
   g.used = new Map()
   g.misses = new Map()
@@ -227,7 +245,7 @@ function begin(g, r) {
     }
   }
   if (kind === 'first') {
-    g.limits = [2, 4, 6, 10].map((n) => Math.max(1, Math.round((active(g).length * n) / 30)))
+    setLimits(g)
     g.initial = new Map()
   }
   if (kind === 'standings') for (const p of members(g)) p.base = p.score
@@ -367,7 +385,7 @@ export function changeSender(g, team) {
   return true
 }
 export function pause(g) {
-  if (g.phase !== 'play') return false
+  if (g.phase !== 'play' || g.brief) return false
   if (g.paused === null) g.paused = time(g)
   else {
     g.deadline = g.clock() + g.paused
@@ -737,6 +755,7 @@ export function screen(g, id = null, saveReserve) {
     duration: g.duration,
     left: time(g),
     paused: g.paused !== null,
+    ...(g.brief ? { brief: true } : {}),
     void: g.void,
     received: g.answers.size,
     done: g.answers.has(a),

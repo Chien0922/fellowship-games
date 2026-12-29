@@ -14,6 +14,20 @@ export const cards = {
   ref: ['查經文出處', 'Scripture reference'],
   redraw: ['下次抽卡可重抽一次', 'Reroll the next offer once'],
 }
+// Phones show only the name and a few words. The projector explains each card before anyone picks.
+export const shortCards = {
+  half: ['二選一', 'Fifty-fifty', '刪掉兩個錯的', 'Removes two wrong'],
+  retry: ['再試一次', 'Second try', '答錯可重選', 'Miss once, pick again'],
+  clue: ['提示', 'Clue', '給你一句線索', 'One extra clue'],
+  focus: ['看清一階', 'Focus', '圖更清楚', 'Sharper picture'],
+  replay: ['多看 3 秒', 'Replay', '傳畫中棒用', 'For middle artists'],
+  double: ['加倍', 'Double', '答錯扣 20 分', 'Lose 20 on a miss'],
+  peek: ['偷看', 'Peek', '看他隊選什麼', 'See other teams’ picks'],
+  insure: ['保險', 'Insurance', '答錯仍得一半', 'Half points on a miss'],
+  cut: ['刪一個', 'Cut one', '刪掉一個錯的', 'Removes one wrong'],
+  ref: ['出處', 'Reference', '看經文出處', 'Shows the verse'],
+  redraw: ['重抽', 'Reroll', '下次抽卡用', 'For the next offer'],
+}
 export const refs = {
   ...Object.fromEntries(hans.map((row) => [row.ref, row.citation])),
   'EXO.7.7': '出埃及記 7:7 · Exodus 7:7',

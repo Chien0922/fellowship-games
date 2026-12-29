@@ -77,7 +77,7 @@ try {
   const advance = async (target) => {
     for (let i = 0; i < 100; i++) {
       if (await host.isVisible('#stage[data-kind=' + target + ']')) return
-      await host.locator('#close, #reveal, #next').click()
+      await host.locator('#open, #close, #reveal, #next').click()
     }
     assert.fail('未抵達 ' + target)
   }

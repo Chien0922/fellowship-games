@@ -142,6 +142,7 @@ try {
     await p.waitForSelector('#stage[data-kind="' + h.kind + '"][data-seq="' + h.seq + '"]', {
       timeout: 97000,
     })
+    report[h.kind + 'HostReadyMs'] = Date.now() - at
     await p.getByText('在線 / Online ' + n + ' / ' + n, { exact: true }).waitFor({ timeout: 190000 })
     assert.equal(await p.locator('#pause').innerText(), '繼續')
     await Promise.all(players.map((pl) => pl.getByText(/主持人暫停中|Paused by host/).waitFor()))
@@ -149,7 +150,7 @@ try {
     report[h.kind + 'RestoreMs'] = Date.now() - at
     report[h.kind + 'NewSockets'] = countSockets() - before
     if (localSignal) assert.equal(report[h.kind + 'NewSockets'], 1)
-    console.log('restored', h.kind, Date.now() - at, 'new sockets', countSockets() - before)
+    console.log('restored', h.kind, report[h.kind + 'RestoreMs'], 'host ready', report[h.kind + 'HostReadyMs'], 'new sockets', countSockets() - before)
     await click(p, '#pause')
   }
   await p.screenshot({ path: out + '/lobby.png' })

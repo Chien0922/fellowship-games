@@ -5,7 +5,7 @@ let opened = 0
 export const socketCount = () => opened
 export const onlinePeers = () => sockets.size
 
-export async function simulateSignaling(page, failures = 0) {
+export async function simulateSignaling(page, failures = 0, offerFault) {
   await page.routeWebSocket(
     (url) => url.hostname === '0.peerjs.com',
     (ws) => {
@@ -27,8 +27,12 @@ export async function simulateSignaling(page, failures = 0) {
       ws.onClose(release)
       ws.onMessage((data) => {
         const packet = JSON.parse(data)
-        if (packet.type === 'OFFER' && !sockets.has(packet.dst))
-          return ws.send(JSON.stringify({ type: 'EXPIRE', src: packet.dst }))
+        if (packet.type === 'OFFER') {
+          const fault = offerFault?.(page)
+          if (fault === 'drop') return
+          if (fault === 'expire' || !sockets.has(packet.dst))
+            return ws.send(JSON.stringify({ type: 'EXPIRE', src: packet.dst }))
+        }
         if (packet.type !== 'HEARTBEAT') sockets.get(packet.dst)?.send(JSON.stringify({ ...packet, src }))
       })
       ws.send(JSON.stringify({ type: 'OPEN' }))

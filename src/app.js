@@ -866,7 +866,10 @@ function connect() {
   const key = 'night-seat-' + code + '-' + nick.toLowerCase()
   let seat = recall(key) || uuid().replaceAll('-', '')
   let finished = false,
+    returning = false,
     attempt = 0,
+    failedOffers = 0,
+    socketRetries = 0,
     until = Date.now() + 90000
   function dial() {
     if (finished) return
@@ -901,12 +904,20 @@ function connect() {
     }
     const retry = (error) => {
       if (dropped || finished) return
-      // If a socket only looks healthy, replace it after two failed offers.
-      const reuse =
-        current.open && !current.disconnected && (attempt < 2 || error?.type === 'peer-unavailable')
+      // A closed seat is not a failed offer. EXPIRE means signaling replied
+      // while the host was away. Neither counts against the current socket.
+      if (joined || error?.type === 'peer-unavailable') failedOffers = 0
+      else failedOffers++
+      const reuse = current.open && !current.disconnected && failedOffers < 2
       stop(reuse)
       if (!until) until = Date.now() + 180000
-      const delay = retryDelay(attempt++, reuse)
+      // Keep the first three rejoin offers staggered around one second.
+      // Only a real socket replacement advances the cloud backoff.
+      const delay = reuse
+        ? retryDelay(returning ? Math.max(0, attempt - 2) : attempt, true)
+        : retryDelay(socketRetries++)
+      if (!reuse) failedOffers = 0
+      attempt++
       if (Date.now() + delay >= until)
         return quit(
           tr('連線逾時，請核對房號或改用相同 Wi-Fi', 'Timeout. Check the code or try the same Wi-Fi.'),
@@ -920,7 +931,10 @@ function connect() {
       setTimeout(dial, delay)
     }
     reconnect = retry
-    const limit = setTimeout(retry, Math.min(15000, until - Date.now()))
+    // Fail fast only on a warm rejoin with no open channel. Allow a full
+    // handshake for initial joins, slow networks and replacement sockets.
+    const quick = returning && current.open && attempt <= 2
+    let limit = setTimeout(retry, Math.min(quick ? 4000 : 15000, until - Date.now()))
     function onError(error) {
       if (!joined || current.destroyed) retry(error)
     }
@@ -929,7 +943,14 @@ function connect() {
       if (dropped) return
       const c = (link = current.connect(prefix + code, { reliable: true, serialization: 'binary' }))
       if (!c) return retry()
-      c.on('open', () => send(c, { kind: 'hello', name: nick, gender, room: code, seat }))
+      c.on('open', () => {
+        if (dropped) return
+        if (quick) {
+          clearTimeout(limit)
+          limit = setTimeout(retry, Math.min(15000, until - Date.now()))
+        }
+        send(c, { kind: 'hello', name: nick, gender, room: code, seat })
+      })
       c.on('error', retry)
       c.on('close', retry)
       c.on('iceStateChanged', (status) => {
@@ -985,7 +1006,8 @@ function connect() {
           return
         clearTimeout(limit)
         if (!readyToSend) {
-          until = attempt = 0
+          returning = true
+          until = attempt = failedOffers = socketRetries = 0
           warning()
           readyToSend = true
         }

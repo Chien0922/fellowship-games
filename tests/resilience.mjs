@@ -8,7 +8,7 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:4196/'
 const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
 after(() => browser.close())
 
-async function room(t) {
+async function room(t, offerFault) {
   const context = await browser.newContext()
   const errors = []
   const phones = []
@@ -25,7 +25,7 @@ async function room(t) {
     await p.setViewportSize({ width, height: 780 })
     p.on('pageerror', (e) => errors.push(e.message))
     p.on('dialog', (d) => d.accept())
-    await simulateSignaling(p)
+    await simulateSignaling(p, 0, offerFault)
     return p
   }
   const host = await open(1366)
@@ -317,4 +317,57 @@ test('切換到另一房時取消，原分頁的房間仍可回復', async (t) =
   await host.selectOption('#restoreRoom', '0')
   await host.click('#resume')
   assert.equal(await host.innerText('code'), code)
+})
+
+test('主持人重整時房間暫離，下一次配對無回應，手機仍能快速回座並保留草選', async (t) => {
+  const offers = []
+  let start, phone
+  const { host, play } = await room(t, (p) => {
+    if (!start || p !== phone) return
+    offers.push(Date.now() - start)
+    if (offers.length === 1) return 'expire'
+    if (offers.length === 2) return 'drop'
+  })
+  phone = await play()
+  await phone.click('[data-i="0"]')
+  const before = socketCount()
+  start = Date.now()
+  await host.reload()
+  await host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor({ timeout: 85000 })
+  await phone.getByText(/主持人暫停中/).waitFor()
+  const elapsed = Date.now() - start
+  t.diagnostic(JSON.stringify({ offers, elapsed, newSockets: socketCount() - before }))
+  await host.click('#pause')
+  await phone.waitForSelector('[data-i="0"][aria-pressed=true]')
+  await phone.click('#submit')
+  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  assert.equal(offers.length, 3)
+  assert(elapsed < 10000, 'slow recovery: ' + elapsed)
+  assert.equal(socketCount() - before, 1, 'only the host should reopen signaling')
+})
+
+test('連續兩次配對無回應才換手機連線，首次換線不套用第三次退避', async (t) => {
+  let phone, start
+  const offers = []
+  const { host, play } = await room(t, (p) => {
+    if (!start || p !== phone) return
+    offers.push(Date.now() - start)
+    if (offers.length <= 2) return 'drop'
+  })
+  phone = await play()
+  await phone.click('[data-i="0"]')
+  await phone.click('#submit')
+  await phone.getByText(/已收到/).waitFor()
+  const before = socketCount()
+  start = Date.now()
+  await host.reload()
+  await host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor({ timeout: 26000 })
+  await phone.getByText(/主持人暫停中/).waitFor()
+  const elapsed = Date.now() - start
+  t.diagnostic(JSON.stringify({ offers, elapsed, newSockets: socketCount() - before }))
+  assert.equal(offers.length, 3)
+  assert.equal(socketCount() - before, 2, 'the host and only the stalled phone reopen signaling')
+  await host.click('#pause')
+  await phone.getByText(/已收到/).waitFor()
+  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
 })

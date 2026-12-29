@@ -475,7 +475,15 @@ export function mobile(s, lang, d) {
       '</button>'
     )
   }
+  if (s.waiting) {
+    content += '<p class="status" id="late-wait">' +
+      (s.waiting === 'draft'
+        ? t('已加入，個人賽即將結束，請等候分隊。', 'You’re in. The solo rounds are ending. Wait for teams.')
+        : t('已加入，從下一個完整回合開始作答。', 'You’re in. Start playing next round.')) +
+      '</p>'
+  }
   if (s.paused) return content + line(['主持人暫停中', 'Paused by host'])
+  if (s.waiting && s.phase !== 'result') return content
   if (s.scene) return content + h(['請看大螢幕', 'Watch the big screen'])
   if (s.skipped)
     return content + line(['本隊略過這輪傳畫，得 0 分。', 'Your team skipped this relay and scored 0.']) + doubleAction()

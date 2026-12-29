@@ -31,6 +31,26 @@ const group = (g) => teamKinds.includes(g.r.kind)
 const actor = (g, p) => (group(g) ? p.team : p.id)
 const elapsed = (g) => g.duration - time(g)
 const level = (g) => Math.min(7, Math.floor(elapsed(g) / 2000))
+function initPlayer(p, id) {
+  Object.assign(p, { id, team: -1, score: 0, personal: 0, left: false })
+}
+export function entryOpen(g) {
+  // Confirming the roster creates teams even when a small room skips the draft.
+  return !g.teams.length
+}
+const waiting = (g, p) => g.seq <= p.waitThrough
+export function addLatePlayer(g, p) {
+  if (!entryOpen(g)) return 'LOCKED'
+  if (g.excluded?.includes(p.name.toLowerCase())) return 'REMOVED'
+  if (g.players.length >= 40) return 'FULL'
+  initPlayer(p, g.players.length)
+  // Watch/recall and first pick/switch are indivisible pairs. Seq survives a host restore.
+  const kind = g.r.kind
+  if (kind === 'watch' || kind === 'first') p.waitThrough = g.seq + 1
+  else if (['cube', 'side', 'memory', 'port'].includes(kind)) p.waitThrough = g.seq
+  g.players.push(p)
+  return null
+}
 export function create(players, extra = [], clock = () => performance.now()) {
   if (players.length < 2 || players.length > 40) throw Error('2–40 players')
   const plan = []
@@ -104,7 +124,7 @@ export function create(players, extra = [], clock = () => performance.now()) {
     history: [],
     receipts: new Map(),
   }
-  players.forEach((p, id) => Object.assign(p, { id, team: -1, score: 0, personal: 0, left: false }))
+  players.forEach(initPlayer)
   advance(g)
   return g
 }
@@ -359,7 +379,7 @@ function rep(g, t) {
   return t.sender ?? t.queue.find((i) => g.players[i].online)
 }
 export function eligible(g, p) {
-  if (!p?.online || p.left || g.phase !== 'play') return false
+  if (!p?.online || p.left || g.phase !== 'play' || waiting(g, p)) return false
   const r = g.r
   if (['watch', 'intro', 'scene'].includes(r.kind)) return false
   if (r.kind === 'draft') return p.id === leader(g, g.teams[r.pick.index])
@@ -618,7 +638,11 @@ export function reveal(g, voided = false) {
     const actors = group(g) ? g.teams : g.players
     const previous = actors.map((actor) => actor.score)
     g.gains = actors.map((_, i) => gain(g, i, g.answers.get(i)))
-    g.history.push({ kind, seq: g.seq, gains: g.gains, ...(r.pays ? { high: r.pays[1] } : {}) })
+    g.history.push({
+      kind, seq: g.seq, gains: g.gains,
+      ...(!group(g) ? { answered: [...g.answers.keys()] } : {}),
+      ...(r.pays ? { high: r.pays[1] } : {}),
+    })
     refreshScores(g)
     g.awarded = actors.map((actor, i) => actor.score - previous[i])
   }
@@ -727,7 +751,7 @@ export function screen(g, id = null, saveReserve) {
           : k === 'port'
             ? g.initial.size
             : g.phase === 'play' && !['watch', 'intro', 'scene'].includes(k)
-              ? members(g).length
+              ? members(g).filter((q) => !waiting(g, q)).length
               : 0
     if (k === 'rank' || k === 'teams')
       out.minority = Math.min(...['m', 'f'].map((v) => members(g).filter((p) => p.gender === v).length))
@@ -739,6 +763,10 @@ export function screen(g, id = null, saveReserve) {
     out.remaining = remainingSeconds(g)
   }
   if (p) {
+    if (waiting(g, p)) {
+      const next = g.plan[g.pos + (p.waitThrough - g.seq) + 1]
+      out.waiting = next?.scene === 'draft' || next?.kind === 'rank' ? 'draft' : 'round'
+    }
     out.mine = { id, name: p.name, score: r.scene === 'podium' ? p.base : p.score, team: p.team }
     if (p.mission !== undefined)
       out.mine.mission =
@@ -873,7 +901,7 @@ export function screen(g, id = null, saveReserve) {
       if (r.options)
         out.distribution = r.options.map((_, i) => [...g.answers.values()].filter((v) => v === i).length)
     } else {
-      out.gain = g.gains[a]
+      out.gain = out.waiting ? undefined : g.gains[a]
       out.awarded = g.awarded?.[a] ?? out.gain
       out.value = g.answers.get(a)
       out.correct = right(g, a)

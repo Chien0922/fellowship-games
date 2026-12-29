@@ -218,6 +218,55 @@ footer select {
 footer span {
   margin-right: auto;
 }
+#join-code {
+  color: var(--signal);
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+#join-code[aria-expanded='true'] {
+  color: var(--ink);
+  background: var(--signal);
+}
+#app:has(#invite) {
+  display: grid;
+  grid-template-columns: min(23vw, 360px) minmax(0, 1fr);
+  grid-template-rows: min(56.25vw, 100dvh - 76px) auto;
+  align-content: center;
+  justify-items: center;
+}
+#invite {
+  width: 100%;
+  padding: 1.5vw;
+  font-size: clamp(12px, 1.2vw, 18px);
+  text-align: center;
+  color: var(--blue);
+}
+#invite strong {
+  display: block;
+  margin-block: .4em .15em;
+  font-size: 2em;
+  letter-spacing: .08em;
+  color: var(--signal);
+}
+#join-qr {
+  display: block;
+  width: 100%;
+}
+#invite + #stage {
+  max-width: 100%;
+}
+#invite ~ footer {
+  grid-column: 1 / -1;
+}
+@media (max-width: 1240px) {
+  #stage[data-kind='rank'] + footer #elapsed {
+    display: none;
+  }
+  footer:has(#join-code) {
+    gap: 5px;
+    padding-inline: 1vw;
+  }
+}
 footer .file {
   max-width: 240px;
 }

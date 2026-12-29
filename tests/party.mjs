@@ -84,13 +84,13 @@ try {
   await a.host.click('#start')
   await m.waitForSelector('[data-kind=intro]')
   const late = await join(a.code, 'Late', 390)
-  await late.waitForSelector('#again')
+  await late.waitForSelector('form[data-kind=intro]')
   await m.reload()
   await m.click('form button')
   await m.waitForSelector('form[data-kind]')
   assert(
     (await a.host.locator('.strip').count()) === 0 ||
-      (await a.host.locator('.strip').innerText()).includes('2 / 2'),
+      (await a.host.locator('.strip').innerText()).includes('3 / 3'),
   )
   if (await a.host.isVisible('#close')) await a.host.click('#close')
   await a.host.click('#next')
@@ -101,11 +101,11 @@ try {
   await m.getByText(/連回後自動送出/).waitFor()
   await a.host.goto(base)
   await a.host.click('#resume')
-  await a.host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+  await a.host.getByText('在線 / Online 3 / 3', { exact: true }).waitFor()
   await m.getByText(/主持人暫停中/).waitFor()
   await a.host.click('#pause')
   await m.getByText(/已收到/).waitFor()
-  await a.host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  await a.host.getByText('已收 / Received 1 / 3', { exact: true }).waitFor()
   await a.host.click('#close')
   await a.host.reload()
   await a.host.waitForSelector('#stage[data-phase=sealed]')
@@ -114,7 +114,7 @@ try {
   await a.host.waitForSelector('#stage[data-phase=result]')
   await a.host.reload()
   await a.host.waitForSelector('#stage[data-phase=result]')
-  await a.host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+  await a.host.getByText('在線 / Online 3 / 3', { exact: true }).waitFor()
   assert.equal(await m.evaluate(() => sessionStorage.getItem('chosen-night-host-v1')), null)
   console.log('PASS: room restore, disconnected submit, paused clock, sealed round and result')
   if (local) {
@@ -140,7 +140,7 @@ try {
     await copy.fill('#value', '21')
     await copy.click('#submit')
     await copy.getByText(/已收到/).waitFor()
-    await a.host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+    await a.host.getByText('已收 / Received 1 / 3', { exact: true }).waitFor()
     assert.equal(await m.locator('#submit').count(), 0)
     await b.host.evaluate(() =>
       Object.defineProperty(Storage.prototype, 'setItem', {

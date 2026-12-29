@@ -1,0 +1,215 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as engine from '../src/engine.js'
+import { sizes } from '../src/draft.js'
+import { encodeRoom, decodeRoom } from '../src/room.js'
+import { mobile } from '../src/views.js'
+
+const { create, advance, seal, reveal, pause, receive, screen, addLatePlayer } = engine
+const person = (i) => ({ name: 'P' + i, gender: i % 2 ? 'm' : 'f', online: true })
+const room = (n = 3) => create(Array.from({ length: n }, (_, i) => person(i)), [], () => 0)
+const send = (g, id, value) => receive(g, id, { seq: g.seq, type: 'submit', value, uid: 'a' + g.receipts.size })
+function step(g, voided = false) {
+  if (g.phase === 'play') assert(seal(g))
+  if (g.phase === 'sealed') assert(reveal(g, voided))
+  assert(advance(g, sizes(g.players.length)[0]))
+}
+function reach(g, kind) {
+  while (g.r.kind !== kind) step(g)
+}
+function join(g) {
+  const id = g.players.length
+  assert.equal(addLatePlayer(g, person(id)), null)
+  assert.equal(g.players[id].id, id)
+  return id
+}
+function restore(game) {
+  const players = game.players
+  const raw = encodeRoom({
+    game, players, seats: new Map(players.map((p) => [p, 's' + p.id])),
+    code: 'ABC234', token: 'test', revision: 1, extra: [],
+  })
+  const recovered = decodeRoom(raw, () => 0)
+  assert.equal(recovered.players, recovered.game.players)
+  for (const p of recovered.players) p.online = true
+  return recovered.game
+}
+
+test('片頭到任務截止都能選，截止後入房不補任務，別人看不到私選', () => {
+  const g = room()
+  const early = join(g)
+  reach(g, 'mission')
+  const during = join(g)
+  assert.equal(screen(g).total, 5)
+  assert.equal(send(g, early, during), null)
+  assert.equal(send(g, during, 'risk'), null)
+  assert(seal(g))
+  const late = join(g)
+  assert.equal(send(g, late, 'observe'), 'WRONG_PHASE')
+  assert(reveal(g))
+  assert.equal(g.players[late].mission, undefined)
+  assert.equal(g.players[early].mission, during)
+  assert.equal(screen(g, late).mine.mission, undefined)
+  assert(!JSON.stringify(screen(g, late)).includes('Explorer'))
+  reach(g, 'cube')
+  assert(screen(g, late).can)
+})
+
+test('途中加入不重設倒數、不多算應收、不許偷答，暫停、重整、揭曉及下一題均正確', () => {
+  for (const kind of ['cube', 'side', 'memory', 'port']) {
+    let g = room()
+    reach(g, kind)
+    const expected = screen(g).total
+    const deadline = g.deadline
+    const id = join(g)
+    assert.equal(g.deadline, deadline)
+    assert.equal(screen(g).total, expected)
+    assert.equal(send(g, id, 0), 'FORBIDDEN')
+    assert(pause(g))
+    const second = join(g)
+    g = restore(g)
+    const third = join(g)
+    assert(pause(g))
+    for (const late of [id, second, third]) {
+      const s = screen(g, late)
+      assert.equal(s.can, false)
+      assert.match(mobile(s, false, {}), /id="late-wait"/)
+      assert.match(mobile(s, true, {}), /next round/i)
+      assert.equal(send(g, late, 0), 'FORBIDDEN')
+    }
+    assert(seal(g))
+    join(g)
+    assert(reveal(g))
+    join(g)
+    assert(g.players.every((p) => p.score === 0))
+    for (const en of [false, true]) {
+      const result = mobile(screen(g, id), en, {})
+      assert.match(result, /late-wait/)
+      assert.doesNotMatch(result, /本題實得|答錯|Points earned|incorrect/i)
+    }
+    step(g)
+    if (kind === 'memory') step(g)
+    for (const p of g.players.slice(id)) assert.equal(send(g, p.id, 0), null)
+    assert.equal(screen(g).total, g.players.length)
+  }
+})
+
+test('觀察與答題、初選與改選各自算完整一輪，名額下一輪才重算', () => {
+  for (const kind of ['watch', 'first']) {
+    const g = room(7)
+    reach(g, kind)
+    const before = g.limits?.slice()
+    const id = join(g)
+    assert(!screen(g, id).can)
+    if (kind === 'first') assert.equal(send(g, 1, 0), null)
+    step(g)
+    assert.deepEqual(g.limits, before)
+    assert.equal(screen(g).total, kind === 'first' ? 1 : 7)
+    assert.equal(send(g, id, 0), 'FORBIDDEN')
+    step(g)
+    if (kind === 'watch') step(g)
+    else assert.notDeepEqual(g.limits, before)
+    assert.equal(send(g, id, 0), null)
+  }
+})
+
+test('個人榜前後可加入至 40 人，分隊後含小場鎖定，回復也不能再加人', () => {
+  for (const count of [3, 7, 12, 39]) {
+    let g = room(count)
+    reach(g, 'rank')
+    const id = join(g)
+    assert.equal(screen(g).players.length, count + 1)
+    assert.equal(screen(g, id).mine.score, 0)
+    if (count === 39) assert.equal(addLatePlayer(g, person(40)), 'FULL')
+    if (count === 7 || count === 12) assert.equal(advance(g, sizes(count)[0]), false)
+    const k = sizes(count + 1)[0]
+    assert(advance(g, k))
+    assert.equal(addLatePlayer(g, person(50)), 'LOCKED')
+    g = restore(g)
+    assert.equal(addLatePlayer(g, person(51)), 'LOCKED')
+    if (g.phase === 'play') assert(pause(g))
+    reach(g, 'teams')
+    assert.equal(g.teams.length, k)
+    assert(g.teams.some((t) => t.ids.includes(id)))
+    const men = g.teams.map((t) => t.ids.filter((i) => g.players[i].gender === 'm').length)
+    assert(Math.max(...men) - Math.min(...men) <= 1)
+    assert.equal(g.players.length, count + 1)
+  }
+})
+
+test('滿兩關的低分者優先，答錯算參與，同關重答、作廢和未送件不算另一關', () => {
+  let g = room(8)
+  reach(g, 'cube')
+  for (const i of [0, 1, 2, 3, 4]) assert.equal(send(g, i, 0), null)
+  step(g)
+  for (const i of [0, 1, 2, 3]) assert.equal(send(g, i, g.r.key), null)
+  reach(g, 'side')
+  assert.equal(send(g, 4, 0), null)
+  step(g, true)
+  for (const i of [0, 1, 2]) assert.equal(send(g, i, (g.r.key + 1) % g.r.options.length), null)
+  reach(g, 'memory')
+  assert.equal(send(g, 0, g.r.key), null)
+  reach(g, 'rank')
+  g = restore(g)
+  join(g)
+  assert(advance(g, 2))
+  assert.deepEqual(g.teams.map((t) => t.ids[0]).sort(), [1, 2])
+})
+test('合格人選不足按一關再零關遞補，未改選仍算席位爭奪，離線排除後重算', () => {
+  const g = room(9)
+  reach(g, 'cube')
+  for (const id of [0, 1, 2]) assert.equal(send(g, id, g.r.key), null)
+  reach(g, 'first')
+  for (const id of [0, 2]) assert.equal(send(g, id, 4), null)
+  reach(g, 'rank')
+  g.players[2].online = false
+  assert(advance(g, 2, true))
+  assert.deepEqual(g.teams.map((t) => t.ids[0]), [0, 1])
+  assert.equal(screen(g, 2).phase, 'removed')
+})
+
+test('v0.7.2 復原從收件紀錄找回答錯與初選，拒件和作廢不列入隊長資格', () => {
+  let g = room(8)
+  reach(g, 'cube')
+  for (const id of [0, 1]) assert.equal(send(g, id, 0), null)
+  for (const id of [2, 3]) assert.equal(send(g, id, g.r.key), null)
+  reach(g, 'side')
+  assert.equal(send(g, 2, 0), null)
+  step(g, true)
+  assert.equal(send(g, 0, (g.r.key + 1) % g.r.options.length), null)
+  assert.equal(send(g, 3, 99), 'INVALID')
+  reach(g, 'first')
+  for (const id of [1, 4]) assert.equal(send(g, id, 0), null)
+  reach(g, 'rank')
+  for (const h of g.history) delete h.answered
+  g = restore(g)
+  const answered = (kind) => g.history.filter((h) => h.kind === kind).flatMap((h) => h.answered)
+  assert.deepEqual(answered('side'), [0])
+  assert.deepEqual(answered('port'), [1, 4])
+  join(g)
+  assert(advance(g, 2))
+  assert.deepEqual(g.teams.map((t) => t.ids[0]).sort(), [0, 1])
+})
+
+test('中途加入保留既有分數，只計下一題，最後一輪顯示等候分隊，排除席不能繞回', () => {
+  const g = room()
+  g.excluded = ['p30']
+  assert.equal(addLatePlayer(g, person(30)), 'REMOVED')
+  reach(g, 'cube')
+  assert.equal(send(g, 0, g.r.key), null)
+  const id = join(g)
+  step(g)
+  assert.equal(g.players[0].score, 25)
+  assert.equal(g.players[id].score, 0)
+  assert.equal(send(g, id, g.r.key), null)
+  step(g)
+  assert.equal(g.players[id].score, 25)
+  while (g.r.kind !== 'first' || !g.r.double) step(g)
+  const last = join(g)
+  step(g)
+  assert.match(mobile(screen(g, last), false, {}), /請等候分隊/)
+  assert.equal(send(g, last, 0), 'FORBIDDEN')
+  reach(g, 'rank')
+  assert.equal(screen(g, last).mine.score, 0)
+  assert.equal(screen(g, last).waiting, undefined)
+})

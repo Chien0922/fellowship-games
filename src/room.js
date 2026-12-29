@@ -57,6 +57,21 @@ export function decodeRoom(raw, clock = () => performance.now()) {
     )
       throw Error('Invalid round')
     data.r ??= data.plan[data.pos]
+    // Before v0.8, only receipts distinguish a wrong answer from an absent player.
+    // Solo submissions fit in the short [seq,type,value] receipt format.
+    if (!data.teams.length && data.history.some((h) => !h.answered)) {
+      const sent = new Set()
+      for (const [key, receipt] of data.receipts) {
+        const seq = /^\[(\d+),"submit",/.exec(receipt.payload)?.[1]
+        if (seq && receipt.reason === null) sent.add(key.split(':')[0] + ':' + seq)
+      }
+      for (const h of data.history) {
+        h.answered ??= h.gains.flatMap((points, id) => {
+          const submitted = sent.has(id + ':' + h.seq) || (h.kind === 'port' && sent.has(id + ':' + (h.seq - 1)))
+          return points > 0 || submitted ? [id] : []
+        })
+      }
+    }
     // Earlier releases refunded the cards but kept the effects on the voided round.
     if (data.void) data.used.clear()
     // Guess scoring compares the bilingual option by reference.

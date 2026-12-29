@@ -61,13 +61,13 @@ async function room(t, offerFault) {
   await host.goto(base)
   await host.click('#host')
   const invitation = await host.locator('.join a').getAttribute('href')
-  async function join(name) {
+  async function join(name, target = '#lobby') {
     const p = await open(390)
     await p.goto(invitation)
     await p.fill('[name=nick]', name)
     await p.selectOption('[name=gender]', 'f')
     await p.click('form button')
-    await p.waitForSelector('#lobby')
+    await p.waitForSelector(target)
     return p
   }
   async function play() {
@@ -585,4 +585,30 @@ test('選秀前列出待回座暱稱，排除前顯示實際人數與隊數，�
   assert.equal(await host.inputValue('#size'), '2')
   await host.click('#next')
   await host.waitForSelector('#stage[data-kind=draft]')
+})
+
+test('排除離線確認中仍可入房，第八位到場時舊確認失效、改為兩隊並鎖定選秀', async (t) => {
+  const { host, join } = await room(t)
+  const [first] = await Promise.all(Array.from({ length: 8 }, (_, i) => join('Guest' + i)))
+  await host.getByText(/8 人已加入/).waitFor()
+  await host.click('#start')
+  for (let i = 0; i < 90 && !(await host.isVisible('#stage[data-kind=rank]')); i++)
+    await host.locator('#close, #reveal, #next').click()
+  await host.evaluate(() => { window.holdAsk = true })
+  await first.evaluate(() => window.links.forEach((c) => c.close()))
+  await first.goto('about:blank')
+  await host.check('#drop')
+  await host.click('#next')
+  assert.match(await host.innerText('dialog.ask'), /7 人.*1 隊/)
+  const late = await join('Late', 'form[data-kind=rank]')
+  await host.click('#askYes')
+  assert.equal(await host.getAttribute('#stage', 'data-kind'), 'rank')
+  assert.equal(await host.inputValue('#size'), '2')
+  await host.click('#next')
+  assert.match(await host.innerText('dialog.ask'), /8 人.*2 隊/)
+  await host.click('#askYes')
+  await late.waitForSelector('form[data-kind=draft]')
+  assert.equal(await host.locator('#join-code').count(), 0)
+  const guest = await join('After', '#again')
+  assert.match(await guest.innerText('#app'), /已確認分隊/)
 })

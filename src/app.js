@@ -9,6 +9,8 @@ import { Peer } from 'peerjs'
 import QRCode from 'qrcode'
 import {
   create,
+  entryOpen,
+  addLatePlayer,
   advance,
   replayIntro,
   changeSender,
@@ -45,8 +47,8 @@ let code = clean(url.searchParams.get('room') || ''),
   invitation,
   extra = []
 const peers = new Map(),
-  seats = new Map(),
-  players = []
+  seats = new Map()
+let players = []
 const connected = () => players.filter((p) => p.online)
 const lastSent = new WeakMap()
 const send = (c, data) => {
@@ -344,11 +346,13 @@ function askStart() {
   else start()
 }
 function start() {
+  const excluded = absent().map((name) => name.toLowerCase())
   for (const p of players.filter((p) => !p.online)) {
     players.splice(players.indexOf(p), 1)
     seats.delete(p)
   }
   game = create(players, extra)
+  game.excluded = excluded
   startAt = performance.now()
   publish()
 }
@@ -365,6 +369,23 @@ function fullscreen() {
       .requestFullscreen()
       .catch(() => warning('無法進入全螢幕，請用瀏覽器全螢幕功能。'))
 }
+let showInvite = false
+function toggleInvite() {
+  showInvite = !showInvite
+  displayInvite()
+}
+function displayInvite() {
+  const trigger = $('#join-code')
+  if (!trigger) showInvite = false
+  trigger?.setAttribute('aria-expanded', String(showInvite))
+  if (!showInvite) return $('#invite')?.remove()
+  if ($('#invite')) return
+  const panel = document.createElement('aside')
+  panel.id = 'invite'
+  panel.innerHTML =
+    '<img id="join-qr" alt="QR" src="' + qr + '"><strong>' + code + '</strong>掃碼加入 · Scan to join'
+  app.prepend(panel)
+}
 function hostView() {
   const open = $('dialog.ask')
   if (open && open.dataset.moment !== moment()) open.remove()
@@ -376,9 +397,11 @@ function hostView() {
   if (s.online === s.present) drop = false
   const n = drop ? s.online : s.present
   let options = ''
+  let teamCount = pickSize
   if (k === 'rank') {
     const ks = sizes(n)
-    if (!ks.includes(pickSize)) pickSize = ks[0]
+    if (!ks.includes(pickSize)) pickSize = 0
+    teamCount = pickSize || ks[0]
     options =
       '<select id="size" aria-label="隊數">' +
       ks
@@ -387,7 +410,7 @@ function hostView() {
             '<option value="' +
             i +
             '" ' +
-            (pickSize === i ? 'selected' : '') +
+            (teamCount === i ? 'selected' : '') +
             '>' +
             i +
             ' 隊 · ' +
@@ -401,7 +424,7 @@ function hostView() {
     const minority = drop
       ? Math.min(...['m', 'f'].map((v) => connected().filter((p) => p.gender === v).length))
       : s.minority
-    if (minority < pickSize) options += '<span>可混合至多 ' + minority + ' 隊</span>'
+    if (minority < teamCount) options += '<span>可混合至多 ' + minority + ' 隊</span>'
     if (s.online < s.present)
       options += '<label><input type="checkbox" id="drop" ' + (drop ? 'checked' : '') + '>排除離線</label>'
   }
@@ -433,8 +456,11 @@ function hostView() {
   const navigation = count > 1 ? button('prev', '‹') + (page + 1) + ' / ' + count + button('more', '›') : ''
   shell(
     board(s, page),
-    '<span id="elapsed"></span>' + options + navigation + controls + button('full', '全螢幕'),
+    (entryOpen(game) ? button('join-code', 'QR · ' + code) : '') +
+      '<span id="elapsed"></span>' + options + navigation + controls + button('full', '全螢幕'),
   )
+  click('join-code', toggleInvite)
+  displayInvite()
   Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '' })
   sound.sync(s)
   if ($('#delegate'))
@@ -501,7 +527,7 @@ function hostView() {
   })
   function next() {
     const go = (skip) => {
-      if (!advance(game, pickSize, drop, skip)) return false
+      if (!advance(game, teamCount, drop, skip)) return false
       page = 0
       publish()
       return true
@@ -522,11 +548,10 @@ function hostView() {
     if (!absent().length) return hostView()
     // A player may reconnect and drop again while the dialog is open.
     // Even with the same names, the selected team count or exclusion may have reset.
-    const selected = pickSize
     confirmExclusion(
-      () => (drop && pickSize === selected ? next() : hostView()),
+      () => (drop && Number($('#size').value) === teamCount ? next() : hostView()),
       hostView,
-      selected,
+      teamCount,
     )
   }
   click('next', askNext)
@@ -647,11 +672,18 @@ function accept(c) {
       if (!name || name.length > 12 || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name))
         return reject()
       const match = players.find((x) => x.name.toLowerCase() === name.toLowerCase())
-      if (match && (match.left || seats.get(match) !== msg.seat)) return reject()
+      if (match && seats.get(match) !== msg.seat) return reject()
+      if (match?.left) return reject('REMOVED')
       if (!match) {
-        if (game || players.length >= 40) return reject(game ? 'WRONG_PHASE' : 'FULL')
-        p = { name, gender: msg.gender }
-        players.push(p)
+        const newcomer = { name, gender: msg.gender }
+        if (game) {
+          const reason = addLatePlayer(game, newcomer)
+          if (reason) return reject(reason)
+        } else {
+          if (players.length >= 40) return reject('FULL')
+          players.push(newcomer)
+        }
+        p = newcomer
         // The first hello can be delivered even if its reply is lost.
         seats.set(p, typeof msg.seat === 'string' && /^[a-f0-9]{32}$/.test(msg.seat) ? msg.seat : uuid())
       } else {
@@ -666,8 +698,12 @@ function accept(c) {
         send(old, { phase: 'replaced' })
         setTimeout(() => old.close(), 400)
       }
+      // Save the new seat before acknowledging it. Refresh the draft controls
+      // synchronously so the host cannot confirm a count from the previous roster.
+      if (!match) save()
       send(c, { phase: 'seat', seat: seats.get(p), probes: true })
-      presence()
+      if (!match && game?.r.kind === 'rank') publish()
+      else presence()
       return
     }
     if (peers.get(p) !== c || msg.room !== code) return
@@ -826,7 +862,7 @@ async function startHost(source) {
       ready = hosting = true
       if (saved) {
         ;({ extra, revision, page, pickSize, game } = saved)
-        players.push(...saved.players)
+        players = saved.players
         players.forEach((p, i) => seats.set(p, saved.seats[i]))
         startAt = performance.now() - saved.elapsed
       }
@@ -1049,8 +1085,12 @@ function connect() {
         if (dropped || finished || !s || typeof s !== 'object') return
         if (s.phase === 'replaced') return quit(tr('已從另一個分頁回座', 'Seat moved to another tab'))
         if (s.phase === 'error' && s.reason === 'FULL') return quit(reasons.FULL[+en])
-        if (s.phase === 'error' || s.phase === 'removed')
-          return quit(tr('暱稱重複、已開局或名額已滿', 'Name taken, room started or full'))
+        if (s.phase === 'error' && s.reason === 'LOCKED')
+          return quit(tr('已確認分隊，無法加入新玩家', 'Teams are locked. New players can no longer join.'))
+        if (s.phase === 'removed' || (s.phase === 'error' && s.reason === 'REMOVED'))
+          return quit(tr('這個座位已被排除，無法回座', 'This seat was removed from the game.'))
+        if (s.phase === 'error')
+          return quit(tr('請檢查暱稱是否重複，或用原分頁回座', 'Check your nickname or rejoin from your original tab.'))
         if (s.phase === 'seat' && typeof s.seat === 'string') {
           if (joined) return
           joined = true
@@ -1315,6 +1355,7 @@ document.addEventListener('keydown', (e) => {
     (e.key === ' ' && e.target.matches('button'))
   )
     return
+  if (e.key === 'Escape' && showInvite) toggleInvite()
   if (e.key.toLowerCase() === 'p') $('#pause')?.click()
   if (e.key === ' ') {
     e.preventDefault()

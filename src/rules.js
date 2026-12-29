@@ -15,13 +15,17 @@ const chapters = [
       '終局再算風險與秘密任務。總分最高者獲勝，同分並列。',
       'Final returns and mission bonuses decide the winner. Equal scores share a rank.',
     ],
+    [
+      '確認分隊前可掃碼或輸入六碼加入，最多 40 人。從下一個完整回合開始，不補分。分隊後只能回原座。',
+      'Scan or enter the room code to join (40 max). Start with the next full round. Missed rounds score zero. Once teams are confirmed, only existing players can reconnect.',
+    ],
   ],
   [
     ['mission'],
     ['秘密任務', 'Secret mission'],
     [
-      '30 秒內私選一項，完成加 60 分。沒選或失敗不扣分。',
-      'Pick one in 30 seconds for a 60-point bonus. No penalty for missing it.',
+      '30 秒內私選一項，途中加入也能選，收題後不補選。達成加 60 分，沒選或失敗不扣分。',
+      'Pick one before the 30-second timer ends, even if you just joined. Earn 60 points for success. No penalty for missing it.',
     ],
     [
       '觀察者在方塊、記憶各最多錯一題，只剩一題時須答對。冒險者要在席位爭奪中得分兩次，至少一次在 A 或 B。',
@@ -65,8 +69,8 @@ const chapters = [
     ['watch', 'memory'],
     ['瞬間記憶', 'Flash memory'],
     [
-      '先看九宮格 12 秒，記住圖案、位置與順序。',
-      'Study the nine squares for 12 seconds. Remember objects, positions and order.',
+      '先看九宮格 12 秒，記住圖案、位置與順序。途中加入，從下次看圖開始。',
+      'Study the grid for 12 seconds. Remember objects, positions and order. Late arrivals start with the next grid.',
     ],
     [
       '圖消失後才答題。看清楚題目要的是格號、圖案或原來的順序。',
@@ -89,20 +93,24 @@ const chapters = [
       'A to E pay 20, 15, 10, 8 and 4, doubled in the last round. Overcrowded zones score zero. E has no limit.',
     ],
     [
-      '例如 A 限 2 人，最後 3 人就都沒分。第一輪沒選不能補選。',
-      'If A holds two and three stay, all three score zero. Miss the first vote and you sit out this round.',
+      '例如 A 限 2 人，最後 3 人就都沒分。沒初選不能改選。途中加入，從下一輪初選開始。',
+      'If A holds two and three stay, all three score zero. No first pick means no switch. Late arrivals start next round.',
     ],
   ],
   [
     ['rank', 'draft', 'teams'],
     ['隊長選秀', 'Team draft'],
     [
-      '8 人起，個人榜末段玩家當隊長。依序選人，再倒序選回來。2–7 人一起玩同一隊。',
-      'With 8+ players the lowest scorers captain teams. Pick forward, then backward. Groups of 2–7 play as one team.',
+      '以確認分隊時的人數為準。2–7 人同隊，8 人起選秀。',
+      'The final headcount decides. Groups of 2–7 play as one team. With 8 or more, captains draft teams.',
     ],
     [
-      '每手 8 秒。隊長從亮起的名字選一人，超時會自動選。',
-      'Captains have 8 seconds per pick. Choose an enabled name or the game picks for you.',
+      '個人賽至少兩關交卷者優先當隊長。答錯也算，作廢題不算。不足再依序從一關、零關遞補。各組低分優先，同分抽籤。',
+      'Captain priority goes to players who answered in 2+ solo chapters, then 1, then 0. Wrong answers count. Voided questions don’t. Lowest scores first in each group. Ties are random.',
+    ],
+    [
+      '先正序再倒序，每手 8 秒。隊長選亮起的名字，超時自動選。',
+      'Pick forward, then backward. Choose a highlighted name in 8 seconds or the game picks for you.',
     ],
     [
       '灰色名字會使分隊失衡。各隊總人數、男女人數各自最多差一人。',

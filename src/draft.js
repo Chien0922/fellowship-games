@@ -29,7 +29,13 @@ export function feasible(n, men, counts) {
   return states.has(men * stride + n - men)
 }
 export function captains(g, k) {
-  const pool = shuffle(g.players.filter((p) => !p.left)).sort((a, b) => a.score - b.score)
+  // Count distinct non-void chapters, including wrong answers.
+  const priority = g.players.map((p) => {
+    const played = g.history.filter((h) => h.answered.includes(p.id))
+    return Math.min(2, new Set(played.map((h) => h.kind)).size)
+  })
+  const pool = shuffle(g.players.filter((p) => !p.left))
+    .sort((a, b) => priority[b.id] - priority[a.id] || a.score - b.score)
   if (!sizes(pool.length).includes(k)) throw Error('隊數不適用')
   for (const p of pool) p.team = -1
   g.teams = pool.slice(0, k).map((p, i) => ({ id: i, ids: [], score: 0, cards: [] }))

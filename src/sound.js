@@ -37,7 +37,8 @@ export function soundDesk(muted, elapsed) {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), 20000)
     try {
-      const r = await fetch('./audio/' + name + '.mp3', { signal: ctrl.signal })
+      // Pages may still cache the previous performance under the same audio URL.
+      const r = await fetch('./audio/' + name + '.mp3', { signal: ctrl.signal, cache: 'no-cache' })
       if (!r.ok) throw Error('Audio unavailable')
       buffers.set(name, await ctx.decodeAudioData(await r.arrayBuffer()))
       if (name === state?.scene) start()

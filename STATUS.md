@@ -5,10 +5,14 @@
 依主持人要求，合併 `codex/room-resilience`（bb2e717）與 `claude/double-mission`（18caa31）。通過獨立審查、測試及 GitHub 檢查後直接快轉 main，不開 PR。沿用原網址，部署與版本以 [Pages 發布紀錄](https://github.com/Chien0922/fellowship-games/actions/workflows/pages.yml?query=event%3Aworkflow_dispatch) 為準。
 
 - [x] 保留選秀先存檔再回覆、加倍宣告投影與兩份分支紀錄。
-- [ ] Codex 驗證新舊計分、連線復原、雙語投影及手機操作。
-- [ ] Claude 獨立審查合併內容並實際執行測試。
+- [x] Codex 驗證新舊計分、連線復原、雙語投影及手機操作。
+- [x] Claude 獨立審查合併內容並實際執行測試。
 
-正式驗收需核對標籤與 main、原網址資產及手機實際入房回座。以下為各分支當時紀錄。
+[整合程式 2803add](https://github.com/Chien0922/fellowship-games/commit/2803add9596f03f211a3f6ac674379f3a7866222) 通過 [GitHub 檢查](https://github.com/Chien0922/fellowship-games/actions/runs/52429817899)。Claude Code 獨立審查未發現阻擋上線的問題，實跑單元測試 62 項及預覽 9 項通過。Claude 的額外復原測試未獲指令權限，由 Codex 完整執行。
+
+Codex 依 [README 瀏覽器測試](README.md#重跑瀏覽器測試) 使用 Chromium、本機模擬配對和 WebRTC，通過單元 62 項、建置、復原 10 項、雙房 3 組、玩法說明 3 × 13 頁、投影 2 × 397 及手機 4 × 624 個畫面。雙人場開啟備份，完成 128 個狀態與 66 次送件，重整後排名一致。另使用合成存檔測試加倍後重整，投影仍顯示宣告，下一題未答時新舊局分別扣 20、10 分，各消耗一張卡。
+
+發布時核對標籤與 main、原網址資產及瀏覽器入房回座。本輪不含實體手機、場地網路或多人壓力測試。以下為各分支當時紀錄。
 
 ## 房間穩定性
 

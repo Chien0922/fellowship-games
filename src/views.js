@@ -1,6 +1,6 @@
 import { cinema } from './cinema.js'
 import { scenes } from './story.js'
-import { cards as cardText, refs } from './deck.js'
+import { cards as cardText, scriptureLinks } from './deck.js'
 import { teamName } from './draft.js'
 import { picture, cubes, pixel } from './graphics.js'
 export const esc = (x) =>
@@ -225,7 +225,9 @@ export function board(s, page = 0) {
             p.rank +
             '</b><span>' +
             esc(p.name) +
-            '</span><strong>' +
+            '</span>' +
+            (k === 'rank' && !p.online ? '<small class="offline">待回座 · Offline</small>' : '') +
+            '<strong>' +
             (k === 'reveal'
               ? p.base + ' ' + (p.delta >= 0 ? '+' : '') + p.delta + ' +' + p.bonus + ' = '
               : '') +
@@ -561,13 +563,16 @@ export function mobile(s, lang, d) {
         '<a target="_blank" rel="noopener" href="https://www.biblegateway.com/versions/New-International-Version-NIV-Bible/">' +
         t('查看 NIV 目錄', 'NIV book list') +
         ' ↗</a>'
-    else if (s.verse && Object.hasOwn(refs, s.verse))
-      content +=
-        '<a target="_blank" rel="noopener" href="https://www.bible.com/' +
-        (lang ? 'bible/111/' + s.verse + '.NIV' : 'zh-TW/bible/compare/' + s.verse) +
-        '">' +
-        t('對照經文', 'Read NIV') +
-        ' ↗</a>'
+    else {
+      for (const { ref, label } of scriptureLinks(s.verse, s.ref))
+        content +=
+          '<a target="_blank" rel="noopener" href="https://www.bible.com/' +
+          (lang ? 'bible/111/' + esc(ref) + '.NIV' : 'zh-TW/bible/compare/' + esc(ref)) +
+          '">' +
+          t('對照經文 ', 'Read NIV ') +
+          esc(label) +
+          ' ↗</a>'
+    }
     if (s.unlock)
       content += text(
         s.correct
@@ -692,7 +697,7 @@ export function mobile(s, lang, d) {
         legacy
           ? t('觀察者 · 方塊、記憶各對一題', 'Observer · Solve a cube and a memory puzzle')
           : s.scoringVersion >= 4
-            ? t('觀察者 · 方塊、記憶各最多錯一題', 'Observer · Miss at most one in Cube and one in Memory')
+            ? t('觀察者 · 方塊、記憶各最多錯一題，只剩一題時須答對', 'Observer · At most one miss each in Cube and Memory. Get a lone question right.')
             : t(
                 '觀察者 · 方塊、記憶各答對至少一半',
                 'Observer · Get at least half right in both Cube and Memory',
@@ -731,8 +736,8 @@ export function mobile(s, lang, d) {
       legacy
         ? legacyStake
         : [
-            '投入額可能增減 25% 或 50%，機會均等。未交不投入。',
-            'Gain or lose 25% or 50% of your stake. Equal odds. No pick means no risk.',
+            '投入額等機率增減 25% 或 50%。已收到的選擇斷線仍有效，未交為 0%。',
+            'Equal odds of gaining or losing 25% or 50%. Received picks survive disconnects. No pick means 0%.',
           ],
     )
     items = s.stakes.map((n) => {

@@ -334,7 +334,7 @@ test('rotation skips offline players without repeating the last sender', () => {
   for (const id of t.ids.slice(0, 2)) g.players[id].online = false
   assert.deepEqual(senders(), [t.ids[2]])
 })
-test('offline and zero point stakes are zero at sealing', () => {
+test('sealing keeps a submitted stake after disconnect and leaves zero points at zero', () => {
   const g = room(2)
   start(g, 'cube')
   answer(g, 0, g.r.key)
@@ -353,7 +353,7 @@ test('offline and zero point stakes are zero at sealing', () => {
   reveal(g)
   assert.deepEqual(
     g.players.map((p) => p.bet),
-    [0, 0],
+    [20, 0],
   )
 })
 test('offers are earned, unique, stable on reconnect and claimed only once', () => {

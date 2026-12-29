@@ -19,6 +19,7 @@ import {
   screen,
   retryPaint,
   nextIndex,
+  remainingSeconds,
   trimTarget,
   trimRound,
   time,
@@ -88,11 +89,25 @@ function ask(message, act) {
   dialog.showModal()
   $('#askYes').focus()
 }
+const absent = () => players.filter((p) => !p.online && !p.left).map((p) => p.name)
 // Leaving players behind needs a fresh answer if someone else drops meanwhile.
 function askAbsent(message, act, again) {
-  const absent = () => players.filter((p) => !p.online).map((p) => p.name).join('\n')
-  const before = absent()
-  ask(message, () => (absent() === before ? act() : again()))
+  const before = absent().join('\n')
+  const count = players.length
+  ask(message, () => (players.length === count && absent().join('\n') === before ? act() : again()))
+}
+function confirmExclusion(act, again, teams) {
+  const n = connected().length
+  const k = teams ?? sizes(n)[0]
+  const names = absent().map((name) => '「' + name + '」').join('、')
+  askAbsent(
+    '確定排除 ' + names + '？\n排除後剩 ' + n + ' 人，' +
+      (teams ? '分成 ' : '預計分成 ') + k + ' 隊' + (k === 1 ? '，不進行選秀' : '') +
+      '。被排除者本場無法回座。\nExclude these players for the rest of the game?',
+    act,
+    again,
+  )
+  $('#askNo').focus()
 }
 let storageWarning = ''
 function warning(s = '') {
@@ -251,6 +266,7 @@ function shell(body, footer) {
 }
 function lobby() {
   const n = connected().length
+  const missing = absent()
   shell(
     '<div class="poster"><div>' +
       mark +
@@ -267,6 +283,11 @@ function lobby() {
       qr +
       '"></div></div>' +
       art +
+      (missing.length
+        ? '<aside class="absent"><strong>等候回座 · Offline</strong>' +
+          missing.map((name) => '<bdi>' + esc(name) + '</bdi>').join('') +
+          '</aside>'
+        : '') +
       '</div>',
     '<span>同分頁可重整 · Keep this tab open　' +
       (n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
@@ -319,8 +340,7 @@ function lobby() {
 }
 function askStart() {
   if (connected().length < 2 || game || loading) return
-  if (connected().length < players.length)
-    askAbsent('仍有玩家未回座，開始後將排除離線者。確定開始？', start, askStart)
+  if (connected().length < players.length) confirmExclusion(start, askStart)
   else start()
 }
 function start() {
@@ -353,6 +373,7 @@ function hostView() {
     playing = s.phase === 'play'
   const count = pageCount(s)
   page = Math.min(page, count - 1)
+  if (s.online === s.present) drop = false
   const n = drop ? s.online : s.present
   let options = ''
   if (k === 'rank') {
@@ -377,7 +398,10 @@ function hostView() {
         )
         .join('') +
       '</select>'
-    if (s.minority < pickSize) options += '<span>可混合至多 ' + s.minority + ' 隊</span>'
+    const minority = drop
+      ? Math.min(...['m', 'f'].map((v) => connected().filter((p) => p.gender === v).length))
+      : s.minority
+    if (minority < pickSize) options += '<span>可混合至多 ' + minority + ' 隊</span>'
     if (s.online < s.present)
       options += '<label><input type="checkbox" id="drop" ' + (drop ? 'checked' : '') + '>排除離線</label>'
   }
@@ -493,8 +517,17 @@ function hostView() {
     )
   }
   function askNext() {
-    if (k === 'rank' && drop) askAbsent('確定移除尚未回座的離線玩家？', next, askNext)
-    else next()
+    if (k !== 'rank' || !drop) return next()
+    if (connected().length < 2) return ask('至少需要兩名玩家。請先等待回座或取消排除。')
+    if (!absent().length) return hostView()
+    // A player may reconnect and drop again while the dialog is open.
+    // Even with the same names, the selected team count or exclusion may have reset.
+    const selected = pickSize
+    confirmExclusion(
+      () => (drop && pickSize === selected ? next() : hostView()),
+      hostView,
+      selected,
+    )
   }
   click('next', askNext)
   click('trim', () => {
@@ -918,6 +951,8 @@ function connect() {
   app.innerHTML = '<h2>' + tr('連線中', 'Connecting') + ' · ' + code + '</h2>'
   const key = 'night-seat-' + code + '-' + nick.toLowerCase()
   let seat = recall(key) || uuid().replaceAll('-', '')
+  // The host may already have reserved this seat when the first reply is lost.
+  remember(key, seat)
   let finished = false,
     returning = false,
     attempt = 0,
@@ -1229,13 +1264,8 @@ function tick() {
         '已用 ' +
         Math.floor((now - startAt) / 60000) +
         ' 分 · 餘約 ' +
-        Math.ceil(
-          (game.plan.slice(game.pos + 1).reduce((a, r) => a + r.seconds + (r.kind === 'relay' ? 150 : 0), 0) *
-            1000 +
-            left) /
-            60000,
-        ) +
-        ' 分（含演出）'
+        Math.ceil(remainingSeconds(game, pickSize, drop) / 60) +
+        ' 分（不含講解）'
     if ($('#stage time')) {
       const seconds = locking && left > 5000 ? left - 5000 : left
       $('#stage time').textContent = game.phase === 'play' ? Math.ceil(seconds / 1000) + 's' : ''
@@ -1262,6 +1292,10 @@ function tick() {
     if (state.kind === 'art' && !(state.scoringVersion >= 3))
       remaining = state.pts ? state.answerLeft - ms : left - 5000
     else if (state.kind === 'art' && $('#submit')) $('#submit').textContent = tr('送出 ', 'Submit ') + pts
+    if (state.kind === 'art' && elapsed >= 14000) {
+      const focus = $('[data-use=focus]')
+      if (focus) focus.disabled = true
+    }
     if ($('#freeze')) {
       $('#freeze').textContent = tr('鎖定 ', 'Lock ') + pts
       $('#freeze').disabled = remaining <= 0

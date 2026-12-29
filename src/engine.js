@@ -19,6 +19,7 @@ export const cap = {
 // A doubled question must be declared before it is shown.
 const doubles = ['bible', 'mix']
 const points = { cube: 25, side: 20, memory: 25, port: 25, bible: 25, art: 100, guess: 50, mix: 20 }
+const pickSeconds = 8
 export const teamKinds = ['bible', 'offer', 'art', 'paint', 'guess', 'mix']
 export const time = (g) => Math.max(0, g.paused ?? g.deadline - g.clock())
 const members = (g) => g.players.filter((p) => !p.left)
@@ -140,6 +141,9 @@ function paintPlan(g, batch, skipShort) {
     t.word = random(words[batch])
     t.options = shuffle([t.word, ...shuffle(words[batch].filter((v) => v !== t.word)).slice(0, 3)])
   }
+  return relayRounds(batch, count)
+}
+function relayRounds(batch, count) {
   const plan = [{ kind: 'paint', seconds: 45, leg: 0, batch }]
   for (let i = 1; i < count - 1; i++) plan.push({ kind: 'paint', seconds: 41, leg: i, batch })
   plan.push({ kind: 'guess', seconds: 20, leg: count - 1, batch })
@@ -215,6 +219,33 @@ export function nextIndex(g) {
   const skip = g.phase === 'result' && g.plan[at]?.kind === 'offer' && !g.teams.some((t) => t.canDraw)
   return skip ? at + 1 : at
 }
+export function remainingSeconds(g, k, drop = false) {
+  const players = g.r.kind === 'rank' && drop ? active(g) : members(g)
+  const n = players.length
+  let seconds = g.phase === 'play' ? time(g) / 1000 : 0
+  // Picks run outside the plan. A live or sealed pick still has an unassigned player.
+  if (!g.teams.length) {
+    const choices = sizes(n)
+    if (!choices.includes(k)) k = choices[0]
+    if (k > 1) seconds += (n - k) * pickSeconds
+  } else if (g.r.kind === 'draft') {
+    const free = players.filter((p) => p.team === -1).length
+    seconds += (free - Number(g.phase !== 'result')) * pickSeconds
+  }
+  const future = g.plan.slice(nextIndex(g))
+  seconds += sum(future.map((r) => r.seconds))
+  // Unopened relays are zero-second placeholders. Expanded legs already have their own times.
+  const relays = future.filter((r) => r.kind === 'relay')
+  if (relays.length) {
+    const counts = g.teams.length && g.r.kind !== 'draft' ? g.teams.map((t) => online(g, t).length) : [n]
+    const available = counts.filter((count) => count >= 2)
+    if (available.length) {
+      const legs = relayRounds(relays[0].batch, Math.min(4, ...available))
+      seconds += relays.length * sum(legs.map((leg) => leg.seconds))
+    }
+  }
+  return seconds
+}
 export function advance(g, k, drop = false, skipShort = false) {
   if (g.phase && g.phase !== 'result') return false
   if (g.r?.kind === 'rank') {
@@ -226,7 +257,7 @@ export function advance(g, k, drop = false, skipShort = false) {
   if (g.r?.kind === 'rank' || g.r?.kind === 'draft') {
     const pick = turn(g)
     if (pick) {
-      begin(g, { kind: 'draft', seconds: 8, pick })
+      begin(g, { kind: 'draft', seconds: pickSeconds, pick })
       return true
     }
     begin(g, { kind: 'teams', seconds: 0 })
@@ -300,6 +331,9 @@ export function changeSender(g, team) {
   if (!t || online(g, t).length < 2) return false
   const id = rep(g, t)
   t.queue.push(...t.queue.splice(t.queue.indexOf(id), 1))
+  // Put the chosen representative ahead of absent players until this round is sealed.
+  const chosen = rep(g, t)
+  t.queue.unshift(...t.queue.splice(t.queue.indexOf(chosen), 1))
   return true
 }
 export function pause(g) {
@@ -342,7 +376,7 @@ function abilities(g, t) {
   const r = g.r
   if (g.used.has(t.id)) return []
   return t.cards.filter((k) => {
-    if (k === 'focus') return r.kind === 'art' && !g.locks.has(t.id) && elapsed(g) < 19000
+    if (k === 'focus') return r.kind === 'art' && !g.locks.has(t.id) && level(g) < 7
     if (k === 'redraw') return r.kind === 'offer' && r.batch === 2 && t.canDraw
     if (k === 'replay') return r.kind === 'paint' && r.leg > 0 && elapsed(g) < 6000
     if (!['bible', 'mix', 'art'].includes(r.kind) || (r.kind === 'art' && !current(g) && !g.locks.has(t.id)))
@@ -537,7 +571,6 @@ function refreshScores(g) {
 }
 export function seal(g) {
   if (g.phase !== 'play' || g.paused !== null) return false
-  if (g.r.kind === 'stake') for (const p of members(g)) if (!p.online || !p.base) g.answers.set(p.id, 0)
   if (['bible', 'mix', 'art'].includes(g.r.kind))
     for (const t of g.teams) {
       const sender = rep(g, t)
@@ -578,6 +611,7 @@ export function reveal(g, voided = false) {
     )
       return false
     for (const [id, key] of g.used) g.teams[id].cards.push(key)
+    g.used.clear()
     g.void = r.void = true
     refreshScores(g)
   } else if (points[kind]) {
@@ -702,9 +736,7 @@ export function screen(g, id = null, saveReserve) {
     out.doubled = g.teams.filter((t) => t.armed || g.used.get(t.id) === 'double').map((t) => t.id)
     out.online = active(g).length
     out.present = members(g).length
-    out.remaining = g.plan
-      .slice(nextIndex(g))
-      .reduce((n, x) => n + x.seconds + (x.kind === 'relay' ? 150 : 0), 0)
+    out.remaining = remainingSeconds(g)
   }
   if (p) {
     out.mine = { id, name: p.name, score: r.scene === 'podium' ? p.base : p.score, team: p.team }

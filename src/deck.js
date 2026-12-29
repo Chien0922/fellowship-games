@@ -4,7 +4,7 @@ export const cards = {
   half: ['二選一 · 刪掉兩個錯項', 'Fifty-fifty · Remove two'],
   clue: ['取得提示', 'Get a clue'],
   retry: ['先發動，答錯再試一次', 'Activate first, retry on a miss'],
-  focus: ['名畫送出前看清一階', 'Sharper image before submitting'],
+  focus: ['名畫前 14 秒看清一階', 'Focus · Sharper image before 14s'],
   replay: ['傳畫中棒多看 3 秒', 'Middle artists get 3s more'],
   double: ['下一題加倍 · 沒答對扣 20 分', 'Double the next question · Lose 20 on a miss'],
   peek: ['偷看他隊目前的選擇', 'Peek at the other teams’ picks'],
@@ -26,11 +26,25 @@ export const refs = {
   'JHN.6.13': '約翰福音 6:13 · John 6:13',
   'JHN.6.9': '約翰福音 6:9 · John 6:9',
   'LUK.22.61': '路加福音 22:61 · Luke 22:61',
-  'LUK.2.16': '路加福音 2:16 · Luke 2:16',
+  'LUK.2.16': '路加福音 2:15–16 · Luke 2:15–16',
   'LUK.23.33': '路加福音 23:33 · Luke 23:33',
   'DAN.6.22': '但以理書 6:22 · Daniel 6:22',
   'JHN.2.9': '約翰福音 2:9 · John 2:9',
   'JON.1.17': '約拿書 1:17 · Jonah 1:17',
+}
+// Some Hans questions share a key verse with a single-verse question.
+// Use only the matching built-in citation, never a range supplied by a peer.
+export function scriptureLinks(verse, citation) {
+  if (typeof verse !== 'string' || !Object.hasOwn(refs, verse) || verse === 'NIV-TOC') return []
+  const [book, chapter] = verse.split('.')
+  const row = hans.find((q) => q.ref === verse && q.citation === citation)
+  // YouVersion needs one link per chapter or non-contiguous passage.
+  const splitChapters = { 'GEN.1.31': '1:31、2:1–2', 'EXO.19.20': '19:20–25、20:1–17' }
+  const ranges = splitChapters[verse] ?? (row?.citation ?? refs[verse]).split(' ')[1]
+  return ranges.split('、').map((range) => {
+    const label = range.includes(':') ? range : chapter + ':' + range
+    return { ref: book + '.' + label.replace(':', '.').replace('–', '-'), label }
+  })
 }
 const pair = (s) => s.split('|')
 const nums = (...a) => a.map((n) => [String(n), String(n)])
@@ -223,7 +237,7 @@ export const art = [
     '彼得不認主|The Denial of Saint Peter',
     '主回頭看彼得，他想起自己會三次不認主。|Peter recalled the prediction of three denials.',
     '看火光旁的手勢。|Look at the accusing hands.',
-    '猶大出賣耶穌|Judas betrays Jesus/耶穌受審|Jesus on trial/彼得蒙召|The calling of Peter',
+    '耶穌被捕|The arrest of Jesus/耶穌受審|Jesus on trial/彼得蒙召|The calling of Peter',
   ],
   [
     436966,
@@ -367,10 +381,10 @@ export function roundDeck(extra) {
     ...drawHans(hans.find((row) => row.id === 46)),
     q: ['交換線索，哪種鳥送來食物？', 'Share your clues. Which birds delivered food?'],
     clues: [
-      '一位先知獨處。|A prophet was alone.',
+      '他照上帝的吩咐出發。|He set out as God told him.',
       '他住在溪旁。|He lived by a brook.',
       '早晚各有一次。|It happened morning and evening.',
-      '那時很久沒有下雨。|There was a drought.',
+      '地點在約旦河以東。|The place was east of the Jordan.',
       '食物是餅和肉。|The food was bread and meat.',
       '這人是以利亞。|The man was Elijah.',
     ].map(pair),
@@ -384,7 +398,7 @@ export function roundDeck(extra) {
     const i = pool.findIndex(
       (row) =>
         warmup.has(row.id) === easy &&
-        (!late || ![6, 35, 53].includes(row.id)) &&
+        (!late || ![6, 28, 35, 52, 53].includes(row.id)) &&
         (!needRef || !row.hideReference),
     )
     if (i < 0) throw Error('可用題目不足')
@@ -397,6 +411,7 @@ export function roundDeck(extra) {
       [13, 14, 15],
       [28, 53],
       [19, 41],
+      [23, 43],
     ]
     const group = related.find((ids) => ids.includes(selected.id))
     if (group) {

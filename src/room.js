@@ -57,6 +57,8 @@ export function decodeRoom(raw, clock = () => performance.now()) {
     )
       throw Error('Invalid round')
     data.r ??= data.plan[data.pos]
+    // Earlier releases refunded the cards but kept the effects on the voided round.
+    if (data.void) data.used.clear()
     // Guess scoring compares the bilingual option by reference.
     for (const t of data.teams) if (t.word) t.word = t.options.find((pair) => pair[0] === t.word[0])
     const game = convertDrawings(data, expand)

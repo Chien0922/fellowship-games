@@ -12,7 +12,7 @@ const translations = {
       '門徒把剩餅收進十二籃，別和另一次餵飽眾人混淆。',
       'The disciples filled twelve baskets in this feeding.',
     ],
-    hint: ['數字和使徒人數相同。', 'Think of the number of apostles.'],
+    hint: ['籃數是偶數。', 'The number of baskets was even.'],
   },
   '路加福音 10:30–35': {
     id: 2,
@@ -343,7 +343,7 @@ const translations = {
       '路加把這個故事放在失羊和失錢的比喻之後。',
       'Luke places this parable after the lost sheep and lost coin.',
     ],
-    hint: ['這卷福音書還記載好撒馬利亞人。', 'It also tells of the Good Samaritan.'],
+    hint: ['它是四福音中間的兩卷之一。', 'It is one of the two middle Gospels.'],
   },
   '約翰福音 3:16': {
     id: 32,
@@ -355,7 +355,7 @@ const translations = {
       '這段記載在尼哥底母夜訪耶穌的那一章。',
       'It appears in the chapter about Nicodemus visiting Jesus at night.',
     ],
-    hint: ['在迦拿婚宴的下一章。', 'One chapter after the wedding at Cana.'],
+    hint: ['想想尼哥底母夜訪耶穌的那一章。', 'Think of Nicodemus visiting Jesus at night.'],
     zh: '約翰福音哪一章提到上帝愛世人，賜下祂的兒子？',
   },
   '約翰福音 11:1、43–44': {
@@ -536,8 +536,8 @@ const translations = {
     q: 'Which city did God first send Jonah to?',
     options: ['Nineveh', 'Babylon', 'Damascus', 'Joppa'],
     why: [
-      '上帝差約拿去尼尼微，他卻往約帕逃去。',
-      'God sent Jonah to Nineveh, but he fled to Joppa.',
+      '上帝差約拿去尼尼微，他卻在約帕搭船，想逃往他施。',
+      'God sent Jonah to Nineveh, but he boarded a ship in Joppa bound for Tarshish.',
     ],
     hint: ['排除約拿逃跑時先去的城市。', 'Rule out the city Jonah went to when he fled.'],
   },
@@ -572,8 +572,8 @@ const translations = {
     q: 'How long did Jesus fast in the wilderness?',
     options: ['40 days and nights', '3 days and nights', '7 days and nights', '12 days and nights'],
     why: [
-      '經文把禁食的日夜數放在試探之前。',
-      'Matthew records forty days and nights of fasting before the temptation.',
+      '耶穌在曠野禁食四十晝夜，後來就餓了。',
+      'Jesus was hungry after fasting for forty days and nights in the wilderness.',
     ],
     hint: ['比一個月還久。', 'Longer than a month.'],
   },

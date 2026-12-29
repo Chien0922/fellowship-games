@@ -24,8 +24,8 @@ const chapters = [
       'Pick one in 30 seconds for a 60-point bonus. No penalty for missing it.',
     ],
     [
-      '觀察者在方塊、記憶各最多錯一題。冒險者要在席位爭奪中得分兩次，至少一次在 A 或 B。',
-      'Observers may miss one in Cube and one in Memory. Explorers score twice in Limited Seats, once in A or B.',
+      '觀察者在方塊、記憶各最多錯一題，只剩一題時須答對。冒險者要在席位爭奪中得分兩次，至少一次在 A 或 B。',
+      'Observers may miss one per round in Cube and Memory. A lone question must be correct. Explorers score twice in Limited Seats, once in A or B.',
     ],
     [
       '預言者要猜中一位在終局投入前排進前四分之一的其他玩家。',
@@ -153,8 +153,8 @@ const chapters = [
       'The options are on your phone from the start. Your value is fixed when your representative submits.',
     ],
     [
-      '共 20 秒。搶快可能猜錯，答錯或沒送出都是零分。最後一幅是抽卡題。',
-      'You have 20 seconds. Rushing risks a miss, and a miss or no answer scores zero. The last picture is a card question.',
+      '共 20 秒。前 14 秒可用「看清一階」。答錯或未送出得零分。最後一幅抽卡。',
+      'Use Focus before 14 seconds. Wrong or missing answers score zero at 20 seconds. Draw cards on the last picture.',
     ],
   ],
   [
@@ -201,8 +201,8 @@ const chapters = [
       'Gain or lose 25% or 50% of your stake with equal odds. Risk 100 to gain or lose at most 50.',
     ],
     [
-      '沒選就保留原分。最後加任務獎勵。隊伍榜不受個人投入影響。',
-      'No choice means no risk. Mission bonuses come last. Personal stakes do not affect team standings.',
+      '已收到的選擇斷線仍有效，沒送出按 0%。最後加任務獎勵，個人投入不影響隊伍榜。',
+      'Received picks count even if you disconnect. No pick means 0%. Mission bonuses come last. Stakes do not affect team standings.',
     ],
   ],
 ]

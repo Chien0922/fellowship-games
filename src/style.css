@@ -122,6 +122,32 @@ footer button:hover {
 #stage .small {
   font-size: 1.45cqw;
 }
+.absent {
+  position: absolute;
+  top: 4cqw;
+  right: 4cqw;
+  width: 42cqw;
+  max-height: 48cqw;
+  overflow: auto;
+  padding: 1.5cqw;
+  background: #091327f5;
+  border-top: 0.2cqw solid var(--signal);
+  font-size: 1.65cqw;
+}
+.absent strong {
+  display: block;
+  color: var(--signal);
+  margin-bottom: 0.6cqw;
+}
+.absent bdi {
+  display: inline-block;
+  margin-right: 1em;
+}
+.places .offline {
+  color: var(--signal);
+  white-space: nowrap;
+  font-size: 1.3cqw;
+}
 #stage .places {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -134,6 +160,7 @@ footer button:hover {
   gap: 1em;
   border-bottom: 1px solid #657583;
   padding: 0.3em 0;
+  min-width: 0;
 }
 .places b {
   color: var(--signal);
@@ -632,6 +659,7 @@ body:has(#warn:not([hidden])) #stage {
   font-size: 22px;
   line-height: 1.5;
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .ask nav {
   display: flex;

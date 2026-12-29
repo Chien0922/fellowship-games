@@ -1,7 +1,7 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { simulateSignaling, onlinePeers, socketCount } from './signaling.mjs'
+import { simulateSignaling, acceptPrompts, onlinePeers, socketCount } from './signaling.mjs'
 const n = Number(process.argv[2] || 2)
 const base = process.argv[3] || 'http://127.0.0.1:4196/'
 const heavy = process.argv[4] === 'heavy'
@@ -38,7 +38,7 @@ async function open(url, i) {
     reducedMotion: 'reduce',
   })
   p.setDefaultTimeout(27000)
-  p.on('dialog', (d) => d.accept())
+  await acceptPrompts(p)
   p.on('pageerror', (e) => {
     report.errors.push([i, e.message])
     console.error('error', i, e.message.slice(0, 180))

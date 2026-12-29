@@ -1,3 +1,4 @@
+import { lengths, winners } from './story.js'
 import { shuffle, validDrawing } from './game.js'
 import { roundDeck, paintings, words, cards, refs } from './deck.js'
 import { assign, captains, turn, sizes } from './draft.js'
@@ -35,8 +36,10 @@ export function create(players, extra = [], clock = () => performance.now()) {
   function add(kind, seconds, props = {}) {
     plan.push({ kind, seconds, ...props })
   }
-  add('intro', 12)
+  const show = (scene) => add(scene === 'intro' ? 'intro' : 'scene', lengths[scene], { scene })
+  show('intro')
   add('mission', 30)
+  show('solo')
   ;[20, 25, 30, 30].forEach((sec, i) => {
     const side = i < 2 ? 3 : 4
     const heights = range(side ** 2).map(() => Math.floor(Math.random() * (2 + i)) + (i < 2 ? 1 : 0))
@@ -67,7 +70,9 @@ export function create(players, extra = [], clock = () => performance.now()) {
     add('first', 15, { pays, double })
     add('port', 25, { pays, double })
   }
+  show('draft')
   add('rank', 0)
+  show('team')
   deck.bible.forEach((q, i) => {
     add('bible', 25, q)
     if (i === 3) add('offer', 20, { batch: 1 })
@@ -79,8 +84,10 @@ export function create(players, extra = [], clock = () => performance.now()) {
     add('mix', 25, q)
     if (i === 4) add('offer', 20, { batch: 3 })
   })
+  show('final')
   add('standings', 0)
   add('stake', 25)
+  show('podium')
   add('reveal', 0)
   add('end', 0)
   // Rooms saved by older releases keep their own rules. v0.2.0 has no version, v0.3.0 is 2,
@@ -200,7 +207,8 @@ function begin(g, r) {
       t.sender = undefined
     }
   if (kind === 'stake') for (const p of members(g)) p.bet = 0
-  if (kind === 'reveal') finish(g)
+  // Earlier rooms go straight to reveal. New rooms settle before the private projector sequence.
+  if (r.scene === 'podium' || (kind === 'reveal' && g.plan[g.pos - 1]?.scene !== 'podium')) finish(g)
 }
 export function nextIndex(g) {
   const at = g.pos + 1
@@ -251,7 +259,8 @@ export function advance(g, k, drop = false, skipShort = false) {
 // of a memory or harbor round together, and never remove a card checkpoint.
 export function trimTarget(g) {
   if (g.phase !== 'result' || g.r.kind === 'rank' || g.r.kind === 'draft') return null
-  const at = nextIndex(g)
+  let at = nextIndex(g)
+  if (g.plan[at]?.kind === 'scene') at++
   const next = g.plan[at]?.kind
   if (!['cube', 'side', 'watch', 'first', 'bible', 'art', 'mix'].includes(next)) return null
   const kind = { watch: 'memory', first: 'port' }[next] ?? next
@@ -318,7 +327,7 @@ function rep(g, t) {
 export function eligible(g, p) {
   if (!p?.online || p.left || g.phase !== 'play') return false
   const r = g.r
-  if (['watch', 'intro'].includes(r.kind)) return false
+  if (['watch', 'intro', 'scene'].includes(r.kind)) return false
   if (r.kind === 'draft') return p.id === leader(g, g.teams[r.pick.index])
   if (r.kind === 'port') return g.initial.has(p.id)
   if (group(g)) {
@@ -654,7 +663,9 @@ export function screen(g, id = null, saveReserve) {
     round: rounds.length > 1 ? rounds.indexOf(r) + 1 + '/' + rounds.length : '',
     phase: g.phase,
     seq: g.seq,
-    kind: k,
+    // Older phones already display a read-only screen for intro. Keep the new
+    // scene identifier separate so a cached client never sees an unknown kind.
+    kind: !host && k === 'scene' ? 'intro' : k,
     duration: g.duration,
     left: time(g),
     paused: g.paused !== null,
@@ -663,6 +674,11 @@ export function screen(g, id = null, saveReserve) {
     done: g.answers.has(a),
     can: !host && eligible(g, p),
     total: 0,
+  }
+  if (r.scene) out.scene = r.scene
+  if (host && r.scene === 'podium') {
+    const roster = members(g)
+    out.podium = winners(roster.map((p) => ({name: p.name, score: p.score, rank: rank(roster, p)})))
   }
   const relay = k === 'paint' || k === 'guess'
   if (relay && t?.skipped) out.skipped = true
@@ -676,7 +692,7 @@ export function screen(g, id = null, saveReserve) {
           ? g.teams.filter((t) => (relay ? !t.skipped : k !== 'offer' || t.canDraw)).length
           : k === 'port'
             ? g.initial.size
-            : g.phase === 'play' && !['watch', 'intro'].includes(k)
+            : g.phase === 'play' && !['watch', 'intro', 'scene'].includes(k)
               ? members(g).length
               : 0
     if (k === 'rank' || k === 'teams')
@@ -691,7 +707,7 @@ export function screen(g, id = null, saveReserve) {
       .reduce((n, x) => n + x.seconds + (x.kind === 'relay' ? 150 : 0), 0)
   }
   if (p) {
-    out.mine = { id, name: p.name, score: p.score, team: p.team }
+    out.mine = { id, name: p.name, score: r.scene === 'podium' ? p.base : p.score, team: p.team }
     if (p.mission !== undefined)
       out.mine.mission =
         typeof p.mission === 'number'

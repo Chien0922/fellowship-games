@@ -1,3 +1,6 @@
+import { runCinema } from './cinema.js'
+import { soundDesk } from './sound.js'
+import { scenes } from './story.js'
 import { showRules } from './rules.js'
 import { encodeRoom } from './room.js'
 import { checkpoints } from './checkpoints.js'
@@ -114,6 +117,8 @@ function remember(key, v) {
     warning()
   }
 }
+let sound
+const secondsPlayed = () => (game.duration - time(game)) / 1000
 let en = recall('night-lang') === 'en'
 const tr = (zh, english) => (en ? english : zh)
 function uuid() {
@@ -233,15 +238,16 @@ function hostRules() {
     pause(game)
     publish()
   }
-  const kind = game?.r.kind
+  const kind = scenes[game?.r.scene]?.chapter ?? game?.r.kind
   const next =
     game?.phase === 'result' && !['rank', 'draft', 'end'].includes(kind)
-      ? game.plan[nextIndex(game)]?.kind
+      ? (scenes[game.plan[nextIndex(game)]?.scene]?.chapter ?? game.plan[nextIndex(game)]?.kind)
       : null
   showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 4)
 }
 function shell(body, footer) {
-  app.innerHTML = '<article id="stage">' + body + '</article><footer>' + footer + '</footer>'
+  app.innerHTML = '<article id="stage">' + body + '</article><footer>' + footer + button('sound', '聲音') + '</footer>'
+  sound.bind((off) => remember('night-muted', off ? '1' : null))
 }
 function lobby() {
   const n = connected().length
@@ -386,7 +392,7 @@ function hostView() {
   if (playing)
     controls =
       button('pause', s.paused ? '繼續' : '暫停') +
-      button('close', k === 'intro' ? '略過片頭' : '提前收題', s.paused)
+      button('close', k === 'intro' ? '略過片頭' : k === 'scene' ? (s.scene === 'podium' ? '略過頒獎' : '略過過場') : '提前收題', s.paused)
   if (s.phase === 'sealed')
     controls =
       button('reveal', '揭曉 · Reveal') +
@@ -405,7 +411,8 @@ function hostView() {
     board(s, page),
     '<span id="elapsed"></span>' + options + navigation + controls + button('full', '全螢幕'),
   )
-  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq })
+  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '' })
+  sound.sync(s)
   if ($('#delegate'))
     $('#delegate').onchange = (e) => {
       if (e.target.value === '') return
@@ -444,7 +451,7 @@ function hostView() {
     publish()
   })
   click('close', () => {
-    ask('確定立即收題？未送出的答案不計分。', closeRound)
+    ask(s.scene ? '確定略過這段演出？' : '確定立即收題？未送出的答案不計分。', closeRound)
   })
   click('void', () => {
     ask('取消這題並返還能力？', () => {
@@ -506,6 +513,7 @@ function hostView() {
   })
   function finish() {
     closing = true
+    sound.stop()
     clearTimeout(presenceTimer)
     clearCopy(roomKey)
     for (const c of peers.values()) send(c, { phase: 'finished' })
@@ -516,13 +524,20 @@ function hostView() {
     }, 450)
   }
   click('finish', () => ask('確認關閉房間？成績不會保存。', finish))
-  stageGraphics(s, game.duration - time(game), page)
+  if ($('#cinema')) runCinema(s, secondsPlayed)
+  else stageGraphics(s, game.duration - time(game), page)
 }
 function closeRound() {
   if (!seal(game)) return
   const k = game.r.kind
   // Leave a host-controlled break after cards for trimming, relay setup or declaring a double.
   if (k === 'intro' || k === 'offer') reveal(game)
+  if (k === 'scene') {
+    reveal(game)
+    // Timed questions always wait for the host to press Next.
+    if (!['solo', 'team'].includes(game.r.scene)) advance(game)
+    page = 0
+  }
   if (['watch', 'first', 'draft', 'paint', 'stake'].includes(k) && game.phase === 'sealed') {
     reveal(game)
     advance(game)
@@ -646,6 +661,7 @@ function accept(c) {
       send(c, playerState(p))
       return
     }
+    if (game.r.kind === 'offer') sound.picked()
     // A declared double changes the projector, unlike every other card.
     if (msg.type === 'use' && msg.value === 'double') {
       publish()
@@ -692,6 +708,7 @@ function watchPeer(current) {
   })
 }
 async function host(source) {
+  sound = soundDesk(recall('night-muted') === '1', secondsPlayed)
   app.innerHTML = '<h2>準備中 · Preparing…</h2>'
   try {
     await prepare(paintings.map((a) => a[0]))
@@ -797,6 +814,7 @@ async function startHost(source) {
     }
   }
   window.onpagehide = () => {
+    sound.stop()
     save()
     closing = true
     clearTimeout(presenceTimer)
@@ -834,7 +852,7 @@ function frame(inner, entrance = false) {
     (entrance ? '<div class="poster"><div>' + titleBlock + '</div>' + art + '</div>' : '') +
     inner +
     '</aside>'
-  click('rules', () => showRules(state?.kind, en, false, state?.kind ? state.scoringVersion || 1 : 4))
+  click('rules', () => showRules(scenes[state?.scene]?.chapter ?? state?.kind, en, false, state?.kind ? state.scoringVersion || 1 : 4))
   click('language', setLang)
 }
 function joinForm() {
@@ -1217,14 +1235,15 @@ function tick() {
             left) /
             60000,
         ) +
-        ' 分純作答'
+        ' 分（含演出）'
     if ($('#stage time')) {
       const seconds = locking && left > 5000 ? left - 5000 : left
       $('#stage time').textContent = game.phase === 'play' ? Math.ceil(seconds / 1000) + 's' : ''
     }
     if (locking && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止 · Closed'
     if (game.paused !== null) return
-    if (['intro', 'cube', 'art'].includes(game.r.kind)) stageGraphics(screen(game), ms, page)
+    sound.tick(left)
+    if (!game.r.scene && ['intro', 'cube', 'art'].includes(game.r.kind)) stageGraphics(screen(game), ms, page)
     if (game.r.kind === 'art' && game.phase === 'play' && Math.floor(ms / 2000) !== mediaLevel) {
       mediaLevel = Math.floor(ms / 2000)
       for (const [p, c] of peers)
@@ -1252,6 +1271,7 @@ function tick() {
   }
 }
 setInterval(tick, 80)
+document.addEventListener('click', () => sound?.unlock(), true)
 document.addEventListener('keydown', (e) => {
   if (
     !game ||

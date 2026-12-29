@@ -29,6 +29,7 @@ npm start
 
 開場用「玩法」的第一頁講勝負。先說每人可得 400 分，分隊後每人再加上所屬隊伍的得分，最多 500 分。等到個人榜再講選秀，抽卡題出現才講能力，最後公布暫定榜再解釋投入比例。完整規則見 [GAME.md](GAME.md)。
 
+- **投影演出**由主持電腦播放 35 秒開場、四段過場與 25 秒頒獎，手機只顯示提示。底列可切換聲音。按 P 暫停或繼續，片頭結束可重播。見[帶場口播稿](HOST.md#演出口播)。
 - **主持人**可在上一關結算時打開「玩法」預告下一關，投影同時顯示繁中及英文。遊戲中開啟會暫停，關閉後要另外按「繼續」。可用下拉選單切換 13 頁說明。
 - **玩家**可在自己手機看目前關卡的說明，保留草選，倒數照走。先確認誰的手機能送出，再一起討論。抽卡題有標記，答對的隊由隊長三選一，沒答對的隊隨機拿一張。「加倍」要在上一題揭曉後宣告。投影底部出現「隊可宣告加倍」時，主持人先問一聲再按下一步。
 - **調整時間**在關卡開始前按「縮減…1 題」並確認。保留抽卡、分散線索及私人題。縮題不改變關卡上限。已經開始的關卡只能在收題後、揭曉前取消有爭議的題目。
@@ -74,11 +75,13 @@ src/engine.js、draft.js    房間判定、分隊、計分、個人資料篩選
 questions.json、src/content.js   原稿與資料入口
 src/hans.js、deck.js、art/  雙語題庫、抽題、名畫與來源
 src/rules.js              投影和手機的分關玩法說明
+src/story.js、cinema.js、stage-art.js  雙語字幕、頒獎順序與投影動畫
+src/sound.js、audio/      主持端播放、原創配樂和音效
 src/views.js、graphics.js  投影與手機畫面、方塊、繪圖、馬賽克
 src/index.html、style.css  網站入口與響應式排版
 prototypes/v2/            主圖、共用舞台樣式與 17 幕離線樣機
 prototypes/night.html     舊星盤稿
-tests/                    規則與瀏覽器流程
+tests/                    規則與瀏覽器流程，show.mjs 驗證字幕、聲音、略過和回座
 build.js                  建置 dist 並附授權資料
 .github/claude-pr.js      辨識 Hans 從 Claude 發起的同庫主線提案，提示合併時核對署名
 .github/workflows/        分支檢查與手動發布工作流程
@@ -102,6 +105,8 @@ node tests/live.mjs 2 http://127.0.0.1:4173/ normal --local-signal --recover
 node tests/live.mjs 2 http://127.0.0.1:4173/ normal --local-signal --recover --backup
 node tests/live.mjs 8 http://127.0.0.1:4173/ normal --local-signal --recover --backup
 BASE_URL=http://127.0.0.1:4173/ node --test tests/resilience.mjs
+BASE_URL=http://127.0.0.1:4173/ node --test tests/show.mjs
+node tests/live.mjs 8 http://127.0.0.1:4173/ heavy --local-signal --play-scenes
 node tests/live.mjs 30 http://127.0.0.1:4173/ heavy --recover
 node tests/live.mjs 30 http://127.0.0.1:4173/ heavy --local-signal --recover
 ~~~
@@ -116,6 +121,8 @@ python3 -c 'import http.server as h, functools; h.ThreadingHTTPServer.request_qu
 node tests/live.mjs 30 http://127.0.0.1:4216/ heavy --local-signal --recover --backup
 node tests/live.mjs 30 http://127.0.0.1:4216/ normal --local-signal --recover --backup
 ~~~
+
+加上 `--play-scenes` 會等六段演出自然結束，檢查主持音軌、手機靜音、冠軍和結尾。預設略過演出，另驗略過後的場景。八人場搭配 `--local-signal --recover` 且未加 `--play-scenes` 時，在頒獎亮出第一筆名次後重整主持頁，對照重整前、復原後及略過後的結算。
 
 加上 `--backup` 會在大廳啟用本機備份並核對結束清除。加上 `--recover` 會讓所有玩家同時加入，在秘密任務與傳畫途中重整主持頁，核對已收答案、草稿、重連與排名。需要手動重試即判失敗。搭配 `--local-signal` 時會刻意中斷主持人和每五名玩家第一輪的配對。兩人本機復原測試另驗其他玩家回座時的鍵盤焦點、畫布保留、缺畫略過，以及名畫未作答時重整回座的揭曉畫面。
 

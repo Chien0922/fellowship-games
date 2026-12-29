@@ -1,3 +1,4 @@
+import { lengths } from '../src/story.js'
 import { sizes } from '../src/draft.js'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
@@ -5,14 +6,16 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { simulateSignaling, acceptPrompts, onlinePeers, socketCount } from './signaling.mjs'
 const n = Number(process.argv[2] || 2)
 const teamCount = sizes(n)[0]
+const sceneOrder = ['intro', 'solo', 'draft', 'team', 'final', 'podium']
 const base = process.argv[3] || 'http://127.0.0.1:4196/'
 const heavy = process.argv[4] === 'heavy'
 const localSignal = process.argv.includes('--local-signal')
+const playScenes = process.argv.includes('--play-scenes')
 const backup = process.argv.includes('--backup')
 const recover = process.argv.includes('--recover')
 const out =
   'output/live-' + n + (heavy ? '-heavy' : '') + (localSignal ? '-local' : '') + (recover ? '-recover' : '') +
-  (backup ? '-backup' : '')
+  (backup ? '-backup' : '') + (playScenes ? '-show' : '')
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({
   channel: process.env.CHANNEL || 'chrome',
@@ -25,6 +28,7 @@ const report = {
   base,
   errors: [],
   rounds: [],
+  scenes: [],
   cards: [],
   cardBreaks: 0,
   joins: 0,
@@ -38,7 +42,7 @@ const timeout = setTimeout(() => browser.close(), 360000)
 async function open(url, i) {
   const p = await browser.newPage({
     viewport: i ? { width: 375, height: 740 } : { width: 1366, height: 768 },
-    reducedMotion: 'reduce',
+    reducedMotion: playScenes ? 'no-preference' : 'reduce',
   })
   p.setDefaultTimeout(27000)
   await acceptPrompts(p)
@@ -59,6 +63,16 @@ async function open(url, i) {
       report.socketErrors = (report.socketErrors ?? 0) + 1
     })
   })
+  if (playScenes) {
+    await p.addInitScript(() => {
+      window.playback = []
+      const start = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.playback.push(this.buffer.duration)
+        return start.apply(this, args)
+      }
+    })
+  }
   await p.goto(url)
   return p
 }
@@ -162,16 +176,24 @@ try {
   for (let step = 0; step < 170 + n; step++) {
     const h = await p.evaluate(() => ({
       kind: document.querySelector('#stage')?.dataset.kind,
+      scene: document.querySelector('#stage')?.dataset.scene,
       phase: document.querySelector('#stage')?.dataset.phase,
       seq: document.querySelector('#stage')?.dataset.seq,
     }))
     if (!h.kind) throw Error('no round')
     if (h.phase === 'end') break
     report.rounds.push(h)
-    if (!seen.has(h.kind)) {
-      console.log(step, h.kind)
+    const showing = h.phase === 'play' && (h.kind === 'intro' || h.kind === 'scene')
+    if (showing) {
+      assert.equal(h.scene, sceneOrder[report.scenes.length])
+      assert.equal(h.kind, h.scene === 'intro' ? 'intro' : 'scene')
+      report.scenes.push(h.scene)
+    }
+    if (showing || !seen.has(h.kind)) {
+      const shot = showing && h.kind === 'scene' ? 'scene-' + h.scene : h.kind
+      console.log(step, shot)
       seen.add(h.kind)
-      await p.screenshot({ path: out + '/' + h.kind + '.png' })
+      await p.screenshot({ path: out + '/' + shot + '.png' })
     }
     if (h.phase === 'result') {
       if (h.kind === 'offer') {
@@ -213,6 +235,59 @@ try {
         }),
       ),
     )
+    if (showing) {
+      await Promise.all(
+        players.map(async (pl) => {
+          assert.equal(await pl.locator('#submit').count(), 0, h.scene)
+        }),
+      )
+      h.sent = 0
+      // Reload while the medals are on screen. The stored draw and final scores
+      // must survive both the restore and the transition to the score breakdown.
+      const settleCheck = recover && localSignal && !playScenes && n === 8 && h.scene === 'podium'
+      const settlement = () =>
+        p.evaluate(() => {
+          const saved = sessionStorage.getItem('chosen-night-host-v1')
+          const room = JSON.parse(saved.startsWith('chosen-night-backup-') ? localStorage.getItem(saved) : saved)
+          return room.players.map(({ score, mult, delta, bonus }) => [score, mult, delta, bonus])
+        })
+      if (settleCheck) {
+        await p.waitForSelector('.laureates bdi')
+        report.settlement = await settlement()
+        assert(report.settlement.some(([, mult]) => mult !== 1))
+        await reloadHost(h)
+        assert.deepEqual(await settlement(), report.settlement)
+        await p.waitForSelector('.laureates bdi')
+      }
+      if (playScenes) {
+        const at = Date.now()
+        const len = lengths[h.scene]
+        await p.waitForFunction((n) => window.playback.some((d) => Math.abs(d - n) < 0.1), len)
+        if (h.scene === 'podium') {
+          await p.waitForFunction(() => {
+            const title = document.querySelector('#headliner')
+            return title?.innerText.includes('1ST') && Number(getComputedStyle(title).opacity) === 1
+          })
+          report.champions = await p.locator('.laureates bdi').allInnerTexts()
+          await p.screenshot({ path: out + '/winner.png' })
+          await p.waitForFunction(() => document.querySelector('#story')?.innerText.includes('Next time'))
+          await p.screenshot({ path: out + '/epilogue.png' })
+        }
+        await p.waitForSelector('#stage[data-phase=play][data-seq="' + h.seq + '"]', {
+          state: 'detached',
+          timeout: 42000,
+        })
+        console.log('aired', h.scene, Date.now() - at)
+        assert(Math.abs(Date.now() - at - len * 1000) < 2300)
+      } else await click(p, '#close')
+      const next = { draft: 'rank', final: 'standings', podium: 'reveal' }[h.scene] ?? h.kind
+      await p.waitForSelector('#stage[data-kind="' + next + '"][data-phase=result]')
+      if (settleCheck) {
+        assert.deepEqual(await settlement(), report.settlement)
+        console.log('podium scores unchanged after reload and reveal', n)
+      }
+      continue
+    }
     if (recover && localSignal && n === 2 && h.kind === 'cube' && !report.editor) {
       await players[0].fill('#value', '12')
       await join(players[1], 1, true)
@@ -423,6 +498,7 @@ try {
     if (h.kind !== 'draft' && (await p.locator('#close').count())) await click(p, '#close')
     await save()
   }
+  assert.deepEqual(report.scenes, sceneOrder)
   await Promise.all(players.map((pl) => pl.waitForSelector('form[data-kind=end]')))
   const lists = await Promise.all(players.map((pl) => pl.locator('.ranks div').allInnerTexts()))
   assert.equal(lists[0].length, n)
@@ -442,6 +518,11 @@ try {
       rows.map((r) => [...r.firstChild.textContent.split('　'), r.lastChild.textContent]),
     )
   assert.deepEqual(projected, phone)
+  if (playScenes) {
+    const winners = projected.filter(([rank]) => Number(rank) === 1).map(([, name]) => name)
+    assert.deepEqual(report.champions.sort(), winners.sort())
+    for (const pl of players) assert.equal(await pl.evaluate(() => window.playback.length), 0)
+  }
   report.compared = projected.length
   for (const [index, [rank, , score]] of projected.entries()) {
     assert.equal(Number(rank), 1 + projected.filter(([, , pts]) => Number(pts) > Number(score)).length)

@@ -92,6 +92,9 @@ test('倒數停在存檔時間，同一回執不重複收件，取消題保留�
   seal(g)
   reveal(g)
   advance(g)
+  assert.equal(g.r.scene, 'solo')
+  assert(seal(g) && reveal(g) && advance(g))
+  assert.equal(g.r.kind, 'cube')
   g = decodeRoom(save(g)).game
   assert.equal(g.r, g.plan[g.pos])
   pause(g)

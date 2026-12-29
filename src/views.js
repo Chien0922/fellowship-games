@@ -1,3 +1,5 @@
+import { cinema } from './cinema.js'
+import { scenes } from './story.js'
 import { cards as cardText, refs } from './deck.js'
 import { teamName } from './draft.js'
 import { picture, cubes, pixel } from './graphics.js'
@@ -190,6 +192,7 @@ export function board(s, page = 0) {
   const k = s.kind,
     result = s.phase === 'result',
     q = prompt(s)
+  if (s.scene && (k === 'scene' || !result)) return cinema(s)
   if (k === 'intro' && result)
     return (
       '<div class="poster"><div>' +
@@ -453,7 +456,7 @@ export function mobile(s, lang, d) {
   const profile = s.mine
   let content =
     '<small>' +
-    local(titles[k]) +
+    local(scenes[s.scene]?.title ?? titles[k]) +
     '　·　' +
     (profile.team >= 0 ? esc(teamName(profile.team)) + '　' : '') +
     esc(profile.name) +
@@ -471,6 +474,7 @@ export function mobile(s, lang, d) {
     )
   }
   if (s.paused) return content + line(['主持人暫停中', 'Paused by host'])
+  if (s.scene) return content + h(['請看大螢幕', 'Watch the big screen'])
   if (s.skipped)
     return content + line(['本隊略過這輪傳畫，得 0 分。', 'Your team skipped this relay and scored 0.']) + doubleAction()
   if (s.void) return content + line(['本題已取消', 'Question voided']) + doubleAction()

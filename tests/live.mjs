@@ -87,7 +87,7 @@ async function join(pl, i, reload = false) {
     await pl.fill('[name=nick]', 'Demo' + i)
     await pl.selectOption('[name=gender]', i % 3 === 1 ? 'f' : 'm')
   }
-  await pl.click('form button')
+  await pl.click('form .cta')
   const target = reload ? 'form[data-kind]' : '#lobby'
   await pl.waitForSelector(target + ',#again', { timeout: 97000 })
   if (await pl.locator('#again').count()) {
@@ -99,7 +99,7 @@ async function join(pl, i, reload = false) {
     await pl.click('#again')
     await pl.fill('[name=nick]', 'Demo' + i)
     await pl.selectOption('[name=gender]', i % 3 === 1 ? 'f' : 'm')
-    await pl.click('form button')
+    await pl.click('form .cta')
   }
   await pl.waitForSelector(target)
   if (!reload) {

@@ -1,4 +1,5 @@
 import { runCinema } from './cinema.js'
+import { animals, colors, looks, validLook, lookOf, face, cheers } from './looks.js'
 import { soundDesk } from './sound.js'
 import { scenes } from './story.js'
 import { showRules } from './rules.js'
@@ -30,7 +31,7 @@ import {
 import { privatePack, art as paintings } from './deck.js'
 import { sizes, teamName } from './draft.js'
 import { prepare, picture, pixel } from './graphics.js'
-import { $, esc, art, emblem, mark, titleBlock, board, mobile, stageGraphics, pageCount, icons, titles } from './views.js'
+import { $, esc, art, emblem, mark, titleBlock, board, mobile, cheerBar, stageGraphics, pageCount, icons, titles } from './views.js'
 
 const app = $('#app'),
   prefix = 'chosen-night-v2-',
@@ -259,9 +260,10 @@ function hostRules() {
     publish()
   }
   const kind = game?.scoringVersion >= 5 && game.r.kind === 'intro' ? 'intro' : scenes[game?.r.scene]?.chapter ?? game?.r.kind
+  const upcoming = game?.plan.slice(nextIndex(game)).find((r) => r.kind !== 'board')
   const next =
     game?.phase === 'result' && !['rank', 'draft', 'end'].includes(kind)
-      ? (scenes[game.plan[nextIndex(game)]?.scene]?.chapter ?? game.plan[nextIndex(game)]?.kind)
+      ? (scenes[upcoming?.scene]?.chapter ?? upcoming?.kind)
       : null
   showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 5)
 }
@@ -284,9 +286,14 @@ function shell(body, { left = '', tools = '', main = '', menu = '', note = '' })
     '</div><div class="tools">' + tools +
     '</div><button type="button" id="options" aria-expanded="false" aria-controls="menu"><i aria-hidden="true"></i>選項<small>Options</small></button>' +
     '<div id="menu" hidden><p>' + note + '</p><p>空白鍵 主要按鈕 · Space　P 暫停 · Pause</p>' + menu +
-    button('rules', '玩法 · Rules') + button('full', '全螢幕 · Fullscreen') + button('sound', '聲音') + '</div></footer>'
+    button('rules', '玩法 · Rules') + button('full', '全螢幕 · Fullscreen') + button('sound', '聲音') +
+    button('react', cheersOn ? '玩家表情 開' : '玩家表情 關') + '</div></footer>'
   sound.bind((off) => remember('night-muted', off ? '1' : null))
   click('options', () => showMenu(!menuOpen, true))
+  click('react', () => {
+    cheersOn = !cheersOn
+    $('#react').textContent = cheersOn ? '玩家表情 開' : '玩家表情 關'
+  })
   showMenu(menuOpen)
 }
 // Capture runs before the item redraws the bar, so the new menu starts closed.
@@ -298,6 +305,42 @@ document.addEventListener(
   },
   true,
 )
+const greeted = new Set()
+function crowd() {
+  const here = connected()
+  const html = here
+    .map((p) => {
+      const fresh = !greeted.has(p)
+      greeted.add(p)
+      return '<bdi class="named' + (fresh ? ' fresh' : '') + '"' + face(lookOf(p)) + '>' + esc(p.name) + '</bdi>'
+    })
+    .join('')
+  return here.length ? '<div class="crowd" data-size="' + (here.length > 24 ? 's' : here.length > 12 ? 'm' : 'l') + '">' + html + '</div>' : ''
+}
+// Reactions live outside #app, which is redrawn with every update.
+let cheersOn = true
+const cheered = new WeakMap()
+function showCheer(p, value) {
+  const now = performance.now()
+  if (!cheersOn || !Number.isInteger(value) || !cheers[value] || now - (cheered.get(p) ?? -Infinity) < 350) return
+  cheered.set(p, now)
+  let layer = $('#cheers')
+  if (!layer) {
+    layer = document.createElement('div')
+    layer.id = 'cheers'
+    layer.setAttribute('aria-hidden', 'true')
+    document.body.append(layer)
+  }
+  if (layer.childElementCount >= 36) return
+  const el = document.createElement('div')
+  el.style.left = 3 + Math.random() * 90 + '%'
+  el.textContent = cheers[value]
+  const name = document.createElement('small')
+  name.textContent = p.name
+  el.append(name)
+  layer.append(el)
+  setTimeout(() => el.remove(), 2800)
+}
 function lobby() {
   const n = connected().length
   const missing = absent()
@@ -316,7 +359,7 @@ function lobby() {
       '</a><img alt="QR" class="qr" src="' +
       qr +
       '"></div></div>' +
-      art +
+      '<div class="stage-art">' + art + crowd() + '</div>' +
       (missing.length
         ? '<aside class="absent"><strong>等候回座 · Offline</strong>' +
           missing.map((name) => '<bdi>' + esc(name) + '</bdi>').join('') +
@@ -750,7 +793,7 @@ function accept(c) {
       if (match && seats.get(match) !== msg.seat) return reject()
       if (match?.left) return reject('REMOVED')
       if (!match) {
-        const newcomer = { name, gender: msg.gender }
+        const newcomer = { name, gender: msg.gender, look: validLook(msg.look) ? msg.look : (players.length * 25) % looks }
         if (game) {
           const reason = addLatePlayer(game, newcomer)
           if (reason) return reject(reason)
@@ -764,6 +807,7 @@ function accept(c) {
       } else {
         p = match
         if (!game) p.gender = msg.gender
+        if (validLook(msg.look)) p.look = msg.look
       }
       clearTimeout(timeout)
       const old = peers.get(p)
@@ -777,7 +821,7 @@ function accept(c) {
       // Save the new seat before acknowledging it. Refresh the draft controls
       // synchronously so the host cannot confirm a count from the previous roster.
       if (!match) save()
-      send(c, { phase: 'seat', seat: seats.get(p), probes: true, heartbeat: unanswered.has(c) })
+      send(c, { phase: 'seat', seat: seats.get(p), probes: true, cheers: true, heartbeat: unanswered.has(c) })
       if (!match && game?.r.kind === 'rank') publish()
       else presence()
       return
@@ -785,6 +829,7 @@ function accept(c) {
     if (peers.get(p) !== c || msg.room !== code) return
     if (unanswered.has(c)) unanswered.set(c, 0)
     if (msg.kind === 'alive') return
+    if (msg.kind === 'cheer') return showCheer(p, msg.value)
     if (msg.kind === 'probe') {
       const stale = game && msg.revision !== lastSent.get(c)
       if (msg.refresh === true || stale)
@@ -827,7 +872,7 @@ function accept(c) {
     if (strip && game.phase === 'play') {
       const total = screen(game).total
       strip.textContent = '已收 / Received　' + game.answers.size + ' / ' + total
-      $('#stage .gauge')?.style.setProperty('--p', game.answers.size / Math.max(1, total))
+      for (const id of game.answers.keys()) $('#stage .crew [data-who="' + id + '"]')?.classList.add('done')
     }
   })
 }
@@ -977,6 +1022,9 @@ async function startHost(source) {
   return true
 }
 let nick = '',
+  look = Math.floor(Math.random() * looks),
+  canCheer = false,
+  lastCheer = 0,
   gender = '',
   state,
   draft,
@@ -1009,8 +1057,10 @@ function frame(inner, entrance = false) {
 function joinForm() {
   nick = nick || recall('night-name-' + code) || ''
   gender = gender || recall('night-gender-' + code) || ''
+  if (validLook(Number(recall('night-look') ?? NaN))) look = Number(recall('night-look'))
   frame(
-    '<form><label>' +
+    '<form><div class="pick-look"><i id="face" class="named face"' + face(look) + '></i>' +
+      button('nextAnimal', tr('換動物', 'Animal')) + button('nextColor', tr('換顏色', 'Colour')) + '</div><label>' +
       tr('房號', 'Room code') +
       '<input name="room" required maxlength="6" value="' +
       code +
@@ -1036,6 +1086,14 @@ function joinForm() {
   )
   const f = $('form')
   f.nick.value = nick
+  const turnLook = (animal, colour) => {
+    const n = animals.length
+    look = ((look + animal) % n) + n * ((Math.floor(look / n) + colour) % colors.length)
+    remember('night-look', String(look))
+    $('#face').outerHTML = '<i id="face" class="named face"' + face(look) + '></i>'
+  }
+  click('nextAnimal', () => turnLook(1, 0))
+  click('nextColor', () => turnLook(0, 1))
   f.gender.value = gender
   f.nick.oninput = () => (nick = f.nick.value)
   f.gender.onchange = () => (gender = f.gender.value)
@@ -1172,7 +1230,7 @@ function connect() {
           clearTimeout(limit)
           limit = setTimeout(retry, Math.min(15000, until - Date.now()))
         }
-        send(c, { kind: 'hello', name: nick, gender, room: code, seat, heartbeat: true })
+        send(c, { kind: 'hello', name: nick, gender, look, room: code, seat, heartbeat: true })
       })
       c.on('error', retry)
       c.on('close', retry)
@@ -1193,6 +1251,7 @@ function connect() {
         if (s.phase === 'seat' && typeof s.seat === 'string') {
           if (joined) return
           joined = true
+          canCheer = s.cheers === true
           lastReply = s.heartbeat === true ? performance.now() : Infinity
           if (s.probes)
             health = watchChannel((refresh) => {
@@ -1202,6 +1261,7 @@ function connect() {
           remember(key, seat)
           remember('night-name-' + code, nick)
           remember('night-gender-' + code, gender)
+          remember('night-look', String(look))
           return
         }
         if (!joined) return
@@ -1312,10 +1372,22 @@ function deliver(attempt = 0) {
   if (!sendToHost(pending)) return
   ackTimer = setTimeout(() => deliver(attempt + 1), 2500)
 }
+// Only when there is nothing to answer, so a stray tap never competes with a submission.
+const answering = (html) => /id="(?:submit|freeze|value)"/.test(html)
+function bindCheers() {
+  for (const b of document.querySelectorAll('[data-cheer]'))
+    b.onclick = () => {
+      const now = performance.now()
+      if (now - lastCheer < 400 || !readyToSend) return
+      lastCheer = now
+      sendToHost({ kind: 'cheer', room: code, value: Number(b.dataset.cheer) })
+      buzz(12)
+    }
+}
 function drawMobile() {
   if (state.phase === 'lobby') {
     frame(
-      '<form><h2>' +
+      '<form><h2 class="named"' + face(look) + '>' +
         esc(nick) +
         '</h2><div id="lobby">' +
         code +
@@ -1325,9 +1397,10 @@ function drawMobile() {
         tr('人已加入', 'joined') +
         '</div><p class="hold" data-icon="wait">' +
         tr('請保持此分頁開啟，等候主持人開始。', 'Keep this tab open and wait for the host.') +
-        '</p></form>',
+        '</p>' + (canCheer ? cheerBar : '') + '</form>',
       true,
     )
+    bindCheers()
     return
   }
   const s = state
@@ -1354,8 +1427,9 @@ function drawMobile() {
       content +
       '<p id="feedback" role="alert">' +
       esc(feedback) +
-      '</p></form>',
+      '</p>' + (canCheer && !s.paused && !pending && !answering(content) ? cheerBar : '') + '</form>',
   )
+  bindCheers()
   const form = $('form')
   const fresh = was?.seq !== String(s.seq) || was?.phase !== s.phase || was?.brief !== String(!!s.brief)
   if (fresh) form.classList.add('enter')

@@ -2,6 +2,7 @@ import { cinema } from './cinema.js'
 import { scenes } from './story.js'
 import { cards as cardText, shortCards, scriptureLinks } from './deck.js'
 import { teamName } from './draft.js'
+import { face, lookOf, cheers } from './looks.js'
 import { picture, cubes, pixel } from './graphics.js'
 export const esc = (x) =>
   String(x ?? '').replace(
@@ -32,6 +33,7 @@ export const titles = {
   memory: ['記憶作答', 'Recall'],
   first: ['席位爭奪', 'Limited seats'],
   port: ['改選或留下', 'Switch or stay'],
+  board: ['目前戰況', 'Scoreboard'],
   rank: ['個人排名', 'Individual standings'],
   draft: ['隊長選秀', 'Team draft'],
   teams: ['隊伍就位', 'Meet your team'],
@@ -74,7 +76,7 @@ const table = (s, picking) =>
   '<div class="roster" style="--cols:' + (s.teams.length > 5 ? Math.ceil(s.teams.length / 2) : s.teams.length) +
   '" data-rows="' + (s.teams.length > 5 ? 2 : 1) + '">' +
   s.teams.map((t) => '<div' + (picking === t.id ? ' class="now"' : '') + '><b>' + teamName(t.id) + '</b>' +
-    t.ids.map((id) => '<bdi>' + esc(s.players.find((p) => p.id === id)?.name) + '</bdi>').join('') +
+    t.ids.map((id) => s.players.find((p) => p.id === id)).map((p) => '<bdi class="named"' + face(lookOf(p)) + '>' + esc(p?.name) + '</bdi>').join('') +
     '</div>').join('') +
   '</div>'
 const card = '<i class="card">' + emblem + '</i>'
@@ -282,6 +284,51 @@ const briefing = (s) => {
     b.visual + (b.example ? '<p class="example">' + bi(b.example) + '</p>' : '') + '</div>'
   )
 }
+// Everyone starts where they stood last time, then slides to the new place.
+function moves(s, page) {
+  const gained = (p) => p.score - (p.was?.[1] ?? 0)
+  const climbed = (p) => (p.was ? p.was[0] - p.rank : 0)
+  const best = (f) => {
+    const top = Math.max(...s.players.map(f))
+    return { top, who: s.players.filter((p) => f(p) === top) }
+  }
+  const call = ({ who }) => (who.length > 3 ? [who.length + ' 人', who.length + ' players'] : [0, 1].map((i) => who.map((p) => p.name).join(['、', ', '][i])))
+  const climb = best(climbed), haul = best(gained)
+  const title =
+    climb.top > 0
+      ? [0, 1].map((i) => [call(climb)[0] + ' 往上衝 ' + climb.top + ' 名！', call(climb)[1] + ' up ' + climb.top + '!'][i])
+      : haul.top > 0
+        ? [call(haul)[0] + ' 這關拿最多，+' + haul.top, call(haul)[1] + ' scored the most, +' + haul.top]
+        : ['名次沒有變動。', 'No change this time.']
+  const old = [...s.players].sort((a, b) => (a.was?.[0] ?? 99) - (b.was?.[0] ?? 99))
+  return (
+    heading(title) +
+    '<div class="moves">' +
+    s.players
+      .slice(page * 10, page * 10 + 10)
+      .map((p, i) => {
+        const from = p.was ? Math.max(-10, Math.min(10, old.indexOf(p) - (page * 10 + i))) : 0
+        const up = climbed(p)
+        return (
+          '<div class="r' + p.rank + '" style="--from:' + from + '"><b>' + p.rank + '</b><span class="named"' + face(lookOf(p)) + '>' + esc(p.name) + '</span>' +
+          (up ? '<i class="' + (up > 0 ? 'up' : 'down') + '">' + (up > 0 ? '▲' : '▼') + Math.abs(up) + '</i>' : '') +
+          (gained(p) > 0 ? '<em>+' + gained(p) + '</em>' : '') + '<strong>' + p.score + '</strong></div>'
+        )
+      })
+      .join('') +
+    '</div>'
+  )
+}
+const crew = (list) =>
+  '<div class="crew" data-size="' + (list.length > 24 ? 's' : list.length > 12 ? 'm' : 'l') + '">' +
+  list
+    .map((c) =>
+      c.team
+        ? '<i data-who="' + c.id + '" class="' + (c.done ? 'done' : '') + '">' + teamName(c.id) + '</i>'
+        : '<i data-who="' + c.id + '" class="named ' + (c.done ? 'done' : '') + (c.online ? '' : ' away') + '"' + face(c.look) + ' title="' + esc(c.name) + '"></i>',
+    )
+    .join('') +
+  '</div>'
 export function board(s, page = 0) {
   const k = s.kind,
     result = s.phase === 'result',
@@ -309,6 +356,7 @@ export function board(s, page = 0) {
   let body = heading(q)
   if (s.brief) body = briefing(s)
   else if (s.void) body = heading(['本題已取消，能力已退還', 'Question voided. Cards refunded.'])
+  else if (k === 'board') body = moves(s, page)
   else if (rankKinds.includes(k)) {
     body =
       '<div class="places">' +
@@ -319,7 +367,7 @@ export function board(s, page = 0) {
             '<div class="r' + p.rank + '" style="--fill:' +
             Math.max(0, p.score) / Math.max(1, ...s.players.map((q) => q.score)) + '"><b>' +
             p.rank +
-            '</b><span>' +
+            '</b><span class="named"' + face(lookOf(p)) + '>' +
             esc(p.name) +
             '</span>' +
             (k === 'rank' && !p.online ? '<small class="offline">待回座 · Offline</small>' : '') +
@@ -468,9 +516,7 @@ export function board(s, page = 0) {
     '<div class="strip"><span>' +
     label +
     '</span>' +
-    (s.phase === 'play' && s.total && !s.paused
-      ? '<i class="gauge" style="--p:' + s.received / s.total + '"></i>'
-      : '') +
+    (s.crew && !s.paused ? crew(s.crew) : '') +
     (double.length ? '<strong class="double">' + double.join('　') + '</strong>' : '') +
     '<span>在線 / Online ' +
     s.online +
@@ -521,7 +567,7 @@ export function stageGraphics(s, ms, page) {
 }
 export function pageCount(s) {
   if (s.chains) return s.chains.length
-  if (rankKinds.includes(s.kind)) return Math.ceil(s.players.length / 10)
+  if (s.kind === 'board' || rankKinds.includes(s.kind)) return Math.ceil(s.players.length / 10)
   return 1
 }
 // One short question per choice. The rules were already explained on the projector.
@@ -533,6 +579,8 @@ const ask = {
   offer: ['選一張卡', 'Pick a card'],
   stake: ['投入多少？', 'How much to stake?'],
 }
+// Anyone without an action can react. The projector shows it, the game ignores it.
+export const cheerBar = '<div class="cheers" role="group" aria-label="表情 · React">' + cheers.map((c, i) => '<button type="button" data-cheer="' + i + '">' + c + '</button>').join('') + '</div>'
 export function mobile(s, lang, d) {
   const k = s.kind
   const legacy = (s.scoringVersion ?? 1) === 1
@@ -567,16 +615,16 @@ export function mobile(s, lang, d) {
       '">' +
       items
         .map(
-          ({ v, label, note, off }, i) =>
+          ({ v, label, note, off, look }, i) =>
             '<button type="button" data-i="' +
             i +
             '" class="option" aria-pressed="' +
             d.selection.includes(v) +
             '" ' +
             (off ? 'disabled' : '') +
-            '><b>' +
-            (letters[i] ?? i + 1) +
-            '</b><span>' +
+            '>' +
+            (look === undefined ? '<b>' + (letters[i] ?? i + 1) + '</b>' : '<b class="named"' + face(look) + '></b>') +
+            '<span>' +
             esc(label) +
             (note ? '<em>' + esc(note) + '</em>' : '') +
             '</span></button>',
@@ -589,6 +637,7 @@ export function mobile(s, lang, d) {
   const turn = s.can && !s.done && !s.paused && s.phase === 'play' && !s.waiting
   let content =
     '<div class="hud">' +
+    '<i class="named face"' + face(lookOf(profile)) + '></i>' +
     (profile.team >= 0 ? '<b class="team">' + esc(teamName(profile.team)) + '</b>' : '') +
     '<span class="who"><strong>' + esc(profile.name) + '</strong><small>' +
     local(scenes[s.scene]?.title ?? titles[k]) + (s.round ? ' ' + esc(s.round) : '') +
@@ -663,9 +712,9 @@ export function mobile(s, lang, d) {
           (p) =>
             '<div class="r' + Number(p.rank) + (p === me ? ' me' : '') + '"><span>' +
             Number(p.rank) +
-            '　' +
+            '　<bdi class="named"' + face(lookOf(p)) + '>' +
             esc(p.name) +
-            '</span><b>' +
+            '</bdi></span><b>' +
             Number(p.score) +
             '</b></div>',
         )
@@ -679,7 +728,7 @@ export function mobile(s, lang, d) {
       '<div class="crest" aria-hidden="true">' + esc(teamName(profile.team)) + '</div>' +
       h(['你在 ' + teamName(profile.team) + ' 隊', 'You are on team ' + teamName(profile.team)]) +
       '<p>' + t('隊長排第一位，請和隊員坐在一起。', 'Captain listed first. Sit with your team.') + '</p><ul class="mates">' +
-      s.teams[profile.team].ids.map((i) => '<li' + (i === profile.id ? ' class="me"' : '') + '>' + esc(namesById(i)) + '</li>').join('') +
+      s.teams[profile.team].ids.map((i) => '<li' + (i === profile.id ? ' class="me"' : '') + '><bdi class="named"' + face(lookOf(s.players.find((p) => p.id === i))) + '>' + esc(namesById(i)) + '</bdi></li>').join('') +
       '</ul>'
     )
   if (s.phase === 'result') {
@@ -908,6 +957,7 @@ export function mobile(s, lang, d) {
     items = s.free.map((i) => ({
       ...plain(i, namesById(i), s.legal.includes(i) ? '' : t('比例限制', 'Balance limit')),
       off: !s.legal.includes(i),
+      look: lookOf(s.players.find((p) => p.id === i)),
     }))
   if (k === 'offer') items = s.offer.map((key) => plain(key, shortCards[key][+lang], shortCards[key][2 + lang]))
   if (s.options) items = s.options.map((a, i) => ({ ...plain(i, a[+lang]), off: s.disabled?.includes(i) }))

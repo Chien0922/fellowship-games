@@ -66,7 +66,7 @@ async function room(t, offerFault) {
     await p.goto(invitation)
     await p.fill('[name=nick]', name)
     await p.selectOption('[name=gender]', 'f')
-    await p.click('form button')
+    await p.click('form .cta')
     await p.waitForSelector(target)
     return p
   }
@@ -90,7 +90,7 @@ test('首次入房未收到回覆就重整，原分頁可取回同一席', async
   const enter = async () => {
     await p.fill('[name=nick]', 'Retry')
     await p.selectOption('[name=gender]', 'm')
-    await p.click('form button')
+    await p.click('form .cta')
   }
   await enter()
   await host.getByText(/1 人已加入/).waitFor()
@@ -131,11 +131,11 @@ test('大廳滿 40 席時，拒絕新人並保留離線玩家的回座資格', a
   await newcomer.goto(invitation)
   await newcomer.fill('[name=nick]', 'New')
   await newcomer.selectOption('[name=gender]', 'f')
-  await newcomer.click('form button')
+  await newcomer.click('form .cta')
   await newcomer.waitForSelector('#lobby, #again')
   assert.match(await newcomer.innerText('#app'), /房間已滿/)
   await first.goto(invitation)
-  await first.click('form button')
+  await first.click('form .cta')
   await first.waitForSelector('#lobby')
   assert.match(await host.innerText('.join'), /1 人已加入 .*待回座 39/)
 })
@@ -570,7 +570,7 @@ test('選秀前列出待回座暱稱，排除前顯示實際人數與隊數，�
   // Even the same offline name can represent a different draft after two changes.
   await host.click('#next')
   await waiting.goto(url)
-  await waiting.click('form button')
+  await waiting.click('form .cta')
   await host.waitForSelector('#drop', { state: 'detached' })
   await waiting.evaluate(() => window.links.forEach((link) => link.close()))
   await waiting.goto('about:blank')
@@ -579,7 +579,7 @@ test('選秀前列出待回座暱稱，排除前顯示實際人數與隊數，�
   assert.equal(await host.getAttribute('#stage', 'data-kind'), 'rank')
   assert.equal(await host.isChecked('#drop'), false)
   await waiting.goto(url)
-  await waiting.click('form button')
+  await waiting.click('form .cta')
   await host.getByText('在線 / Online 8 / 8', { exact: true }).waitFor()
   assert.equal(await host.locator('#drop, .offline').count(), 0)
   assert.equal(await host.inputValue('#size'), '2')

@@ -218,7 +218,7 @@ test('精簡房只有五個計分關卡，舊房復原仍保留原賽程', () =>
   const g = engine.createNight(Array.from({ length: 8 }, (_, i) => person(i)), [], () => 0)
   const kinds = g.plan.map((r) => r.kind)
   assert.deepEqual([...new Set(kinds)], [
-    'intro', 'side', 'scene', 'cube', 'first', 'port', 'rank', 'bible', 'offer', 'art',
+    'intro', 'side', 'board', 'scene', 'cube', 'first', 'port', 'rank', 'bible', 'offer', 'art',
     'standings', 'stake', 'reveal', 'end',
   ])
   assert.deepEqual(g.plan.filter((r) => r.kind === 'side').map((r) => r.seconds), [30, 20, 20, 20, 20])

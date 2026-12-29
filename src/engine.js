@@ -2,6 +2,7 @@ import { lengths, winners } from './story.js'
 import { shuffle, validDrawing } from './game.js'
 import { roundDeck, paintings, words, cards, refs } from './deck.js'
 import { assign, captains, turn, sizes } from './draft.js'
+import { lookOf } from './looks.js'
 const random = (a) => a[Math.floor(Math.random() * a.length)]
 const sum = (a) => a.reduce((a, b) => a + b, 0)
 const range = (n) => Array.from({ length: n }, (_, i) => i)
@@ -67,7 +68,10 @@ export function create(players, extra = [], clock = () => performance.now(), sco
   show('intro')
   const short = scoringVersion >= 5
   const deck = roundDeck(extra)
-  if (short) deck.side.forEach((q, i) => add('side', i === 0 ? 30 : 20, q))
+  if (short) {
+    deck.side.forEach((q, i) => add('side', i === 0 ? 30 : 20, q))
+    add('board', 0)
+  }
   else add('mission', 30)
   show('solo')
   ;[20, 25, 30, 30].forEach((sec, i) => {
@@ -76,6 +80,7 @@ export function create(players, extra = [], clock = () => performance.now(), sco
     heights[Math.floor(heights.length / 2)] = i + 2
     add('cube', sec, { heights, key: sum(heights), hide: i === 3 })
   })
+  if (short) add('board', 0)
   if (!short) for (const q of deck.side) add('side', 20, q)
   for (let i = 0; !short && i < 4; i++) {
     const grid = shuffle(range(12)).slice(0, 9)
@@ -249,6 +254,11 @@ function begin(g, r) {
     g.initial = new Map()
   }
   if (kind === 'standings') for (const p of members(g)) p.base = p.score
+  if (['board', 'rank', 'standings'].includes(kind)) {
+    // Keep the last standings the room saw, so the next ones can show who moved.
+    g.before = g.seen ?? {}
+    g.seen = Object.fromEntries(members(g).map((p) => [p.id, [rank(members(g), p), p.score]]))
+  }
   if (kind === 'offer')
     for (const t of g.teams)
       t.offer = t.canDraw ? roll(g, t, r.batch) : []
@@ -339,7 +349,7 @@ export function advance(g, k, drop = false, skipShort = false) {
 export function trimTarget(g) {
   if (g.phase !== 'result' || g.r.kind === 'rank' || g.r.kind === 'draft') return null
   let at = nextIndex(g)
-  if (g.plan[at]?.kind === 'scene') at++
+  while (['scene', 'board'].includes(g.plan[at]?.kind)) at++
   const next = g.plan[at]?.kind
   if (!['cube', 'side', 'watch', 'first', 'bible', 'art', 'mix'].includes(next)) return null
   const kind = { watch: 'memory', first: 'port' }[next] ?? next
@@ -751,7 +761,7 @@ export function screen(g, id = null, saveReserve) {
     seq: g.seq,
     // Older phones already display a read-only screen for intro. Keep the new
     // scene identifier separate so a cached client never sees an unknown kind.
-    kind: !host && k === 'scene' ? 'intro' : k,
+    kind: host ? k : ({ scene: 'intro', board: 'rank' }[k] ?? k),
     duration: g.duration,
     left: time(g),
     paused: g.paused !== null,
@@ -782,6 +792,15 @@ export function screen(g, id = null, saveReserve) {
             : g.phase === 'play' && !['watch', 'intro', 'scene'].includes(k)
               ? members(g).filter((q) => !waiting(g, q)).length
               : 0
+    // Who has answered, never what they chose.
+    if (g.phase === 'play' && out.total && k !== 'draft')
+      out.crew = group(g)
+        ? g.teams
+            .filter((t) => (relay ? !t.skipped : k !== 'offer' || t.canDraw))
+            .map((t) => ({ id: t.id, team: true, done: g.answers.has(t.id) }))
+        : members(g)
+            .filter((q) => (k === 'port' ? g.initial.has(q.id) : !waiting(g, q)))
+            .map((q) => ({ id: q.id, name: q.name, look: lookOf(q), done: g.answers.has(q.id), online: q.online }))
     if (k === 'rank' || k === 'teams')
       out.minority = Math.min(...['m', 'f'].map((v) => members(g).filter((p) => p.gender === v).length))
     // The projector announces a double so the host can wait and the room can watch.
@@ -796,7 +815,7 @@ export function screen(g, id = null, saveReserve) {
       const next = g.plan[g.pos + (p.waitThrough - g.seq) + 1]
       out.waiting = next?.scene === 'draft' || next?.kind === 'rank' ? 'draft' : 'round'
     }
-    out.mine = { id, name: p.name, score: r.scene === 'podium' ? p.base : p.score, team: p.team }
+    out.mine = { id, name: p.name, look: lookOf(p), score: r.scene === 'podium' ? p.base : p.score, team: p.team }
     if (p.mission !== undefined)
       out.mine.mission =
         typeof p.mission === 'number'
@@ -823,7 +842,7 @@ export function screen(g, id = null, saveReserve) {
         out.peek = r.options.map((_, i) => [...g.answers].filter(([id, v]) => id !== t.id && v === i).length)
     }
   }
-  if (['rank', 'teams', 'draft', 'standings', 'end', 'reveal'].includes(k)) {
+  if (['board', 'rank', 'teams', 'draft', 'standings', 'end', 'reveal'].includes(k)) {
     out.players = members(g)
       .map((q) => ({
         id: q.id,
@@ -832,6 +851,8 @@ export function screen(g, id = null, saveReserve) {
         online: q.online,
         team: q.team,
         rank: rank(members(g), q),
+        look: lookOf(q),
+        ...(['board', 'rank', 'standings'].includes(k) && g.before?.[q.id] ? { was: g.before[q.id] } : {}),
         ...(k === 'reveal' || k === 'end' ? { base: q.base, delta: q.delta, bonus: q.bonus } : {}),
       }))
       .sort((a, b) => a.rank - b.rank)

@@ -93,7 +93,7 @@ async function show(t, failAudio = false, missingTrack = false) {
     if (en) await phone.click('#language')
     await phone.fill('[name=nick]', en ? 'Two' : 'One')
     await phone.selectOption('[name=gender]', en ? 'f' : 'm')
-    await phone.click('form button')
+    await phone.click('form .cta')
     await phone.waitForSelector('#lobby')
     return phone
   }

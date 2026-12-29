@@ -35,7 +35,7 @@ async function join(code, nick, width, block = false) {
   await p.fill('[name=room]', code)
   await p.fill('[name=nick]', nick)
   await p.selectOption('select', 'f')
-  await p.click('form button')
+  await p.click('form .cta')
   return p
 }
 try {
@@ -86,7 +86,7 @@ try {
   const late = await join(a.code, 'Late', 390)
   await late.waitForSelector('form[data-kind=intro]')
   await m.reload()
-  await m.click('form button')
+  await m.click('form .cta')
   await m.waitForSelector('form[data-kind]')
   assert(
     (await a.host.locator('.strip').count()) === 0 ||
@@ -126,7 +126,7 @@ try {
     const copy = await popup
     await simulateSignaling(copy)
     await copy.goto(m.url())
-    await copy.click('form button')
+    await copy.click('form .cta')
     await copy.waitForSelector('form[data-phase=result]')
     await m.getByText('已從另一個分頁回座').waitFor()
     await a.host.click('#next')

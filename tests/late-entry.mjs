@@ -56,7 +56,7 @@ async function join(p, name, gender = 'f', rejection) {
     await p.fill('[name=nick]', name)
     await p.selectOption('[name=gender]', gender)
   }
-  await p.click('form button')
+  await p.click('form .cta')
   await p.waitForSelector('#lobby, form[data-kind], #again')
   if (rejection) {
     assert.equal(await p.isVisible('#again'), true)

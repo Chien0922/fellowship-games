@@ -1,3 +1,4 @@
+import { sky } from './observatory.js'
 // 以秒數取樣，每幀都能獨立重畫。細刻線和布景只在第一次上場時繪製。
 const gold = '#efc981', ivory = '#fff8e9', blue = '#091327'
 const { cos, sin, PI } = Math
@@ -561,6 +562,7 @@ export function drawStage(canvas, scene, elapsed, duration, reduced) {
   c.fillStyle = '#030919'
   c.fillRect(0, 0, 1440, 810)
   c.restore()
+  sky(c, reduced ? 4 : elapsed, award)
   if (award) {
     dial(c, t, ease(t, 3, 7), .38)
   } else if (intro) {

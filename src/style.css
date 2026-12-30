@@ -1809,3 +1809,114 @@ i.named { display: inline-grid; font-style: normal; }
   #stage .board header time.urgent { animation: pulse-clock 1s ease-out 3; }
   #player .option[aria-pressed=true]::after { animation: pop .22s ease-out both; }
 }
+
+/* 極光觀星台 */
+:root {
+  --ink:#04161d; --paper:#f5fff8; --signal:#8ff9dd; --blue:#bbd9e1;
+  --aurora:radial-gradient(ellipse at 80% -25%,#20746766, transparent 66%),
+    radial-gradient(ellipse at 10% 105%,#30325e7a,transparent 56%),#04141e;
+}
+body { background:#020e15 }
+#stage .poster, #app #player .poster {
+  background:radial-gradient(ellipse at 74% 54%,#23657685,transparent 38%),var(--aurora);
+}
+#stage .poster::before {
+  inset:-30% -18%; border:0; transform:rotate(-16deg); opacity:.62;
+  background:repeating-linear-gradient(110deg,#51e9d306 0%,transparent 1.2%,#a9ffd512 2%,transparent 4%),
+    linear-gradient(105deg,transparent 25%,#3659be69,#19aaa785 56%,#83ffe84a 73%,transparent);
+  mask-image:radial-gradient(ellipse 65% 37% at 64% 18%,black 8%,transparent);
+}
+#stage .poster::after { opacity:.88; mask-image:none }
+.sphere { margin:0; position:relative; min-width:0; min-height:0 }
+#stage .orbit { position:absolute; width:100%; top:50%; left:50%; transform:translate(-50%,-50%); color:#95fbe1ab; pointer-events:none }
+#stage .poster .art { position:relative; mix-blend-mode:lighten; width:100%; height:100%; object-fit:contain; filter:hue-rotate(5deg) }
+#stage .poster .brand { color:#aaf6e5 }
+#stage .poster h1, #app #player .poster h1 { background:linear-gradient(170deg,#fffff8 35%,#92e8da 85%); background-clip:text; -webkit-background-clip:text }
+#stage .poster .wordmark { font-family:var(--live); font-size:1.55cqw; font-weight:700; letter-spacing:.42em }
+.poster .wordmark::after { background:linear-gradient(90deg,#78efd7,transparent) }
+#stage.home .poster > div:first-child { padding-block:5cqw; z-index:1 }
+#stage .invitation { font-weight:600; font-size:1.89cqw; line-height:1.55 }
+#stage .invitation .en { font-size:1.32cqw }
+#stage .join { border-color:#80e9dd55 }
+#stage .join strong { color:var(--signal); font-family:ui-monospace,monospace }
+#stage .join .qr { border-radius:1.5cqw; box-shadow:0 0 3cqw #83ffd628 }
+#stage.home .actions #host, #app footer .primary:not(.quiet), #app #player .cta:not(:disabled), #stage .demo strong {
+  color:#031b22; background:linear-gradient(115deg,#79f3e2,#c5ffcb); box-shadow:0 0 30px #63e7b62a; border:0;
+}
+#stage.home .actions button,#app footer .primary { border-radius:100px }
+#app footer { background:#04141eee; border-top:1px solid #589f9b50 }
+#app footer :is(#options,#invite,.quiet) { background:#17353e; color:var(--paper) }
+#stage .board, #stage .playbill {
+  background:radial-gradient(circle at 96% -42%,transparent 36%,#86e7e21c 36.1%, transparent 36.2% 41%,#86e7e212 41.1%,transparent 41.2%),var(--aurora)
+}
+#stage .board header { color:#a6fbe2; border-color:#539c9699 }
+#stage .board header b { color:#fafaf3 }
+#stage .board header time:not(.urgent) { color:#affacb }
+#stage .board .en { color:#bed9e0 }
+#stage .playbill section {
+  border:0; outline:0; border-radius:46% 46% 1.8cqw 1.8cqw;
+  padding-top:3.4cqw; background:linear-gradient(180deg,#4efad01c,transparent); box-shadow:inset 0 2px #7be4cb70;
+}
+#stage .playbill section:nth-child(2) { background:linear-gradient(180deg,#a18aff26,transparent); box-shadow:inset 0 2px #cbabff90 }
+#stage .playbill section:nth-child(3) { background:linear-gradient(180deg,#ffba7624,transparent); box-shadow:inset 0 2px #ffd18a90 }
+#stage .playbill svg { stroke:var(--signal); filter:drop-shadow(0 0 12px #62ffd675) }
+#stage .playbill small { left:.4cqw; top:0; color:#b8d6d9 }
+#stage .playbill strong { color:#fff }
+#stage .playbill section:nth-child(2) svg { stroke:#d5beff }
+#stage .playbill section:nth-child(3) svg { stroke:#ffdb96 }
+#stage .brief li::before { background:#a4f6da; color:#0c2025; border-radius:50% }
+#stage .brief .demo, #stage .brief .three div { border-color:#539c96; background:#061d26 }
+#stage .brief .demo div { background:#183840; border-color:#477574 }
+#stage .board .list div {
+  border:1px solid color-mix(in srgb,var(--letter) 60%,transparent); border-radius:1.6cqw;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--letter) 14%,#061a22),#0c202c);
+}
+#stage .board .list div b, #app #player .choices-live .option b:not(.named) { border-radius:50% }
+#stage .reading, #app #player p.reading { color:#a6fadd; font-size:1.72cqw; font-weight:600; letter-spacing:.03em }
+#stage .passage .reading { margin-bottom:1.2cqw }
+#stage .passage h2:not(.long) { font-size:4.35cqw; line-height:1.24 }
+#stage .board header::after, #app #player:not(:has(.poster)) header::after { background:linear-gradient(90deg,#72dde2,#aaffc4) }
+#stage .board .verdict .answer, #stage .board .verdict .answer b { color:#9dffcc }
+#stage .board .places div { background:linear-gradient(90deg,#1e4f53,#12333b77); border-color:#75b3aa }
+#stage .board .places div:first-child { background:linear-gradient(90deg,#846331,#453f33); color:#fff9de }
+#cinema .chapter { color:#b1ffe8 }
+#cinema #headliner strong { text-shadow:0 0 42px #71ffd5a8 }
+#app #player { background:var(--aurora) }
+#app #player header { background:#071c23ed }
+#app #player .poster + form { background:linear-gradient(#09242d,#050e1b) }
+#app #player :is(input,select),#app #player :is(.facts div,.ranks div,.rep,.tip) { background:#122f39; border-color:#577780 }
+#app #player .dock { background:linear-gradient(transparent,#04131bf5 28%) }
+#app #player p.reading { font-size:15px }
+#app #player .option { background:#12303a; border-color:#345963; border-radius:21px }
+#app #player .option[aria-pressed=true] { background:#9cf6d7; border-color:#aaffdf; color:#051e24; box-shadow:0 0 22px #68ffde38 }
+#app #player .option[aria-pressed=true] :is(span,em) { color:#051e24; -webkit-text-fill-color:#051e24 }
+#app #player .option[aria-pressed=true] b:not(.named) { background:#082d32; color:#c7ffe3 }
+#app #player .earned.win { background:radial-gradient(ellipse at 50% 0,#175647,#0b2933) }
+#app #player .earned.win strong { color:var(--signal) }
+#app #player .cta { border-radius:32px }
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes orbit { to { transform:translate(-50%,-50%) rotate(360deg) } }
+  @keyframes breathe { to { transform:rotate(-7deg) translateX(6%); opacity:1 } }
+  @keyframes floatCards { to { transform:translateY(-1.4%) rotate(1.2deg) } }
+  @keyframes trace { from { stroke-dashoffset:260 } to { stroke-dashoffset:0 } }
+  @keyframes comet { from { transform:translateX(-110%); opacity:0 } 20% { opacity:1 } to { transform:translateX(110%); opacity:0 } }
+  @keyframes pickGlow { 50% { box-shadow:0 0 0 5px #8affa455 } }
+  #stage .poster::before { animation:breathe 7s ease-in-out infinite alternate }
+  #stage .orbit { animation:orbit 100s linear infinite }
+  #stage .poster .art { animation:floatCards 4s ease-in-out infinite alternate }
+  #stage.enter .playbill path { stroke-dasharray:260; animation:trace 1.6s .34s ease-out both }
+  #stage.enter .board::after {
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(110deg,transparent 38%,#b8ffe01c 51%,transparent 62%);
+    animation:comet .8s ease-out both
+  }
+  #app #player .option[aria-pressed=true] { animation:pickGlow .3s ease-out }
+}
+@media (max-width:759px) {
+  #stage.home .sphere { grid-row:1; height:68cqw }
+  #stage.home .sphere .art { margin:0 }
+  #stage.home .orbit { width:70% }
+  #stage.home .invitation { font-size:18px }
+  #stage.home .invitation .en { font-size:15px }
+}
+@media (forced-colors:active) { #app .poster h1 { -webkit-text-fill-color:currentColor } }

@@ -899,6 +899,7 @@ export function screen(g, id = null, saveReserve) {
   }
   if (r.q) {
     out.q = r.q
+    if (k === 'side' && !g.brief && !result && !r.hideReference) out.reading = r.citation ?? refs[r.ref]
     out.unlock = g.plan[g.pos + 1]?.kind === 'offer'
     if (result && out.unlock) out.qualified = g.teams.filter((t) => t.canDraw).length
     if (k !== 'art' || current(g) || result || g.locks.has(a)) out.options = r.options

@@ -378,3 +378,19 @@ test('新房七種說明頁雙語提示，手機不顯示送出按鈕', () => {
   }
   assert.deepEqual(seen, ['side','cube','first','bible','offer','art','stake'])
 })
+
+test('選邊站只在開題後顯示出處，揭曉前保留答案與解釋', () => {
+  const g = engine.createNight([person(0), person(1)], [], () => 0)
+  step(g)
+  assert.equal(g.r.kind, 'side')
+  for (const id of [null, 0]) assert.equal(screen(g, id).reading, undefined)
+  assert(engine.openChoices(g))
+  const reading = screen(g).reading
+  assert(reading)
+  assert.equal(screen(g, 0).reading, reading)
+  assert.equal(screen(g, 0).why, undefined)
+  assert.equal(screen(g, 0).key, undefined)
+  assert(seal(g))
+  assert(reveal(g))
+  assert.equal(screen(g, 0).ref, reading)
+})

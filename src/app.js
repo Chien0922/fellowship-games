@@ -1,3 +1,4 @@
+import { chart } from './observatory.js'
 import { runCinema } from './cinema.js'
 import { award, drawReport } from './report.js'
 import { animals, colors, looks, validLook, lookOf, face, cheers } from './looks.js'
@@ -227,6 +228,7 @@ function home(saved, backups) {
     '<article class="home" id="stage"><div class="poster"><div>' +
     campus +
     titleBlock +
+    '<p class="invitation">一場靠眼力、默契與膽量的積分賽。<span class="en">Spot the clues. Trust your team. Risk your points.</span></p>' +
     '<div class="actions">' +
     (rooms.length
       ? '<div class="restore">' +
@@ -238,8 +240,7 @@ function home(saved, backups) {
     button('join', '加入房間 · Join') +
     button('rules', '玩法 · Rules') +
     '</div></div>' +
-    art +
-    '</div></article>'
+    '<figure class="sphere">' + chart + art + '</figure></div></article>'
   function openRoom(source) {
     if (
       saved?.key === saves.tab &&
@@ -352,7 +353,7 @@ function lobby() {
       titleBlock +
       '<div class="join"><a target="_blank" rel="noopener" href="' +
       esc(invitation) +
-      '"><small>掃碼加入 · Scan to join</small><span class="network">4G　5G　Wi-Fi</span><br><code><strong>' +
+      '"><small>掃碼加入 · Scan to join</small><span class="network">' + (location.hostname === '127.0.0.1' ? '本機試玩 · Local' : '4G　5G　Wi-Fi') + '</span><br><code><strong>' +
       code +
       '</strong></code><br>' +
       n +
@@ -361,7 +362,7 @@ function lobby() {
       '</a><img alt="QR" class="qr" src="' +
       qr +
       '"></div></div>' +
-      '<div class="stage-art">' + art + crowd() + '</div>' +
+      '<div class="stage-art">' + chart + art + crowd() + '</div>' +
       (missing.length
         ? '<aside class="absent"><strong>等候回座 · Offline</strong>' +
           missing.map((name) => '<bdi>' + esc(name) + '</bdi>').join('') +
@@ -1412,7 +1413,7 @@ function drawMobile() {
         ' ' +
         tr('人已加入', 'joined') +
         '</div><p class="hold" data-icon="wait">' +
-        tr('請保持此分頁開啟，等候主持人開始。', 'Keep this tab open and wait for the host.') +
+        tr('先自己答，再組隊解謎，最後押分。留在這頁等開場！', 'Play solo, team up, then wager points. Stay here for the start!') +
         '</p>' + (canCheer ? cheerBar : '') + '</form>',
       true,
     )

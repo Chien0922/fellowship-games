@@ -109,15 +109,32 @@ export function soundDesk(muted, elapsed) {
     osc.start(at)
     osc.stop(at + length + 0.02)
   }
+  // A short glass impact with inharmonic overtones and a falling resonance.
+  function glass(hz, delay = 0, strength = 1) {
+    if (muted || ctx?.state !== 'running') return
+    const t = ctx.currentTime + delay
+    const ring = ctx.createOscillator(), env = ctx.createGain()
+    ring.frequency.setValueAtTime(hz * 1.6, t)
+    ring.frequency.exponentialRampToValueAtTime(hz, t + .045)
+    env.gain.setValueAtTime(.0001, t)
+    env.gain.exponentialRampToValueAtTime(.085 * strength, t + .005)
+    env.gain.exponentialRampToValueAtTime(.0001, t + .48)
+    ring.connect(env).connect(ctx.destination)
+    active.add(ring)
+    ring.onended = () => active.delete(ring)
+    ring.start(t)
+    ring.stop(t + .5)
+    tone(hz * 2.73, delay, .21, .035 * strength)
+    tone(hz * 4.11, delay + .012, .16, .019 * strength)
+  }
   let lastTone = -Infinity
   function sent() {
     if (performance.now() - lastTone < 90) return
     lastTone = performance.now()
-    tone(880, 0, 0.09, 0.05, 'triangle')
+    glass(1090, 0, .4)
   }
   function joined() {
-    tone(523, 0, 0.14, 0.08)
-    tone(784, 0.09, 0.2, 0.08)
+    glass(620)
   }
   function sync(s) {
     // Opening a briefing for choices is its own moment, so the card cue plays then.
@@ -127,14 +144,15 @@ export function soundDesk(muted, elapsed) {
       const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
       if (s.kind === 'intro' && s.phase === 'result' && s.scoringVersion >= 5) cue('card')
       if (s.phase === 'play' && !s.brief && state?.brief && state.seq === s.seq) {
-        tone(370, 0, .12, .055, 'triangle')
-        tone(740, .08, .22, .06)
+        glass(489)
+        glass(1020, .08, .6)
       }
       if (
         s.phase === 'result' &&
         ['cube', 'side', 'memory', 'port', 'bible', 'art', 'guess', 'mix'].includes(s.kind)
       )
         cue(s.void ? 'lock' : 'answer', motion && !s.void && s.options && s.kind !== 'art' ? 1.1 : 0)
+      if (s.phase === 'result' && s.options && !s.void) glass(305, motion ? 1.1 : 0)
       if (s.kind === 'offer' && s.phase === 'play') cue('card')
       if (s.kind === 'draft' || s.kind === 'teams') cue('lock')
       // The scoreboard slides for about a second, then lands.
@@ -153,13 +171,13 @@ export function soundDesk(muted, elapsed) {
         const beat = [12.2, 15.9, 19.5].findIndex(at => t >= at && t < at + .3)
         if (beat >= 0 && lastSecond !== beat) {
           lastSecond = beat
-          tone(960, 0, .22, .028)
-          tone(1920, .025, .26, .012)
+          glass(720, 0, .4)
         }
       }
       for (const row of state.podium || []) {
         if (t >= row.at && t < row.at + 0.35 && lastSecond !== row.rank) {
           lastSecond = row.rank
+          glass(530, .12, .7)
           cue('medal')
         }
       }

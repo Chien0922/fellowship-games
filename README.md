@@ -4,6 +4,17 @@
 
 電腦投影，手機選繁中或英文，前半個人競賽，後半由隊長選隊員。**個人榜確認分隊前都可加入。** 最終名單 8–40 人進行選秀，2–7 人同隊試玩。預留約 55 分鐘，依現場討論調整。這個分支可直接建置連線版。公開站使用的版本另見 [STATUS](STATUS.md)。
 
+## A 版「極光觀星台」與 B 版本機比較
+
+**Mac 主持，iPhone 作答。** 使用下段的兩個工作樹，USB 連接一支已配對、啟用開發者模式且解鎖的 iPhone。雙擊 [iPhone 試玩](prototypes/compare/iPhone試玩.command) 選版本。保留終端機視窗，Safari 會自動開啟玩家頁。切換上方兩個席位，用不同暱稱加入，Mac 端按開始。換版本先關閉主持視窗再重開。連線只走已配對裝置的 USB 開發通道，不用掃 QR。iPhone 拔線或重新鎖定後若通道變更請重新開房。
+
+**重跑實機驗收。** 啟動下方比較服務後，從 codex 執行 `node prototypes/compare/phone-test.mjs`。這會開啟 iPhone Safari，測試程式只在自動驗收模式下操作兩個席位，將實機的提交與終榜對回 Mac 主持畫面。測試網頁只替換中繼位置，透過 USB 進入本機房間。
+
+**只用 Mac 比較。**
+
+兩個工作樹同層命名為 codex、claude，各自執行 npm ci --ignore-scripts。Mac 在 codex 內雙擊 [開啟雙版本.command](prototypes/compare/開啟雙版本.command) 或在兩邊 npm run build 後從 codex 執行 `node prototypes/compare/local.mjs ../claude/dist`。[A 版](http://127.0.0.1:4310/compare) 與 [B 版](http://127.0.0.1:4320/compare) 共用本機中繼 8789，六個迴圈位址連接埠分開存放兩套主持和手機分頁狀態。不要同時開 Wrangler。比較頁只供 Mac 使用，沒有開放手機掃碼。每版按主持開房，依序切到兩支手機加入。選項可切換聲音。要同時保留兩局請分頁開啟。
+從 codex 執行 `node prototypes/compare/check.mjs 4310` 及 `node prototypes/compare/check.mjs 4320` 驗證加入、作答與揭曉。比較工具不進入 dist。
+
 ## 先試一場
 
 現場請用[正式網址](https://chien0922.github.io/fellowship-games/)主持開房。手機用 4G、5G 或 Wi-Fi 掃投影上的 QR，每人可以用自己的網路。雙方都需要能連上網路及 HTTPS/WSS 443。請保持主持頁開啟。
@@ -70,6 +81,8 @@ HOST.md                   開場、分關口令、控時與故障處理
 CONTROLS.md               Jason 主導的介面操作對照表
 GAME.md、STATUS.md         規格及驗收紀錄
 QUESTION_BANK.md          主持人查題、選題紀錄與出題規則
+prototypes/compare/       Mac 雙版本試玩、迴圈位址中繼與瀏覽器檢查
+src/observatory.js        星盤與投影極光動畫
 src/app.js                開房、回座、主持控制與手機操作
 src/room.js               房間存檔格式、回復時鐘與畫作
 src/checkpoints.js        分頁暫存、本機備份、倒數與期限

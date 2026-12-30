@@ -19,11 +19,11 @@ export const art = '<img class="art" src="./spotlight.svg" alt="">'
 export const titleBlock = '<section><h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></section>'
 // The three cards seen in the film become the three acts of this game.
 const acts = [
-  ['M3 24Q24 -3 45 24Q24 51 3 24Z M31 24A7 7 0 1 1 17 24A7 7 0 1 1 31 24 M24 3V9 M24 39V45', '觀察', 'Notice', '讀經文、數方塊，再猜大家選哪區。', 'Read, count cubes and predict the crowd.'],
-  ['M6 25L17 10L29 17L40 10L46 23L28 40L21 40Z M6 25L17 22L26 29L46 23 M17 10V22 M26 29L28 40 M29 17L26 29', '信任', 'Trust', '和隊友交換線索，認出畫中的故事。', 'Share clues and identify the painting.'],
-  ['M24 3L29 18L44 24L29 30L24 45L19 30L4 24L19 18Z M8 8L13 13 M35 35L40 40 M8 40L13 35 M35 13L40 8', '抉擇', 'Decide', '自己決定押幾分，結算後最高分獲勝。', 'Choose your stake. Highest final score wins.'],
+  ['M3 24Q24 -3 45 24Q24 51 3 24Z M31 24A7 7 0 1 1 17 24A7 7 0 1 1 31 24 M24 3V9 M24 39V45', '觀察', 'Notice', '用眼力和判斷賺分。', 'Use your eyes and your judgment to earn points.'],
+  ['M6 25L17 10L29 17L40 10L46 23L28 40L21 40Z M6 25L17 22L26 29L46 23 M17 10V22 M26 29L28 40 M29 17L26 29', '信任', 'Trust', '交換線索，共享隊分。', 'Share clues. Your team’s points count for you too.'],
+  ['M24 3L29 18L44 24L29 30L24 45L19 30L4 24L19 18Z M8 8L13 13 M35 35L40 40 M8 40L13 35 M35 13L40 8', '抉擇', 'Decide', '自己押分，總分最高就贏。', 'Choose your stake. Highest final score wins.'],
 ]
-const playbill = '<div class="playbill"><h2>今晚，誰能拿下第一？<span class="en">Who will finish on top?</span></h2><div>' +
+const playbill = '<div class="playbill"><h2>最後一押，誰能逆轉？<span class="en">Who can turn the tables with the final wager?</span></h2><div>' +
   acts.map(([path, label, en, action, hint], i) => '<section><small>0' + (i + 1) +
     '</small><svg viewBox="0 0 48 48" aria-hidden="true"><path d="' + path + '"/></svg><strong>' +
     label + ' <i>' + en + '</i></strong><p>' + bi([action, hint]) + '</p></section>').join('') +
@@ -264,12 +264,11 @@ const demo = {
 }
 const briefs = {
   side: (s) => ({
-    title: ['哪個答案有經文根據？', 'Which answer does the passage support?'],
+    title: ['哪個答案最合理？', 'Which answer makes the most sense?'],
     steps: [
-      ['自己選一個答案，再按「確認送出」。', 'Choose one answer on your phone and submit.'],
-      ['看到「已收到」才算交卷，之後不能改。', 'It counts once you see “Received”. No changes after that.'],
+      ['手機選一項，按「確認送出」。', 'Choose one answer on your phone and submit.'],
+      ['看到「已收到」就不能改了。', '“Received” means your answer is final.'],
       ['共 ' + rounds(s) + ' 題共 100 分。首題 30 秒，其餘 20 秒。', rounds(s) + ' questions, 100 points total. 30 seconds first, then 20.'],
-      ['只看題目指定的經文。「沒交代」也可能對。', 'Go by the named passage only. “Not stated” can be right.'],
     ],
     visual: demo.phone,
     beside: true,
@@ -450,6 +449,7 @@ export function board(s, page = 0) {
       '</div>'
     )
   let body = heading(q)
+  if (s.reading) body = '<div class="passage"><p class="reading">' + esc(s.reading) + '</p>' + body + '</div>'
   if (s.brief) body = briefing(s)
   else if (s.void) body = heading(['本題已取消，能力已退還', 'Question voided. Cards refunded.'])
   else if (k === 'board') body = moves(s, page)
@@ -954,6 +954,7 @@ export function mobile(s, lang, d) {
     const picks = s.peek.map((n, i) => letters[i] + ' ' + n).join('　')
     content += text(['他隊已選　' + picks, 'Other teams　' + picks])
   }
+  if (s.reading) content += '<p class="reading">' + esc(s.reading) + '</p>'
   if (s.hint) content += '<aside class="tip"><b>' + t('你的提示', 'Your hint') + '</b>' + text(s.hint) + '</aside>'
   if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
   if (k === 'offer' && s.offer?.length && !s.can)

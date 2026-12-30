@@ -2,5 +2,5 @@
   "name":"fellowship-games", "private":true, "type":"module",
   "scripts":{"build":"node build.js","test":"node --test tests/*.test.js","start":"npm run build && python3 -m http.server 4173 --bind 127.0.0.1 --directory dist"},
   "dependencies":{"qrcode":"1.5.4"},
-  "devDependencies":{"esbuild":"0.28.2","playwright":"1.58.2"}
+  "devDependencies":{"esbuild":"0.28.2","playwright":"1.58.2","ws":"8.23.4"}
 }

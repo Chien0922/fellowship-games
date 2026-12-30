@@ -169,7 +169,7 @@ async function game(port) {
   }
   await p.waitForSelector('#start:enabled',{timeout:20000})
   await p.click('#start')
-  let accepted=0
+  let accepted=0, firstReading
   for(let i=0;i<135;i++){
     const {kind,phase,seq,brief}=await p.locator('#stage').evaluate(s=>({...s.dataset}))
     if(phase==='end')break
@@ -180,6 +180,7 @@ async function game(port) {
     else {
       id='close'
       if(!['intro','scene'].includes(kind)){
+        if(kind==='side' && firstReading===undefined)firstReading=await p.locator('.passage .reading').isVisible()
         const count=['side','cube','first','port','stake'].includes(kind)?2:1
         try{
           await p.getByText('已收 / Received '+count+' / '+count,{exact:true}).waitFor({timeout:7500})
@@ -203,7 +204,7 @@ async function game(port) {
   for(let i=0;i<50 && !seats.slice(1).every(s=>s.ranks);i++)await delay(100)
   assert.equal(scores.length,2)
   for(const s of seats.slice(1)){
-    assert(s.touch>0 && s.lobby && s.selected && s.reading && s.answer && !s.overflow)
+    assert(s.touch>0 && s.lobby && s.selected && s.reading===firstReading && s.answer && !s.overflow)
     assert.deepEqual(s.ranks,scores)
   }
   assert.deepEqual(failures,[])

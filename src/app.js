@@ -607,7 +607,7 @@ function hostView() {
     ], { duration: 480, easing: 'ease-out' })
     name.parentElement.animate([
       { boxShadow: 'inset 0 0 0 2px var(--signal), 0 0 24px #efc98188' }, { boxShadow: 'none' },
-    ], { duration: 700, delay: 300 })
+    ], { duration: 1450, delay: 300 })
   }
   displayInvite()
   Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief), page })
@@ -621,10 +621,12 @@ function hostView() {
   if (forward && revealUntil > performance.now()) {
     forward.disabled = true
     forward.setAttribute('aria-label', '揭曉中')
+    const remaining = Math.ceil(revealUntil - performance.now())
+    forward.style.setProperty('--remaining', remaining + 'ms')
     setTimeout(() => {
       forward.disabled = false
       forward.removeAttribute('aria-label')
-    }, Math.ceil(revealUntil - performance.now()))
+    }, remaining)
   }
   sound.sync(s)
   if ($('#delegate'))
@@ -903,6 +905,7 @@ function accept(c) {
       send(c, playerState(p))
       return
     }
+    if (msg.type === 'use') sound.ability()
     // A declared double changes the projector, unlike every other card.
     if (msg.type === 'use' && msg.value === 'double') {
       publish()
@@ -1519,6 +1522,7 @@ function drawMobile() {
   const fresh = was?.seq !== String(s.seq) || was?.phase !== s.phase || was?.brief !== String(!!s.brief)
   if (fresh) form.classList.add('enter')
   if (turn && $('#submit')) form.classList.add('turn')
+  if (fresh && form.querySelector('.yours')) form.classList.add('taking-turn')
   if (fresh && was && !s.paused) {
     if (turn && $('#submit')) buzz(60)
     else if (s.phase === 'result' && !s.void && s.gain != null) buzz(s.gain > 0 ? [40, 60, 90] : 25)
@@ -1546,7 +1550,9 @@ function drawMobile() {
       if (s.options || ['first', 'port'].includes(s.kind)) {
         const chosen = opt.find((el) => el.getAttribute('aria-pressed') === 'true')
         submit.textContent = chosen
-          ? tr('確認送出 ', 'Submit ') + chosen.querySelector('b').textContent
+          ? (s.kind === 'port'
+            ? chosen.classList.contains('saved-zone') ? tr('確認留在 ', 'Stay in ') : tr('確認改到 ', 'Switch to ')
+            : tr('確認送出 ', 'Submit ')) + chosen.querySelector('b').textContent
           : s.kind === 'port' ? tr('留在原區不用按', 'Do nothing to stay') : tr('先點選一項', 'Choose an option')
       }
     }

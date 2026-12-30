@@ -1,3 +1,4 @@
+import { lengths } from './story.js'
 import { time } from './engine.js'
 
 // Host snapshot. Each coordinate fits in one UTF-16 code unit.
@@ -47,7 +48,7 @@ export function decodeRoom(raw, clock = () => performance.now()) {
     throw Error('Invalid room')
   for (const p of room.players) p.online = false
   if (room.game) {
-    const { left, ...data } = room.game
+    let { left, ...data } = room.game
     if (
       !Number.isFinite(left) ||
       left < 0 ||
@@ -57,6 +58,13 @@ export function decodeRoom(raw, clock = () => performance.now()) {
     )
       throw Error('Invalid round')
     data.r ??= data.plan[data.pos]
+    // Keep the elapsed position on the new soundtrack when resuming a pre-cut prologue.
+    if (data.r.scene === 'intro' && data.r.seconds !== lengths.intro) {
+      const elapsed = data.duration - left
+      data.plan[data.pos].seconds = data.r.seconds = lengths.intro
+      data.duration = lengths.intro * 1000
+      left = Math.max(0, data.duration - elapsed)
+    }
     // Before v0.8, only receipts distinguish a wrong answer from an absent player.
     // Solo submissions fit in the short [seq,type,value] receipt format.
     if (!data.teams.length && data.history.some((h) => !h.answered)) {

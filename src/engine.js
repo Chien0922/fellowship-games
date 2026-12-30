@@ -950,7 +950,10 @@ export function screen(g, id = null, saveReserve) {
       out.signed.push(signed.length - out.signed[0] - out.signed[1])
     }
   }
-  if (host && k === 'reveal' && g.traps) out.traps = { ...g.traps }
+  if (host && k === 'reveal' && g.traps) {
+    out.traps = { ...g.traps }
+    if (g.scoringVersion >= 5) out.noWagers = members(g).every(q => q.amount === 0)
+  }
   if (k === 'draft') {
     out.team = r.pick.index
     if (r.consecutive) out.consecutive = true

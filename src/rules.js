@@ -296,8 +296,8 @@ const quickRules = {
     ['沒送出就不押，密約仍會生效。押分只影響個人排名。', 'No pick means no stake. Pacts still apply. Stakes only affect individual standings.'],
   ],
   offer: [
-    ['投影列出四種能力。隊長有 20 秒從手機的三張選一張，沒選就拿第一張。', 'Four cards exist. Captains have 20 seconds to pick one of three on their phone. The first is the default.'],
-    ['猜名畫時，當題代表可在送出前用卡。全隊只能用一次。', 'During Art in Focus, your representative can use the card before submitting. One use per team.'],
+    ['四種能力隨機出現三張。隊長有 20 秒選一張，沒選就拿第一張。', 'Three of four cards appear at random. Captains have 20 seconds to pick one of three on their phone. The first is the default.'],
+    ['猜名畫時，當題代表可在送出前用卡。按下即消耗，全隊只能用一次。', 'During Art in Focus, your representative can use the card before submitting. A tap spends the card for the whole team.'],
     ['卡片可以刪去兩個錯項、給提示、讓你答錯再試，或提前看清一階。', 'Cards remove two options, give a clue, allow a retry or sharpen the picture.'],
   ],
   art: [

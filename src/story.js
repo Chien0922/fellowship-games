@@ -1,19 +1,20 @@
 // Seconds on the host's game clock. Only the host needs the cast and the score.
-export const lengths = { intro: 35, solo: 7, draft: 8, team: 9, final: 8, podium: 25 }
+export const lengths = { intro: 25, solo: 7, draft: 8, team: 9, final: 8, podium: 25 }
 export const scenes = {
   intro: {
     chapter: 'mission',
     title: ['序章', 'Prologue'],
     lines: [
-      [0, '那天晚上，我是最後一個到的。', 'That night, I was the last to arrive.'],
-      [4, '門一推開，整座大廳，只剩一個空位。', 'I opened the door. Only one seat was left in the hall.'],
-      [8.4, '桌上，放著三張燙金的卡片。', 'Three gold-edged cards lay on the table.'],
-      [12.2, '第一張問，你看見了什麼？', 'The first asked, “What do you see?”'],
-      [15.9, '第二張問，你願意相信誰？', 'The second asked, “Who will you trust?”'],
-      [19.5, '第三張，卻是空白的。', 'The third was blank.'],
-      [22.7, '對面的人拉開椅子，笑著對我說，', 'Someone pulled out the chair, smiled and said,'],
-      [26.5, '「這個位子，留給你。」', '“I saved you a seat.”'],
-      [30, '歡迎來到，天選之夜。', 'Welcome to The Chosen Night.'],
+      [0, '那天晚上，我第一次來到這裡。', 'It was my first time here.'],
+      [2.35, '大家都已經坐好了，我不知道自己該坐在哪裡。', 'Everyone was seated. Where could I sit?'],
+      [5.35, '突然，有人向我招了招手。', 'Then someone waved me over.'],
+      [7.4, '「來，這個位子是留給你的。」', '“Come over. I saved you a seat.”'],
+      [9.95, '桌上有三張卡。', 'Three cards lay on the table.'],
+      [11.55, '第一張，考驗你的觀察力。', 'The first tests your powers of observation.'],
+      [14.1, '第二張，考驗你和夥伴的默契。', 'The second tests how well you work together.'],
+      [17.05, '第三張，還是一片空白。', 'The third is still blank.'],
+      [19.6, '今晚的答案，由你親自寫下。', 'Tonight, you write the answer.'],
+      [22.4, '歡迎來到，天選之夜。', 'Welcome to The Chosen Night.'],
     ],
   },
   solo: {
@@ -66,6 +67,12 @@ export const scenes = {
 }
 
 // Competition ranking can skip places. Announce only real ranks, including all ties.
+// A single timeline for projection, narration, card turns and their sound cues.
+export const turns = scenes.intro.lines.slice(5, 8).map(([at]) => at)
+export const titleAt = scenes.intro.lines.at(-1)[0]
+export const closingAt = scenes.podium.lines.at(-2)[0]
+export const inviteAt = scenes.podium.lines.at(-1)[0]
+
 export function winners(players) {
   const rows = []
   for (const rank of [3, 2, 1]) {

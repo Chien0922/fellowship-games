@@ -1,5 +1,5 @@
 import { cubeMaskAt } from './engine.js'
-import { lengths } from './story.js'
+import { lengths, turns } from './story.js'
 
 // Each cue is [offset, length, gain] in the original studio effects track.
 const cues = {
@@ -141,6 +141,12 @@ export function soundDesk(muted, elapsed) {
       glass(930, .12, .7)
     } else glass(1090, 0, .4)
   }
+  function ability() {
+    // A short downward shimmer without announcing which team or card.
+    glass(880, 0, .52)
+    glass(659, .09, .45)
+    glass(440, .19, .38)
+  }
   function joined() {
     glass(620)
   }
@@ -151,9 +157,15 @@ export function soundDesk(muted, elapsed) {
     if (moment && moment !== key && !s.paused) {
       const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
       if (s.kind === 'intro' && s.phase === 'result' && s.scoringVersion >= 5) cue('card')
-      if (s.phase === 'play' && !s.brief && state?.brief && state.seq === s.seq) {
-        glass(489)
-        glass(1020, .08, .6)
+      if (s.phase === 'play' && !s.brief && !s.paused) {
+        if (['draft', 'bible', 'art', 'paint', 'guess'].includes(s.kind)) {
+          tone(392, 0, .18, .08, 'triangle')
+          tone(523, .11, .2, .08, 'triangle')
+          tone(784, .22, .28, .08, 'triangle')
+        } else if (state?.brief && state.seq === s.seq) {
+          glass(489)
+          glass(1020, .08, .6)
+        }
       }
       if (
         s.phase === 'result' &&
@@ -162,7 +174,7 @@ export function soundDesk(muted, elapsed) {
         cue(s.void ? 'lock' : 'answer', motion && !s.void && s.options && s.kind !== 'art' ? 1.1 : 0)
       if (s.phase === 'result' && s.options && !s.void) glass(305, motion ? 1.1 : 0)
       if (s.kind === 'offer' && s.phase === 'play') cue('card')
-      if (s.kind === 'draft' || s.kind === 'teams') cue('lock')
+      if ((s.kind === 'draft' && s.brief) || s.kind === 'teams') cue('lock')
       // The scoreboard slides for about a second, then lands.
       if (s.kind === 'board') [392, 494, 587, 784].forEach((f, i) => tone(f, 0.5 + i * 0.2, 0.32, 0.07, 'triangle'))
     }
@@ -176,7 +188,7 @@ export function soundDesk(muted, elapsed) {
     if (state.scene) {
       const t = elapsed()
       if (state.scene === 'intro') {
-        const beat = [12.2, 15.9, 19.5].findIndex(at => t >= at && t < at + .3)
+        const beat = turns.findIndex(at => t >= at && t < at + .3)
         if (beat >= 0 && lastSecond !== beat) {
           lastSecond = beat
           glass(720, 0, .4)
@@ -221,5 +233,5 @@ export function soundDesk(muted, elapsed) {
     }
   }
   unlock()
-  return { bind, sync, tick, picked, sent, joined, stop, unlock }
+  return { bind, sync, tick, picked, ability, sent, joined, stop, unlock }
 }

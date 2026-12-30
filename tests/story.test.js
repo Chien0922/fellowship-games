@@ -24,7 +24,7 @@ const room = () =>
 
 test('cinematics share the clock but cannot accept player commands or change the next scoring chapter', () => {
   const g = room()
-  assert.equal(time(g), 35000)
+  assert.equal(time(g), 25000)
   assert.deepEqual(
     g.plan.filter((r) => r.scene).map((r) => r.scene),
     Object.keys(scenes),

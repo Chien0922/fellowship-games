@@ -2075,3 +2075,28 @@ body { background:#020e15 }
 /* On a short phone the canvas gives way so Undo and Clear stay above the send button. */
 #player form[data-kind=paint] canvas { width: min(100%, 44svh); margin-inline: auto; }
 #player form[data-kind=paint] .note { margin: 0; text-align: center; }
+
+/* The invitation is a story. Only the sealed envelope offers a choice. */
+#stage .pact-letter { position:relative }
+#stage .pact-letter svg { position:absolute; right:0; bottom:calc(100% + 1.4cqw); width:6cqw; color:#ffda90 }
+#stage .sides:has(small) strong small { font-size:1.08em; font-weight:800 }
+#stage .sides strong small span { font-size:.73em; font-weight:500; color:#c5d7df }
+#player .earned + p { font-size:15px; color:#c5d7df }
+#player .option.saved-zone { border-color:var(--signal); box-shadow:inset 4px 0 var(--signal) }
+#player form[data-kind=stake] .option em { line-height:1.4 }
+#player form[data-kind=draft] .yours { border:2px solid #fff3c7; font-size:19px }
+#player .yours { box-shadow:0 0 0 2px #eac57d88 }
+#app footer #next:disabled { position:relative; overflow:hidden; opacity:1 }
+#app footer #next:disabled::after {
+  content:''; position:absolute; inset:auto 0 0; height:4px; background:var(--signal);
+  transform-origin:left; animation:reveal-progress var(--remaining) linear both;
+}
+@keyframes reveal-progress { from { transform:scaleX(0) } to { transform:scaleX(1) } }
+@media (prefers-reduced-motion:no-preference) {
+  #player form.taking-turn .yours { animation:turn-light .85s ease-out }
+  #stage.enter .pact-letter svg { animation:rise .55s ease-out both }
+  @keyframes turn-light {
+    0%,45% { box-shadow:0 0 0 4px #fff3c7,0 0 25px #efc981b0 }
+    100% { box-shadow:0 0 0 2px #eac57d88 }
+  }
+}

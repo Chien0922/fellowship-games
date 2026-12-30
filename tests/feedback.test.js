@@ -134,7 +134,7 @@ test('卡片只向本隊顯示持有、使用、末題到期', () => {
   a.cards = ['clue']
   b.cards = ['half']
   const id = a.ids.find(i => screen(g, i).can)
-  assert.match(phone(screen(g, id)), /使用 · 提示 ×1/)
+  assert.match(phone(screen(g, id)), /按下即消耗 · 提示 ×1/)
   assert.match(phone(screen(g, a.ids.find(i => i !== id))), /持有 · 提示 ×1/)
   answer(g, id, 'clue', 'use')
   for (const i of a.ids) assert.match(phone(screen(g, i)), /本題已使用.*提示/)
@@ -181,4 +181,59 @@ test('再試一次的使用提示不擋第二次作答，答對只結算一次',
   assert(seal(g) && reveal(g))
   assert.equal(screen(g, id).awarded, 25)
   assert.equal(team.cards.length, 0)
+})
+
+test('看片時不催促簽約，密約講解限定守護範圍，開放再提醒', () => {
+  const g = reach('intro')
+  assert.match(phone(screen(g, 0)), /先看大螢幕.*不用作答/)
+  seal(g)
+  reveal(g)
+  assert.match(board(screen(g)), /三張.*不用選/)
+  assert.doesNotMatch(board(screen(g)), /拿起手機/)
+  advance(g)
+  assert.match(phone(screen(g, 0)), /守護只免除押分損失/)
+  openChoices(g)
+  assert.match(board(screen(g)), /現在.*手機/)
+})
+
+test('方塊顯示自己填的零及正解，未答的人不捏造數字', () => {
+  const g = reach('cube')
+  openChoices(g)
+  g.answers.set(0, 0)
+  seal(g)
+  reveal(g)
+  assert.match(phone(screen(g, 0)), /你填的.*>0</)
+  assert.match(phone(screen(g, 1), true), /No answer/)
+})
+
+test('押分分開顯示最好和最壞的變化，不押分時簡化結算', () => {
+  const g = reach('stake')
+  openChoices(g)
+  const s = screen(g, 0)
+  s.mine.score = 144
+  s.mine.pact = {kind:'boost'}
+  s.stakes = [0,30]
+  assert.match(phone(s), /最多贏 44.*最多輸 22/)
+  s.mine.pact.kind = 'shield'
+  assert.match(phone(s,true), /Win up to 22.*lose up to 0/)
+  const results = screen(reach('reveal'))
+  assert.doesNotMatch(board(results), /\+0</)
+  assert.match(board(results), /沒有人押分/)
+})
+
+test('全員不押分仍結算陷阱，榜單只列實際加減分', () => {
+  const g = reach('stake')
+  openChoices(g)
+  g.players[0].pact = 1
+  g.players[1].base = 200
+  assert(seal(g) && reveal(g) && advance(g))
+  assert(seal(g) && reveal(g) && advance(g))
+  const result = screen(g)
+  assert.equal(result.noWagers, true)
+  assert.equal(result.traps.hit, 1)
+  const html = board(result)
+  assert.match(html, /沒有人押分.*1 個陷阱成功/)
+  assert.match(html, /\+20</)
+  assert.match(html, /-20</)
+  assert.doesNotMatch(html, /\+0<|分數不變/)
 })

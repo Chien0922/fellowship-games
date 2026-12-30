@@ -1,4 +1,4 @@
-import { scenes } from './story.js'
+import { scenes, titleAt, closingAt } from './story.js'
 import { drawStage } from './stage-art.js'
 
 export function cinema(s) {
@@ -6,7 +6,7 @@ export function cinema(s) {
   return `<div id="cinema">
     <canvas width="1440" height="810" aria-hidden="true"></canvas>
     <div class="chapter">${label[0]}</div>
-    <div class="clock"><span>在線 ${s.online} / ${s.present}</span>　${s.paused ? '暫停' : '<time></time>'}</div>
+    <div class="clock"><span>在線 ${s.online} / ${s.present}</span>　${s.paused ? '暫停' : (s.scene === 'intro' ? '片頭剩餘 ' : '過場剩餘 ') + '<time></time> 秒'}</div>
     <div id="headliner"></div>
     <div id="story"><div></div></div>
     </div>`
@@ -61,23 +61,23 @@ export function runCinema(s, position) {
         sub.style.opacity = String(1 - .6 * enter)
         sub.style.transform = 'translateY(' + enter * .7 + 'cqw)'
       }
-      const row = s.podium?.findLast((x) => t >= x.at && t < 15.6)
+      const row = s.podium?.findLast((x) => t >= x.at && t < closingAt)
       if (rank !== row) {
         if (row) announce(headline, row)
         else headline.replaceChildren()
         rank = row
       }
-      if (s.scene === 'intro' && t >= 30 && !headline.hasChildNodes())
+      if (s.scene === 'intro' && t >= titleAt && !headline.hasChildNodes())
         headline.innerHTML = '<div class="feature-title">天選之夜</div>'
-      if (s.scene === 'podium' && !row && headline.dataset.ending !== String(t >= 15.6)) {
-        headline.dataset.ending = String(t >= 15.6)
+      if (s.scene === 'podium' && !row && headline.dataset.ending !== String(t >= closingAt)) {
+        headline.dataset.ending = String(t >= closingAt)
         headline.innerHTML =
-          t < 15.6
+          t < closingAt
             ? '<div class="feature-title">今夜揭榜</div>'
-            : '<div class="feature-title">留一個位子</div>'
+            : ''
       }
       if (!reduce && headline.hasChildNodes()) {
-        const at = row?.at ?? (s.scene === 'intro' ? 30 : t < 15.6 ? 0 : 15.6)
+        const at = row?.at ?? (s.scene === 'intro' ? titleAt : t < closingAt ? 0 : closingAt)
         const u = Math.min(1, (t - at) / (row ? 0.42 : 0.8))
         headline.style.opacity = String(1 - (1 - u) ** 3)
         const zoom = row ? 1 + .12 * (1 - u) ** 2 : 1

@@ -201,3 +201,16 @@ test('v0.3.0 進行中的房間還原後沿用原港口、名畫鎖分與能力�
   assert(advance(g))
   assert.equal(screen(g, next).used, 'double')
 })
+
+test('舊片頭恢復保留已播時間，超過新版長度時停在片尾', () => {
+  for (const elapsed of [0, 12000, 31000]) {
+    const g = start(8)
+    g.r.seconds = 35
+    g.duration = 35000
+    g.paused = 35000 - elapsed
+    const restored = decodeRoom(save(g), () => 0).game
+    assert.equal(restored.plan[restored.pos].seconds, 25)
+    assert.equal(screen(restored).duration, 25000)
+    assert.equal(time(restored), Math.max(0, 25000 - elapsed))
+  }
+})

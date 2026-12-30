@@ -1,3 +1,4 @@
+import { turns, titleAt, closingAt, inviteAt } from './story.js'
 import { sky } from './observatory.js'
 // 以秒數取樣，每幀都能獨立重畫。細刻線和布景只在第一次上場時繪製。
 const gold = '#efc981', ivory = '#fff8e9', blue = '#091327'
@@ -275,7 +276,14 @@ function engravedCard(c, motif) {
   c.restore()
   path(c, 'M0 -123L76 0L0 123L-76 0Z', '#0b1932', foil, 3)
   path(c, 'M0 -110L68 0L0 110L-68 0Z', null, gold, 1.5)
-  if (motif === 'moon') {
+  if (motif === 'observe') {
+    path(c, 'M-49 0Q0 -61 49 0Q0 61 -49 0Z', null, foil, 5)
+    oval(c, 0, 0, 17, 17, gold)
+    oval(c, 0, 0, 9, 9, blue)
+    star(c, 6, -6, 7, ivory)
+  } else if (motif === 'trust') {
+    path(c, 'M-51 -15L-36 -38L-12 -38L0 -26L12 -38L36 -38L51 -15L0 43Z M-51 -15L-17 -7L0 -26L17 -7L51 -15 M-17 -7L0 43L17 -7', null, foil, 4)
+  } else if (motif === 'moon') {
     path(c, 'M14 -48C-51 -43 -47 43 30 25C-6 79 -80 -16 14 -48', foil, gold, 2)
     star(c, 11, -10, 22)
   } else if (motif === 'sun') {
@@ -322,10 +330,10 @@ function card(c, motif, x, y, scale, tilt, yaw = 0, pitch = 1, shine = 0) {
 
 // 光帶從第一張椅背移向對座，邀請卡隨後遞出。
 function sharedLight(c, t) {
-  const u = ease(t, 18.9, 23.5)
+  const u = ease(t, 5.35, 7.4)
   if (!u) return
   c.save()
-  c.globalAlpha *= 1 - ease(t, 24, 26.8)
+  c.globalAlpha *= 1 - ease(t, 8.8, 10.2)
   c.translate(720, 0)
   const trace = new Path2D()
   for (let i = 0; i <= 60; i++) {
@@ -347,67 +355,74 @@ function sharedLight(c, t) {
 }
 
 function invitation(c, t) {
-  const reveal = ease(t, 0, 3)
-  const share = ease(t, 17.5, 22)
-  const close = ease(t, 6.5, 10.5) - ease(t, 17, 20.5)
-  const zoom = 1 + 0.14 * ease(t, 0, 7) + 0.6 * close - 0.2 * share
-  const camera = 135 * (1 - ease(t, 6.5, 10))
-  const vanish = ease(t, 26, 28)
+  const rise = ease(t, 9.9, 11.45)
+  const write = ease(t, 19.4, 20.7)
   c.save()
-  c.globalAlpha = 1 - vanish
-  glow(c, 720, 512, 375 + share * 193, 74, '#ffdf9baf')
+  c.globalAlpha *= 1 - ease(t, 21.55, titleAt)
   c.save()
-  c.globalAlpha *= (0.19 + 0.81 * reveal) * (1 - close)
-  furniture(c, ease(t, 18.1, 21.6), zoom, camera, ease(t, 22.7, 24.3))
-  c.restore()
+  c.globalAlpha *= 1 - rise * .88
+  furniture(c, ease(t, 5.35, 6.9), 1.13, 140 * (1 - ease(t, 4, 7)), ease(t, 7.4, 9.3))
   sharedLight(c, t)
-  glow(c, 720 + camera, 375, 140, 73, '#ffebbc61')
-  for (const [index, motif] of [[-1, 'moon'], [1, 'sun'], [0, 'star']]) {
-    const order = index === -1 ? 0 : index === 1 ? 1 : 2
-    const lift = ease(t, 8.3 + order * 0.45, 10.1 + order * 0.63)
-    const flip = ease(t, 9.5 + order * 2.25, 11.2 + order * 2.25)
-    const blank = index === 0 ? ease(t, 17.45, 19.45) : 0
-    const returnToTable = ease(t, 17.4, 20.3) * (index === 0 ? 0.58 : 1)
-    const raised = lift - returnToTable
-    const offer = index === 0 ? ease(t, 21, 25.4) : 0
-    const reach = sin(offer * PI)
-    const x = 720 + camera + index * (52 * zoom + 206 * raised) + 180 * offer
-    const y = 390 + raised * (-100 + Math.abs(index) * 36 + 6 * sin(t * 1.5 + index)) - 61 * offer - 69 * reach - blank * (1 - offer) * 74
-    // Follow the narrator's three questions; the light lands on the card being named.
-    const at = [12.2, 15.9, 19.5][order]
-    const focus = ease(t, at - .32, at + .4) - ease(t, at + 2.27, at + 3)
-    const scale = 0.19 * zoom + raised * (index === 0 ? 0.73 : 0.56) + offer * 0.09 + .09 * focus
-    if (focus > 0) {
-      c.save()
-      c.globalAlpha *= focus
-      glow(c, x, y, 240, 276, '#f6c75baa')
-      const radius = 152 + 30 * focus
-      for (let j = 0; j < 18; j++) {
-        const angle = j / 18 * turn + (t - at) * .26
-        const px = x + radius * cos(angle)
-        const py = y + (radius + 48) * sin(angle)
-        star(c, px, py, 5 + 4 * sin(j * 2 + t * 4), ivory)
-      }
-      c.restore()
+  c.restore()
+  const faces = ['observe', 'trust', 'blank']
+  for (let i = 0; i < faces.length; i++) {
+    const at = turns[i]
+    const flip = ease(t, at, at + .65)
+    const focus = ease(t, at, at + .5) - ease(t, at + 1.75, at + 2.3)
+    const bring = i === 2 ? write : 0
+    const x = 720 + 140 * (1 - ease(t, 4, 7)) + (i - 1) * (54 + 264 * rise) * (1 - bring)
+    const y = 390 - rise * 80 - 14 * focus + (i - 1) ** 2 * 9
+    c.save()
+    if (i !== 2) c.globalAlpha *= 1 - ease(t, 18.85, 19.4)
+    if (focus || bring) glow(c, x, y, 280, 320, '#ffda89a8')
+    card(c, faces[i], x, y, .19 + .66 * rise + .08 * focus + .19 * bring,
+      (i - 1) * .055 * (1 - bring), PI * (1 - flip), .24 + .76 * rise, ease(t, at + .35, at + 1.2))
+    if (flip > .55) {
+      c.globalAlpha *= ease(t, at + .35, at + .7)
+      c.textAlign = 'center'
+      c.fillStyle = ivory
+      c.font = 'bold 40px "Songti TC", serif'
+      c.fillText(['觀察', '信任', '抉擇'][i], x, 576)
     }
-    const pitch = 0.22 + 0.78 * Math.min(1, raised + blank)
-    if (index === 0) glow(c, x, y, scale * 299, scale * 314, '#ffdf9d87')
-    glow(c, x, 396 + 136 * raised, scale * 197, 19, '#03040ec7')
-    const shine = ease(t, 11.2 + order * 2.25, 12.6 + order * 2.25)
-    card(c, motif, x, y, scale, index * (0.05 + raised * 0.18) + offer * 0.18, PI * (1 - flip - blank), pitch, shine)
-    if (index === 0 && t > 15) {
-      const intensity = sin(PI * ease(t, 15, 17.8)) + reach
-      star(c, x - scale * 115, y - 176 * scale, 38 * intensity)
-    }
+    c.restore()
+  }
+  c.restore()
+}
+
+// The chair is pulled out on the opposite side this time. The invitation belongs to everyone.
+function closing(c, t, reduced) {
+  const ink = reduced ? Number(t >= inviteAt) : ease(t, inviteAt, inviteAt + 3.25)
+  c.save()
+  c.globalAlpha *= reduced ? 1 : ease(t, closingAt, closingAt + .7)
+  c.save()
+  c.translate(1440, 0)
+  c.scale(-1, 1)
+  furniture(c, 1, 1.26, 0, reduced ? 1 : ease(t, inviteAt, inviteAt + 2.3))
+  c.restore()
+  const lift = reduced ? 1 : ease(t, closingAt, closingAt + 1.8)
+  const y = 390 - 96 * lift
+  glow(c, 720, y, 340, 330, '#ffda8988')
+  card(c, 'blank', 720, y, .27 + .82 * lift, 0, 0, .25 + .75 * lift)
+  c.textAlign = 'center'
+  c.fillStyle = '#49311f'
+  c.font = 'bold 36px "Songti TC", serif'
+  for (const [i, line] of ['下一次', '換我替你', '留一個位子'].entries()) {
+    const width = c.measureText(line).width
+    c.save()
+    c.beginPath()
+    c.rect(718 - width / 2, y - 102 + i * 65, (width + 4) * Math.min(1, Math.max(0, ink * 3 - i)), 60)
+    c.clip()
+    c.fillText(line, 720, y - 60 + i * 65)
+    c.restore()
   }
   c.restore()
 }
 
 function badge(c, t) {
-  const rise = ease(t, 27, 29.7)
+  const rise = ease(t, titleAt - .45, titleAt + .6)
   const y = 312 - 153 * rise
   c.save()
-  c.globalAlpha = ease(t, 26.7, 27.7)
+  c.globalAlpha = ease(t, titleAt - .45, titleAt + .2)
   glow(c, 720, y, 320, 255, '#f7c3634d')
   c.translate(720, y)
   const scale = 1.18 - rise * 0.66
@@ -465,7 +480,7 @@ function interlude(c, scene, t) {
     c.restore()
     glow(c, 720, 308, 300, 297, '#e6c18291')
     glow(c, 720, 527, 204, 30, '#050719ee')
-    card(c, 'star', 720, 323 - enter * 17 + 5 * cos(t * 1.9), 0.78 + enter * 0.15, -0.15 * (1 - enter), PI * (1 - enter), 1, ease(t, 2.6, 4.6))
+    card(c, 'observe', 720, 323 - enter * 17 + 5 * cos(t * 1.9), 0.78 + enter * 0.15, -0.15 * (1 - enter), PI * (1 - enter), 1, ease(t, 2.6, 4.6))
     star(c, 610, 131, 29 * enter)
   } else if (scene === 'draft') {
     for (const i of [-2, 2, -1, 1, 0]) {
@@ -475,7 +490,7 @@ function interlude(c, scene, t) {
       const y = 352 + (i * i * 8 - 109 * choose) * deal
       glow(c, x, y + 158, 136, 25, '#020514dd')
       if (choose) glow(c, x, y, 204, 214, '#ffdc9099')
-      card(c, i === 1 ? 'star' : 'back', x, y, 0.69, i * deal * 0.145, PI * (1 - choose), 1, i === 1 ? ease(t, 4.4, 5.9) : 0)
+      card(c, i === 1 ? 'trust' : 'back', x, y, 0.69, i * deal * 0.145, PI * (1 - choose), 1, i === 1 ? ease(t, 4.4, 5.9) : 0)
     }
   } else if (scene === 'team') {
     furniture(c, 1, 0.95, 0)
@@ -492,7 +507,7 @@ function interlude(c, scene, t) {
       c.restore()
     }
     glow(c, 720, 250, 194, 196, '#ffd98f96')
-    card(c, 'star', 720, 317 - enter * 53, 0.45, 0, PI * (1 - enter))
+    card(c, 'trust', 720, 317 - enter * 53, 0.45, 0, PI * (1 - enter))
   }
 }
 
@@ -542,16 +557,19 @@ function flecks(c, t, award) {
 export function drawStage(canvas, scene, elapsed, duration, reduced) {
   const c = canvas.getContext('2d')
   const intro = scene === 'intro', award = scene === 'podium'
-  const seconds = intro ? 35 : award ? 20 : 7
+  const seconds = intro || award ? duration : 7
   let t = Math.min(1, Math.max(0, elapsed / duration)) * seconds
-  if (reduced) t = intro ? (t < 8 ? 6 : t < 18 ? 16 : t < 27 ? 25 : 32) : 6
+  if (reduced) {
+    if (intro) t = t >= titleAt ? 24 : t >= 19.6 ? 21 : t >= turns[2] ? 18 : t >= turns[1] ? 15 : t >= turns[0] ? 13 : t >= 7.4 ? 9 : 4
+    else t = award && t >= closingAt ? (t >= inviteAt ? 24 : 18) : 6
+  }
   c.save()
   c.resetTransform()
   c.globalAlpha = 1
   c.globalCompositeOperation = 'source-over'
   c.drawImage(plate('hall', 1440, 810, hall), 0, 0)
-  const title = intro ? ease(t, 26, 29) : 0
-  const sharing = intro ? ease(t, 17, 23) : 1
+  const title = intro ? ease(t, 21, titleAt) : 0
+  const sharing = intro ? ease(t, 5, 8) : 1
   const sweep = sin(0.61 * t) * 56
   const distance = award ? 472 : 185 * sharing + 252 * title
   const light = intro ? 0.13 + ease(t, 0, 3) * 0.87 : 1
@@ -566,13 +584,15 @@ export function drawStage(canvas, scene, elapsed, duration, reduced) {
   if (award) {
     dial(c, t, ease(t, 3, 7), .38)
   } else if (intro) {
-    const show = ease(t, 7, 10) - ease(t, 17, 21) + ease(t, 26.7, 30)
+    const show = ease(t, 9, 12) - ease(t, 18, 20) + ease(t, 21.5, titleAt)
     dial(c, t, ease(t, 8, 17), show * .58)
   }
   if (intro) {
-    if (t < 28) invitation(c, t)
-    if (t >= 26.7) badge(c, t)
-  } else if (!award) interlude(c, scene, t)
+    if (t < titleAt) invitation(c, t)
+    if (t >= titleAt - .45) badge(c, t)
+  } else if (award) {
+    if (t >= closingAt) closing(c, t, reduced)
+  } else interlude(c, scene, t)
   flecks(c, t, award)
   c.fillStyle = gradient(c, 0, 493, 0, 808, '#050c1b00', '#050c1b78', '#050c1bea', '#050c1b')
   c.fillRect(0, 493, 1440, 317)

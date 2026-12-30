@@ -99,7 +99,7 @@ async function show(t, failAudio = false, missingTrack = false) {
   await host.waitForSelector(playing + ' #story')
   await phones[0]
     .locator('form[data-kind=intro]')
-    .getByText('先看大螢幕，接著在手機簽密約。', { exact: true })
+    .getByText('先看大螢幕，現在不用作答。', { exact: true })
     .waitFor()
   await phones[1]
     .locator('form[data-kind=intro]')
@@ -196,7 +196,7 @@ test('片頭暫停、繼續、靜音重播與重整回座，主持可略過並�
   await side(room)
 })
 
-test('投影中文字幕與英文手機字幕隨片頭更新，完整播放 35 秒後等待主持人操作', async (t) => {
+test('投影中文字幕與英文手機字幕隨片頭更新，完整播放 25 秒後等待主持人操作', async (t) => {
   const { host, started, phones } = await show(t)
   const first = await frame(host)
   for (const [at, zh, en] of scenes.intro.lines) {
@@ -209,14 +209,14 @@ test('投影中文字幕與英文手機字幕隨片頭更新，完整播放 35 �
     )
     if (at === 0) await audible(host)
     // The projector is Chinese only. A phone set to English carries the translation.
-    if (at < 30) await phones[1].waitForFunction((en) => document.querySelector('#caption')?.textContent === en, en)
+    await phones[1].waitForFunction((en) => document.querySelector('#caption')?.textContent === en, en)
     assert.equal(await phones[0].locator('#caption').count(), 0)
   }
   assert((await frame(host)) !== first, '片頭動畫未更新')
   await host.waitForSelector(result)
   const elapsed = performance.now() - started
   t.diagnostic('片頭播放至結算 ' + Math.round(elapsed) + ' ms')
-  assert(elapsed >= 34800 && elapsed < 40000)
+  assert(elapsed >= 24800 && elapsed < 30000)
   await host.waitForTimeout(1200)
   assert(await host.isVisible(result))
   assert.equal(await host.locator('#menu #replay').count(), 1)
@@ -280,8 +280,14 @@ test('答案音效與說明播完才接受下一題，空白鍵也遵守', async
   await host.click('#reveal')
   const seq = await host.getAttribute('#stage', 'data-seq')
   assert(await host.isDisabled('#next'))
+  const progress = () => host.locator('#next').evaluate(el =>
+    new DOMMatrix(getComputedStyle(el, '::after').transform).a)
+  assert.equal(await host.getAttribute('#next', 'aria-label'), '揭曉中')
+  const start = await progress()
   await host.keyboard.press('Space')
   await host.waitForTimeout(2000)
+  const later = await progress()
+  assert(start < later && later < 1, '揭曉進度須隨時間增加')
   assert.equal(await host.getAttribute('#stage', 'data-seq'), seq)
   assert(await host.isDisabled('#next'))
   await host.click('#next')

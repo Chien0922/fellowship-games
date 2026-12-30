@@ -92,9 +92,9 @@ const heading = (q) =>
 function chapter(s, en = false) {
   if (!(s.scoringVersion >= 5)) return ''
   const solo = { cube: 1, side: 2, first: 3, port: 3 }[s.kind]
-  const team = { bible: 1, art: 2 }[s.kind]
+  const team = { bible: 1, art: 2, paint: 3, guess: 3 }[s.kind]
   if (solo) return (en ? 'Solo ' : '個人戰 ') + solo + '/3'
-  if (team) return (en ? 'Team ' : '團隊戰 ') + team + '/2'
+  if (team) return (en ? 'Team ' : '團隊戰 ') + team + '/3'
   return ''
 }
 const rankKinds = ['rank', 'standings', 'reveal', 'end']
@@ -183,7 +183,7 @@ const prompt = (s) => {
         'Artist ' + (s.leg + 1) + ', draw without letters or numbers.',
       ]
     case 'guess':
-      return ['末棒猜題', 'Guess the original prompt']
+      return ['看圖猜題目', 'Guess the original prompt']
     case 'stake':
       return ['請在手機選擇押分比例', 'How much will you risk?']
     default:
@@ -270,6 +270,15 @@ const guide =
   '</div>'
 // What the host reads out before the choices open. Phones stay short because this page carries the detail.
 const rounds = (s) => s.round.split('/')[1]
+// Who draws, who redraws and who guesses, with the current leg lit.
+const lineup = (s) =>
+  '<div class="lineup" data-many="' + (s.lineup.length > 5) + '">' +
+  s.lineup
+    .map((t) => '<div data-who="' + t.id + '" class="' + (t.done ? 'done' : '') + '"><b>' + teamName(t.id) + ' 隊</b>' +
+      t.line.map((p, i) => '<span class="' + (s.brief ? '' : i < t.leg ? 'past' : i === t.leg ? 'now' : '') + '"><small>' + (i === t.line.length - 1 ? '猜' : i + 1) + '</small><bdi class="named"' + face(p.look) + '>' + esc(p.name) + '</bdi></span>').join('') +
+      (s.brief ? '' : '<strong class="state"></strong>') + '</div>')
+    .join('') +
+  '</div>'
 // [icon, name, phone note, projector detail]
 const pacts = {
   shield: ['🛡️', ['守護', 'Shield'], ['押分輸了不扣分', 'Lose nothing on a bad wager'], ['最後押分輸了，不扣分。', 'If your final wager loses, you lose nothing.']],
@@ -296,6 +305,18 @@ const demo = {
   blur: '<div class="blur">' + [100, 70, 30].map((n, i) => '<div><canvas data-demo="' + i + '"></canvas><b>原始 ' + n + '</b></div>').join('') + '</div>',
 }
 const briefs = {
+  paint: (s) => ({
+    title: ['你畫我猜，一棒傳一棒。', 'Draw it, pass it on, guess it.'],
+    steps: [
+      ['第 1 棒看題目，用手指畫出來，45 秒。不能寫字或數字。', 'Player 1 sees the prompt and draws it with a finger in 45 seconds. No letters or numbers.'],
+      // A two-player relay goes straight from the drawing to the guess.
+      ...((s.lineup?.[0]?.line.length ?? (s.role ? s.role.last + 1 : 4)) > 2
+        ? [['中間的人看前一張畫 6 秒，再憑記憶重畫，35 秒。', 'Players in the middle see the last drawing for 6 seconds, then redraw it from memory in 35.']]
+        : []),
+      ['最後一棒看圖四選一，20 秒。共 ' + s.turns + ' 輪，每輪 ' + 100 / s.turns + ' 分。', 'The last player picks one of four answers in 20 seconds. ' + s.turns + (s.turns === 1 ? ' relay' : ' relays') + ', ' + 100 / s.turns + ' points each.'],
+    ],
+    visual: s.lineup ? lineup(s) : '',
+  }),
   draft: (s) => {
     const teams = s.teams.map(t => teamName(t.id))
     const cycle = teams.concat(teams.slice().reverse())
@@ -601,14 +622,16 @@ export function board(s, page = 0) {
           bi(s.scoringVersion >= 3 ? ['越早送出，分數越高。', 'Answer sooner to score more.'] : ['手機鎖分再回答。', 'Lock first, then answer.']) +
           '</p>') +
       '</div><div id="art"></div></section>'
+  else if ((k === 'paint' || k === 'guess') && s.lineup && s.phase !== 'retry') body += lineup(s)
   else if (k === 'guess' && result) {
     const chain = s.chains[page]
     body =
       heading([teamName(page) + ' 隊 · ' + chain.word[0], 'Team ' + teamName(page) + ' · ' + chain.word[1]]) +
-      '<div class="row">' +
-      chain.images.map(() => '<canvas width="500" height="500"></canvas>').join('') +
-      '</div><p>' +
-      bi(chain.skipped ? ['本輪略過 · 0 分', 'Skipped · 0 pts'] : chain.guess || ['未作答', 'No answer']) +
+      '<div class="row chain">' +
+      chain.images.map((_, i) => '<figure><canvas width="500" height="500"></canvas>' + (chain.by?.[i]?.name ? '<figcaption>' + people([chain.by[i]]) + ' 畫的</figcaption>' : '') + '</figure>').join('') +
+      '</div><p class="guessed ' + (chain.guess === chain.word ? 'right' : 'wrong') + '">' +
+      (chain.skipped ? '本輪略過，0 分' : (chain.by?.[chain.images.length]?.name ? people([chain.by[chain.images.length]]) + ' 猜：' : '') + bi(chain.guess || ['沒有作答', 'No answer']) +
+        (chain.guess === chain.word ? ' ✓' + (chain.points ? ' +' + chain.points : '') : ' ✕')) +
       '</p>'
   } else if (s.options) {
     body = result
@@ -676,7 +699,7 @@ export function board(s, page = 0) {
     '</b><time class="timer"></time></header>' +
     body +
     (s.solved && !s.void ? solved(s) : '') +
-    (s.sides && !s.void ? sides(s.sides) : s.crew?.[0]?.team && (!s.brief || k === 'offer') ? sides(s.crew, s.brief) : '') +
+    (s.sides && !s.void ? sides(s.sides) : s.crew?.[0]?.team && (!s.brief || k === 'offer') && !s.lineup ? sides(s.crew, s.brief) : '') +
     '<div class="strip"><span>' +
     label +
     '</span>' +
@@ -857,10 +880,16 @@ export function mobile(s, lang, d) {
         : t('已加入，從下一個完整回合開始作答。', 'You’re in. Start playing next round.')) +
       '</p>'
   }
+  function roleText() {
+    const { leg, last } = s.role
+    if (leg < 0) return t('這輪你當啦啦隊', 'You cheer this time')
+    return leg === last ? t('你是最後一棒，負責猜', 'You guess at the end') : t('你是第 ' + (leg + 1) + ' 棒，負責畫', 'You are artist ' + (leg + 1))
+  }
   if (s.brief) {
     // Captains and teammates may look at their three cards early. There is nothing to press yet.
     if (s.offer?.length)
       content += '<ul class="mates hand">' + s.offer.map((key) => '<li>' + shortCards[key][+lang] + '</li>').join('') + '</ul>'
+    if (s.role) content += '<p class="yours">' + roleText() + '</p>'
     if (k === 'draft') {
       const team = s.teams.find(t => t.ids[0] === profile.id)
       content += '<p class="yours">' + (team
@@ -868,6 +897,7 @@ export function mobile(s, lang, d) {
         : t('等候隊長選人', 'Wait for the captains to pick')) + '</p>'
     }
     const lesson = {
+      paint: ['你畫我猜，一棒傳一棒。', 'Draw it, pass it on.', '輪到你時手機會亮。沒輪到別看隊友的手機，也別說出答案。', 'Your phone lights up on your turn. Keep the answer to yourself.'],
       draft: ['隊長輪流選人。', 'Team draft', '每手 8 秒，看到「輪到你了」就選人並確認。灰色名字受男女名額限制，超時自動代選。', 'Confirm a pick in 8 seconds.'],
       pact: ['三份密約，選一份。', 'Three pacts. Pick one.', '守護免扣分。加碼機率不變，贏的分數翻倍。陷阱能搶領先者的分數。', 'Shield protects you, Boost doubles gains at the same odds, Trap takes points from a leader.'],
       side: ['自己選一個答案。', 'Pick one answer.', '經文沒說的事，可以選「沒交代」。送出後不能改。', '“Not stated” can be correct. You cannot change a submitted answer.'],
@@ -944,7 +974,7 @@ export function mobile(s, lang, d) {
         t('第 ' + f.rank + ' 名', 'No. ' + f.rank) + '</strong><span>' + profile.score + t(' 分', ' pts') + '</span><em>' +
         (f.chapters?.length ? t('「', '“') + award(f.chapters)[+lang] + t('」', '”') : '') + '</em>' +
         (f.chapters ?? [])
-          .map(([key, n, max]) => '<div style="--fill:' + n / max + '"><small>' + local(key === 'port' ? titles.first : titles[key]) + '</small><b>' + n + '</b></div>')
+          .map(([key, n, max]) => '<div style="--fill:' + n / max + '"><small>' + local(titles[{ port: 'first', guess: 'paint' }[key] ?? key]) + '</small><b>' + n + '</b></div>')
           .join('') +
         // A host on an older release sends no chapter scores to draw.
         (f.chapters?.length ? '<button type="button" id="keep">' + t('存成戰報圖片', 'Save my card') + '</button>' : '') + '</div>' +
@@ -1077,7 +1107,7 @@ export function mobile(s, lang, d) {
       )
     // The random gift was just appended to the hand and announced above.
     const hand = s.unlock && s.gift && profile.cards?.at(-1) === s.gift ? profile.cards.slice(0, -1) : profile.cards
-    if (hand?.length && !artHand) {
+    if (hand?.length && !artHand && !(k === 'guess' && latest)) {
       if (k === 'offer' && s.scoringVersion >= 5)
         content += text(['本隊持有 · ' + shortCards[hand[0]][0] + ' ×1', 'Team holds · ' + shortCards[hand[0]][1] + ' ×1'])
       else content += text([0, 1].map((i) => hand.map((key) => cards[key][i]).join(' · ')))
@@ -1131,6 +1161,14 @@ export function mobile(s, lang, d) {
   if (s.ref) content += '<strong>' + esc(refIn(s.ref, lang)) + '</strong>'
   if (k === 'offer' && s.offer?.length && !s.can)
     content += text([0, 1].map((i) => s.offer.map((key) => shortCards[key][i]).join(' · ')))
+  if (!s.can && s.role && (k === 'paint' || k === 'guess'))
+    return content + '<p class="rep">' + roleText() + '</p>' +
+      line(
+        s.role.leg > s.leg
+          ? ['還沒輪到你。別看隊友的手機！', 'Not yet. No peeking at your teammate!']
+          : ['現在是 ' + s.rep + (k === 'guess' ? ' 在猜' : ' 在畫') + '，別說出答案！', s.rep + (k === 'guess' ? ' is guessing' : ' is drawing') + '. Say nothing!'],
+        'wait',
+      )
   if (!s.can) {
     if (k === 'draft') {
       const mine = profile.team
@@ -1195,15 +1233,16 @@ export function mobile(s, lang, d) {
     if (s.image)
       return (
         content +
-        text(['記住畫面，稍後重畫', 'Memorize, then redraw']) +
+        h(['看 6 秒，記住它！', 'Six seconds. Memorize it!']) +
         '<canvas width="500" height="500"></canvas>'
       )
     return (
       content +
-      h(s.prompt || ['憑記憶重畫', 'Redraw from memory']) +
-      '<canvas width="500" height="500"></canvas><button type="button" id="undo">' +
+      h(s.prompt ? ['畫出「' + s.prompt[0] + '」', 'Draw: ' + s.prompt[1]] : ['憑記憶重畫', 'Redraw from memory']) +
+      '<canvas width="500" height="500"></canvas><div class="tools"><button type="button" id="undo">' +
       t('復原', 'Undo') +
-      '</button>' +
+      '</button><button type="button" id="wipe">' + t('全部清除', 'Clear') + '</button></div><p class="note">' +
+      t('不能寫字、數字或注音', 'No letters or numbers') + '</p>' +
       submit
     )
   }

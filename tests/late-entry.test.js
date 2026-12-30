@@ -15,6 +15,8 @@ const room = (n = 3) => create(Array.from({ length: n }, (_, i) => person(i)), [
 const send = (g, id, value) => receive(g, id, { seq: g.seq, type: 'submit', value, uid: 'a' + g.receipts.size })
 function step(g, voided = false) {
   if (g.phase === 'play') assert(seal(g))
+  // Nobody drew, so the host skips those teams and moves on.
+  if (g.phase === 'retry') return assert(engine.retryPaint(g, true))
   if (g.phase === 'sealed') assert(reveal(g, voided))
   assert(advance(g, sizes(g.players.length)[0]))
 }
@@ -218,11 +220,11 @@ test('中途加入保留既有分數，只計下一題，最後一輪顯示等�
   assert.equal(screen(g, last).waiting, undefined)
 })
 
-test('精簡房只有五個計分關卡，舊房復原仍保留原賽程', () => {
+test('精簡房只有六個計分關卡，舊房復原仍保留原賽程', () => {
   const g = engine.createNight(Array.from({ length: 8 }, (_, i) => person(i)), [], () => 0)
   const kinds = g.plan.map((r) => r.kind)
   assert.deepEqual([...new Set(kinds)], [
-    'intro', 'pact', 'scene', 'cube', 'board', 'side', 'first', 'port', 'rank', 'bible', 'offer', 'art',
+    'intro', 'pact', 'scene', 'cube', 'board', 'side', 'first', 'port', 'rank', 'bible', 'offer', 'art', 'relay',
     'standings', 'stake', 'reveal', 'end',
   ])
   assert.deepEqual(g.plan.filter((r) => r.kind === 'side').map((r) => r.seconds), [30, 20, 20, 20, 20])
@@ -251,22 +253,24 @@ test('精簡房各關上限、能力可用、舊任務不加分，終榜復原�
         }
       }
       if (k === 'art') played.push(k)
+      if (k === 'paint' && g.r.leg) g.deadline -= 7000
       for (const p of g.players) {
         if (!engine.eligible(g, p)) continue
         const s = screen(g, p.id)
         if (k === 'art' && played.length === 1) assert.equal(s.allowed.length, 1)
         const v = k === 'pact' ? 'shield' : k === 'draft' ? s.legal[0] : k === 'offer' ? s.offer[0] :
-          k === 'first' || k === 'port' ? (p.id === 0 ? 0 : 4) : k === 'stake' ? 0 : g.r.key
+          k === 'first' || k === 'port' ? (p.id === 0 ? 0 : 4) : k === 'stake' ? 0 :
+          k === 'paint' ? [[[1, 2], [3, 4]]] : k === 'guess' ? g.teams[p.team].options.indexOf(g.teams[p.team].word) : g.r.key
         assert.equal(send(g, p.id, v), null, k)
       }
       step(g)
     }
     assert.equal(g.r.kind, 'end')
-    assert.deepEqual(briefings, ['pact', 'cube', 'side', 'first', ...(n >= 8 ? ['draft'] : []), 'bible', 'offer', 'art', 'stake'])
+    assert.deepEqual(briefings, ['pact', 'cube', 'side', 'first', ...(n >= 8 ? ['draft'] : []), 'bible', 'offer', 'art', 'paint', 'stake'])
     assert.equal(played.length, 4)
     assert.equal(g.players[0].personal, 300)
-    assert.equal(g.players[0].score, 500)
-    assert(g.teams.every((t) => t.score === 200))
+    assert.equal(g.players[0].score, 600)
+    assert(g.teams.every((t) => t.score === 300))
     assert(g.players.every((p) => p.bonus === 0 && p.score === p.base))
     assert.deepEqual(screen(restore(g)).players, screen(g).players)
     assert.doesNotMatch(mobile(screen(g, 0), false, {}), /秘密任務/)
@@ -348,7 +352,7 @@ test('戰況頁記住上一次名次，個人戰報的各關分數加總等於�
   assert.equal(boards[1].find((p) => p.id === 1).rank, 1)
   for (const p of g.players) {
     const { final } = screen(g, p.id)
-    assert.deepEqual(final.chapters.map(([k]) => k), ['cube', 'side', 'port', 'bible', 'art'])
+    assert.deepEqual(final.chapters.map(([k]) => k), ['cube', 'side', 'port', 'bible', 'art', 'guess'])
     assert.equal(final.chapters.reduce((sum, [, n]) => sum + n, 0), p.base)
     assert.match(mobile(screen(g, p.id), false, {}), /存成戰報圖片/)
   }
@@ -358,7 +362,7 @@ test('戰況頁記住上一次名次，個人戰報的各關分數加總等於�
   assert.doesNotMatch(mobile({ ...screen(g, 0), final: older }, false, {}), /存成戰報圖片|undefined/)
 })
 
-test('八人新房九種說明頁雙語提示，手機不顯示送出按鈕', () => {
+test('八人新房十種說明頁雙語提示，手機不顯示送出按鈕', () => {
   const g = engine.createNight(Array.from({length: 8}, (_, i) => person(i)), [], () => 0)
   const seen = []
   while (g.phase !== 'end') {
@@ -380,7 +384,7 @@ test('八人新房九種說明頁雙語提示，手機不顯示送出按鈕', ()
     }
     step(g)
   }
-  assert.deepEqual(seen, ['pact','cube','side','first','draft','bible','offer','art','stake'])
+  assert.deepEqual(seen, ['pact','cube','side','first','draft','bible','offer','art','paint','stake'])
 })
 
 for (const hidden of [false, true]) {
@@ -517,4 +521,78 @@ test('投影區分示範、改選回覆、能力總覽及系統抽籤', () => {
     step(g)
   }
   assert.equal(seen.size, 4)
+})
+
+test('傳畫接力在名畫之後，說明時不洩題，每人知道自己的棒次，回放標出作者', () => {
+  const people = Array.from({ length: 10 }, (_, i) => person(i))
+  const g = engine.createNight(people, [], () => 0)
+  const kinds = g.plan.map((r) => r.kind)
+  assert.equal(kinds[kinds.indexOf('relay') - 1], 'art')
+  assert.deepEqual(kinds.slice(kinds.indexOf('relay'), kinds.indexOf('relay') + 3), ['relay', 'relay', 'scene'])
+  while (g.r.kind !== 'paint') {
+    engine.openChoices(g)
+    step(g)
+  }
+  assert(g.brief)
+  for (const p of g.players) {
+    const s = screen(g, p.id)
+    assert.equal(s.prompt, undefined)
+    assert.equal(s.lineup, undefined)
+    assert.match(mobile(s, false, {}), s.role.leg < 0 ? /啦啦隊/ : s.role.leg === s.role.last ? /最後一棒/ : new RegExp('第 ' + (s.role.leg + 1) + ' 棒'))
+  }
+  const host = screen(g)
+  assert.equal(host.round, '1/2')
+  assert.equal(host.lineup.length, g.teams.length)
+  assert.doesNotMatch(JSON.stringify(host), new RegExp(g.teams.map((t) => t.word[0]).join('|')))
+  engine.openChoices(g)
+  const drawn = g.teams.map(() => [])
+  while (g.r.kind === 'paint' || g.phase === 'play') {
+    if (g.r.leg) g.deadline -= 7000
+    for (const p of g.players) {
+      const s = screen(g, p.id)
+      if (!engine.eligible(g, p)) {
+        assert.equal(s.prompt ?? s.image ?? s.options, undefined, '沒輪到的人看不到題目、畫作和選項')
+        continue
+      }
+      const t = g.teams[p.team]
+      drawn[p.team].push(p.name)
+      // Team A guesses right, everyone else guesses wrong.
+      const right = t.options.indexOf(t.word)
+      assert.equal(send(g, p.id, g.r.kind === 'paint' ? [[[1, 2], [3, 4]]] : t.id === 0 ? right : (right + 1) % 4), null)
+    }
+    seal(g)
+    reveal(g)
+    if (g.r.kind === 'guess') break
+    advance(g)
+  }
+  const { chains } = screen(g)
+  chains.forEach((c, i) => assert.deepEqual(c.by.map((p) => p.name), drawn[i]))
+  assert.deepEqual(chains.map((c) => c.points), g.teams.map((t) => (t.id === 0 ? 50 : 0)))
+})
+
+test('時間不夠可在開始前減成一輪傳畫，總分仍是 100，開始後不能再減', () => {
+  const g = engine.createNight(Array.from({ length: 4 }, (_, i) => person(i)), [], () => 0)
+  while (g.plan[engine.nextIndex(g)]?.kind !== 'relay') {
+    engine.openChoices(g)
+    step(g)
+  }
+  if (g.phase === 'play') { seal(g); reveal(g) }
+  assert.deepEqual({ ...engine.trimTarget(g), index: 0 }, { kind: 'paint', index: 0, count: 2, paired: false })
+  assert(engine.trimRound(g))
+  assert.equal(engine.trimTarget(g), null)
+  advance(g)
+  assert.equal(screen(g).round, '1/1')
+  engine.openChoices(g)
+  while (g.r.kind !== 'guess') {
+    if (g.r.leg) g.deadline -= 7000
+    const p = g.players.find((p) => engine.eligible(g, p))
+    assert.equal(send(g, p.id, [[[1, 2], [3, 4]]]), null)
+    seal(g); reveal(g); advance(g)
+  }
+  const p = g.players.find((p) => engine.eligible(g, p)), t = g.teams[0], before = t.score
+  assert.equal(send(g, p.id, t.options.indexOf(t.word)), null)
+  seal(g); reveal(g)
+  assert.equal(t.score - before, 100)
+  assert(advance(g))
+  assert.equal(g.r.scene, 'final')
 })

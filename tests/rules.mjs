@@ -30,7 +30,7 @@ try {
     await page.click('#rules')
     const dialog = page.locator('dialog')
     const n = await dialog.locator('option').count()
-    assert.equal(n, 10)
+    assert.equal(n, 11)
     for (let i = 0; i < n; i++) {
       await dialog.locator('select').selectOption(String(i))
       const dims = await dialog.evaluate((d) => {

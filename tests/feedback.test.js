@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createNight, advance, openChoices, seal, reveal, screen, submit } from '../src/engine.js'
+import { createNight, advance, openChoices, retryPaint, seal, reveal, screen, submit } from '../src/engine.js'
 import { board, cubeClock, mobile } from '../src/views.js'
 
 function reach(kind) {
@@ -9,7 +9,13 @@ function reach(kind) {
   })), [], () => 0)
   while (g.r.kind !== kind) {
     openChoices(g)
-    if (g.phase === 'play') assert(seal(g) && reveal(g))
+    if (g.phase === 'play') assert(seal(g))
+    // Nobody drew, so the relay is skipped the way a host would.
+    if (g.phase === 'retry') {
+      assert(retryPaint(g, true))
+      continue
+    }
+    if (g.phase === 'sealed') assert(reveal(g))
     assert(advance(g, 2))
   }
   return g

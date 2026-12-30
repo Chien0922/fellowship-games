@@ -35,6 +35,14 @@ export function picture(canvas, lines, editable) {
   canvas.onlostpointercapture = () => {
     active = null
   }
+  const wipe = document.querySelector('#wipe')
+  if (wipe)
+    wipe.onclick = () => {
+      active = null
+      lines.length = 0
+      redraw()
+      document.querySelector('#submit').disabled = true
+    }
   document.querySelector('#undo').onclick = () => {
     active = null
     lines.pop()

@@ -563,7 +563,8 @@ function hostView() {
   if (s.phase === 'result' && k === 'intro') extras += button('replay', '重播片頭')
   if (s.phase === 'end') main = primary('finish', '結束房間', { quiet: true })
   const target = trimTarget(game)
-  if (target) extras += button('trim', '縮減' + titles[target.kind][0] + ' 1 題')
+  const unit = target?.kind === 'paint' ? '輪' : '題'
+  if (target) extras += button('trim', '縮減' + titles[target.kind][0] + ' 1 ' + unit)
   if (count > 1) tools += button('prev', '‹') + '<span class="page">' + (page + 1) + ' / ' + count + '</span>' + button('more', '›')
   // The next hand replaces the whole stage. Measure the moving name before that happens.
   const animate = changed && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -609,11 +610,13 @@ function hostView() {
     ], { duration: 700, delay: 300 })
   }
   displayInvite()
-  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief) })
+  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief), page })
+  // Each team's drawings play back in order when the host turns to them.
+  if (!changed && s.chains && prior?.page !== String(page)) $('#stage').classList.add('enter')
   if (changed && (!s.paused || s.brief)) $('#stage').classList.add('enter')
   // A presence update can rebuild the footer during the same reveal.
   if (changed) revealUntil = s.phase === 'result' && !s.void && ['side', 'cube', 'memory', 'port', 'bible', 'art', 'guess', 'mix'].includes(k)
-    ? performance.now() + (s.options ? 2600 : 1500) : 0
+    ? performance.now() + (k === 'guess' && s.chains ? 4300 : s.options ? 2600 : 1500) : 0
   const forward = $('#next')
   if (forward && revealUntil > performance.now()) {
     forward.disabled = true
@@ -728,9 +731,9 @@ function hostView() {
       titles[target.kind][0] +
         ' 將從 ' +
         target.count +
-        ' 題減到 ' +
+        ' ' + unit + '減到 ' +
         (target.count - 1) +
-        ' 題。本關尚未開始，總分上限不變。確定縮減？',
+        ' ' + unit + '。本關尚未開始，總分上限不變。確定縮減？',
       () => {
         if (trimRound(game)) publish()
       },
@@ -1423,7 +1426,7 @@ async function saveReport(s) {
     look: s.mine.look, name: s.mine.name, rank: f.rank, total: s.players.length, score: s.mine.score, en,
     team: s.teams.length > 1 ? teamName(s.mine.team) : '',
     title: award(f.chapters)[+en],
-    rows: f.chapters.map(([k, n, max]) => [titles[k === 'port' ? 'first' : k][+en], n, max]),
+    rows: f.chapters.map(([k, n, max]) => [titles[{ port: 'first', guess: 'paint' }[k] ?? k][+en], n, max]),
   })
   const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'))
   if (!blob) return warning(tr('這支手機無法產生圖片，請直接截圖。', 'Could not make an image. Take a screenshot instead.'))

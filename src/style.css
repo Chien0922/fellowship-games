@@ -2031,3 +2031,47 @@ body { background:#020e15 }
   }
   @keyframes pick-glow { from { box-shadow:inset 0 0 0 .25cqw #aaffc4, 0 0 2cqw #71ffd5 } }
 }
+
+/* ---- Drawing relay ---- */
+#stage .lineup { display: grid; gap: .9cqw; }
+#stage .lineup > div { display: flex; align-items: center; gap: 1cqw; min-width: 0; padding: .7cqw 1.1cqw; border: .16cqw solid #34507d; border-radius: 1.1cqw; background: #0f1e3c; font-size: 1.8cqw; }
+#stage .lineup b { flex: none; display: grid; place-items: center; min-width: 3.8cqw; padding-inline: .35cqw; height: 2.9cqw; border-radius: .7cqw; color: var(--ink); background: linear-gradient(150deg, #ffe9b8, #d9a557); font: 800 1.7cqw/1 Georgia, serif; }
+#stage .lineup span { display: flex; flex: 1; align-items: center; gap: .6cqw; min-width: 0; padding: .35cqw .8cqw; border-radius: 2cqw; }
+#stage .lineup small { flex: none; margin: 0; color: var(--blue); font-size: 1.5cqw; }
+#stage .lineup bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stage .lineup .past { opacity: .45; }
+#stage .lineup .now { background: #28503f; box-shadow: inset 0 0 0 .16cqw var(--signal); font-weight: 750; }
+#stage .lineup .state { flex: none; min-width: 6.4cqw; font-size: 1.5cqw; text-align: right; }
+#stage .lineup .state::after { content: '進行中'; color: var(--blue); font-weight: 500; }
+#stage .lineup .done .state::after { content: '✓ 完成'; color: var(--signal); font-weight: 750; }
+#stage .lineup .done { border-color: var(--signal); }
+#stage .lineup[data-many=true] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5cqw .9cqw; }
+#stage .lineup[data-many=true] > div { gap: .4cqw; padding: .3cqw .6cqw; font-size: 1.2cqw; }
+#stage .lineup[data-many=true] :is(small, .state) { font-size: 1.05cqw; min-width: 0; }
+#stage .lineup[data-many=true] span { gap: .3cqw; padding: .15cqw .35cqw; }
+#stage .lineup[data-many=true] b { min-width: 2.9cqw; height: 1.9cqw; font-size: 1.2cqw; }
+#stage .chain { gap: 2.2cqw; }
+#stage .chain figure { margin: 0; text-align: center; font-size: 1.8cqw; }
+#stage .chain canvas { width: 23cqw; height: 23cqw; border-radius: 1cqw; box-shadow: 0 1cqw 2.4cqw #0008; }
+#stage .chain figcaption { margin-top: .7cqw; }
+#stage .chain ~ .guessed { font-size: 2.9cqw; font-weight: 800; text-align: center; }
+#stage .guessed.right { color: var(--good); }
+#stage .guessed.wrong { color: var(--bad); }
+#player .tools { display: flex; gap: 10px; }
+#player .tools button { flex: 1; min-height: 48px; border: 1.5px solid #61728e; border-radius: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  #stage.enter .chain figure { animation: pop .6s ease-out both; }
+  #stage.enter .chain figure:nth-child(2) { animation-delay: 1.3s; }
+  #stage.enter .chain figure:nth-child(3) { animation-delay: 2.6s; }
+  #stage.enter .guessed { animation: pop .6s 3.7s ease-out both; }
+  #stage.enter .chain:has(figure:only-child) ~ .guessed { animation-delay: 1.3s; }
+  #stage.enter .chain:has(figure:last-child:nth-child(2)) ~ .guessed { animation-delay: 2.5s; }
+}
+/* Twenty seconds to look and answer, so the drawing and all four choices share one screen. */
+#player form[data-kind=guess] canvas { width: min(100%, 36svh); margin-inline: auto; }
+#player form[data-kind=guess] .choices-live { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#player form[data-kind=guess] .option { padding-inline: 10px; gap: 8px; }
+#player form[data-kind=guess] h2 { font-size: 22px; }
+/* On a short phone the canvas gives way so Undo and Clear stay above the send button. */
+#player form[data-kind=paint] canvas { width: min(100%, 44svh); margin-inline: auto; }
+#player form[data-kind=paint] .note { margin: 0; text-align: center; }

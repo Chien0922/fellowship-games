@@ -282,7 +282,7 @@ const quickRules = {
   intro: [
     ['在手機選答案，按「確認送出」，看到「已收到」就完成。', 'Choose on your phone, confirm and wait for “Received”.'],
     ['先自己數方塊、選邊站、搶席位，每關最多 100 分。', 'Play solo first. Cube Count, Take a Side and Limited Seats are worth up to 100 each.'],
-    ['保留個人分。分隊後一起解經文、猜名畫，隊分同額加給每位隊員，最多 200 分。', 'Solve Bible clues and paintings together. Everyone adds their team’s score, up to 200.'],
+    ['保留個人分。分隊後一起解經文、猜名畫、傳畫接力，隊分同額加給每位隊員，最多 300 分。', 'Then play as a team: Bible clues, paintings and a drawing relay. Everyone adds their team’s score, up to 300.'],
     ['最後自己決定要押多少。總分最高的人獲勝，同分並列。', 'Choose your own final stake. Highest total wins. Ties share a rank.'],
   ],
   side: [
@@ -313,7 +313,7 @@ const pactPage = [
   ['守護：押分輸了不扣分。加碼：機率不變，押贏的分數翻倍。', 'Shield: a losing wager costs nothing. Boost: same odds, double the gain on a win.'],
   ['陷阱：指定一個人。押分前他在前四分之一（同分也算），就從他身上搶 20 分。同一人最多被搶 20 分。', 'Trap: name one player. If they are in the top quarter before the wagers (ties included), take 20 of their points. Nobody loses more than 20 to traps.'],
 ]
-const shortChapters = ['intro', 'pact', 'cube', 'side', 'first', 'rank', 'bible', 'offer', 'art', 'standings'].map((key) => {
+const shortChapters = ['intro', 'pact', 'cube', 'side', 'first', 'rank', 'bible', 'offer', 'art', 'paint', 'standings'].map((key) => {
   if (key === 'pact') return pactPage
   const [kinds, title, ...lines] = fullChapters.find(([keys]) => keys[0] === key)
   return [kinds, title, ...(quickRules[key] ?? lines)]

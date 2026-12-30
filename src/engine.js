@@ -114,9 +114,9 @@ export function create(players, extra = [], clock = () => performance.now(), sco
     if (i === 3) add('offer', 20, { batch: 1 })
   })
   paintings().forEach((q) => add('art', 20, q))
+  if (!short) add('offer', 20, { batch: 2 })
+  for (let i = 0; i < 2; i++) add('relay', 0, { batch: i })
   if (!short) {
-    add('offer', 20, { batch: 2 })
-    for (let i = 0; i < 2; i++) add('relay', 0, { batch: i })
     deck.mix.forEach((q, i) => {
       add('mix', 25, q)
       if (i === 4) add('offer', 20, { batch: 3 })
@@ -175,11 +175,14 @@ function paintPlan(g, batch, skipShort) {
     if (batch === 0) t.firstRelaySenders = []
     t.substitutes = new Map()
     t.images = []
+    t.artists = []
     t.word = random(words[batch])
     t.options = shuffle([t.word, ...shuffle(words[batch].filter((v) => v !== t.word)).slice(0, 3)])
   }
   return relayRounds(batch, count)
 }
+// Relays still to come are placeholders. Together with the finished ones they share the chapter's 100 points.
+const turns = (g) => g.plan.filter((r) => r.kind === 'relay' || r.kind === 'guess').length
 function relayRounds(batch, count) {
   const plan = [{ kind: 'paint', seconds: 45, leg: 0, batch }]
   for (let i = 1; i < count - 1; i++) plan.push({ kind: 'paint', seconds: 41, leg: i, batch })
@@ -212,7 +215,7 @@ function stakeOptions(g, p) {
   if (!g.scoringVersion) return leading ? [0, 20, 50] : [0, 20, 50, 100]
   return leading ? [0, 10, 20] : [0, 10, 20, 30]
 }
-const briefed = ['pact', 'side', 'cube', 'first', 'bible', 'offer', 'art', 'stake']
+const briefed = ['pact', 'side', 'cube', 'first', 'bible', 'offer', 'art', 'paint', 'stake']
 // Once per chapter, before its first choice. Rooms with older rules keep their original flow.
 const needsBrief = (g, r) =>
   g.scoringVersion >= 5 && briefed.includes(r.kind) && !g.plan.slice(0, g.pos).some((x) => x.kind === r.kind)
@@ -368,6 +371,13 @@ export function trimTarget(g) {
   let at = nextIndex(g)
   while (['scene', 'board'].includes(g.plan[at]?.kind)) at++
   const next = g.plan[at]?.kind
+  if (next === 'relay') {
+    // Before the first relay the host may keep just one.
+    const first = g.plan.findIndex((r) => r.kind === 'relay')
+    const count = g.plan.filter((r) => r.kind === 'relay').length
+    if (g.scoringVersion < 5 || count < 2 || g.plan.some((r) => r.kind === 'guess')) return null
+    return { kind: 'paint', index: first + 1, count, paired: false }
+  }
   if (!['cube', 'side', 'watch', 'first', 'bible', 'art', 'mix'].includes(next)) return null
   const kind = { watch: 'memory', first: 'port' }[next] ?? next
   const rounds = g.plan.filter((r) => r.kind === kind && !r.void)
@@ -611,6 +621,7 @@ function applyCommand(g, p, msg) {
       if (['bible', 'mix', 'art'].includes(r.kind)) t.sender = p.id
       if (r.batch === 0 && (r.kind === 'paint' || r.kind === 'guess')) t.firstRelaySenders?.push(p.id)
       if (r.kind === 'paint') t.substitutes.set(p.id, r.leg)
+      if (['paint', 'guess'].includes(r.kind)) (t.artists ??= [])[r.leg] = p.id
     }
   } else return 'INVALID'
   return null
@@ -638,7 +649,7 @@ const right = (g, i) => g.answers.has(i) && JSON.stringify(g.answers.get(i)) ===
 function chapter(g, k, i, extra = 0) {
   const rounds = g.history.filter((h) => h.kind === k)
   const valid = g.plan.filter((r) => r.kind === k && !r.void)
-  const most = k === 'guess' ? 2 * points[k] : sum(valid.map((r) => r.pays?.[0] ?? points[k]))
+  const most = k === 'guess' ? turns(g) * points[k] : sum(valid.map((r) => r.pays?.[0] ?? points[k]))
   const score = most ? Math.round(((sum(rounds.map((h) => h.gains[i] || 0)) + extra) * cap[k]) / most) : 0
   // Doubled questions can overshoot either end. A chapter never leaves 0 to its cap.
   return Math.min(cap[k], Math.max(0, score))
@@ -828,6 +839,20 @@ export function screen(g, id = null, saveReserve) {
   }
   const relay = k === 'paint' || k === 'guess'
   if (relay && t?.skipped) out.skipped = true
+  if (relay && g.scoringVersion >= 5) {
+    out.turns = turns(g)
+    out.round = r.batch + 1 + '/' + out.turns
+    const who = (i) => ({ name: g.players[i].name, look: lookOf(g.players[i]) })
+    // The running order is public. The prompt and the drawings are not.
+    if (host && !result)
+      out.lineup = g.teams
+        .filter((t) => !t.skipped)
+        .map((t) => ({
+          id: t.id, leg: r.leg, done: g.answers.has(t.id),
+          line: t.line.map((i, leg) => who(leg === r.leg && g.phase === 'play' ? (rep(g, t) ?? i) : (t.artists?.[leg] ?? i))),
+        }))
+    if (t && !t.skipped) out.role = { leg: t.line.indexOf(id), last: t.line.length - 1 }
+  }
   if (host) {
     if (g.phase === 'retry')
       out.missing = g.teams.filter((t) => !t.skipped && !g.answers.has(t.id)).map((t) => t.id)
@@ -1018,6 +1043,8 @@ export function screen(g, id = null, saveReserve) {
         images: t.images,
         word: t.word,
         guess: t.options[g.answers.get(t.id)],
+        by: (t.artists ?? []).map((i) => ({ name: g.players[i]?.name, look: lookOf(g.players[i]) })),
+        points: g.awarded?.[t.id] ?? g.gains[t.id],
       }))
     if (result && t) out.word = t.word
   }

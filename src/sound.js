@@ -9,6 +9,9 @@ const cues = {
   medal: [12.92, 1.75, 0.82],
 }
 
+// Match integrated loudness near -21 LUFS without re-encoding the narration.
+const sceneDb = { intro: 0, solo: -0.2, draft: -2.2, team: -2.1, final: -0.6, podium: -0.4 }
+
 // Only created after a host gesture. The room clock drives both sound and picture.
 export function soundDesk(muted, elapsed) {
   let ctx,
@@ -87,7 +90,7 @@ export function soundDesk(muted, elapsed) {
   function start() {
     if (!track && state?.scene && !state.paused && state.phase === 'play') {
       const offset = Math.max(0, elapsed())
-      track = play(state.scene, offset, lengths[state.scene], 1)
+      track = play(state.scene, offset, lengths[state.scene], 10 ** ((sceneDb[state.scene] ?? 0) / 20))
     }
   }
   function cue(name, delay = 0) {
@@ -128,10 +131,14 @@ export function soundDesk(muted, elapsed) {
     tone(hz * 4.11, delay + .012, .16, .019 * strength)
   }
   let lastTone = -Infinity
-  function sent() {
-    if (performance.now() - lastTone < 90) return
-    lastTone = performance.now()
-    glass(1090, 0, .4)
+  function sent(complete) {
+    const now = performance.now()
+    if (!complete && now - lastTone < 350) return
+    lastTone = now
+    if (complete) {
+      glass(620, 0, .7)
+      glass(930, .12, .7)
+    } else glass(1090, 0, .4)
   }
   function joined() {
     glass(620)

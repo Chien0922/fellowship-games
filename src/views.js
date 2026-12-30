@@ -3,6 +3,7 @@ import { scenes } from './story.js'
 import { cards as cardText, shortCards, scriptureLinks } from './deck.js'
 import { teamName } from './draft.js'
 import { face, lookOf, cheers } from './looks.js'
+import { riskDelta } from './engine.js'
 import { award } from './report.js'
 import { picture, cubes, pixel } from './graphics.js'
 export const esc = (x) =>
@@ -93,7 +94,7 @@ const table = (s, picking) =>
   '<div class="roster" style="--cols:' + (s.teams.length > 5 ? Math.ceil(s.teams.length / 2) : s.teams.length) +
   '" data-rows="' + (s.teams.length > 5 ? 2 : 1) + '">' +
   s.teams.map((t) => '<div' + (picking === t.id ? ' class="now"' : '') + '><b>' + teamName(t.id) + '</b>' +
-    t.ids.map((id) => s.players.find((p) => p.id === id)).map((p) => '<bdi class="named"' + face(lookOf(p)) + '>' + esc(p?.name) + '</bdi>').join('') +
+    t.ids.map((id) => s.players.find((p) => p.id === id)).map((p) => '<bdi class="named" data-seat="' + p.id + '"' + face(lookOf(p)) + '>' + esc(p.name) + '</bdi>').join('') +
     '</div>').join('') +
   '</div>'
 const card = '<i class="card">' + emblem + '</i>'
@@ -245,15 +246,16 @@ const odds = (steps = [-50, -25, 25, 50]) =>
     .join('') +
   '</div>'
 const abilities = [
-  ['half', '四個選項刪掉兩個錯的。', 'Two wrong options disappear.'],
-  ['retry', '先按卡再作答。答錯能重選一次，時間不延長。', 'Play it first. A miss lets you pick again before time runs out.'],
-  ['clue', '手機多出現一句線索。', 'One extra clue appears on your phone.'],
-  ['focus', '手機先看到更清楚的圖。限前 14 秒使用。', 'Your phone shows a sharper picture. First 14 seconds only.'],
+  ['half', '刪除兩個錯誤選項。', 'Two wrong options disappear.'],
+  ['retry', '答錯可重試一次，不加時。', 'Play it first. A miss lets you pick again before time runs out.'],
+  ['clue', '手機顯示一句提示。', 'One extra clue appears on your phone.'],
+  ['focus', '先看更清晰的圖。限前 14 秒。', 'Your phone shows a sharper picture. First 14 seconds only.'],
 ]
+const cardSymbols = { half: '×', retry: '↻', clue: '?', focus: '◎' }
 const guide =
   '<div class="guide">' +
   abilities
-    .map(([key, zh, en]) => '<div><strong>' + bi(shortCards[key].slice(0, 2)) + '</strong><p>' + bi([zh, en]) + '</p></div>')
+    .map(([key, zh, en]) => '<div><strong><i aria-hidden="true">' + cardSymbols[key] + '</i>' + bi(shortCards[key].slice(0, 2)) + '</strong><p>' + bi([zh, en]) + '</p></div>')
     .join('') +
   '</div>'
 // What the host reads out before the choices open. Phones stay short because this page carries the detail.
@@ -281,7 +283,7 @@ const demo = {
       .map((x, i) => '<div><strong>' + (i + 1) + '</strong><p>' + bi(x) + '</p></div>')
       .join('') +
     '<p>' + bi(['合起來就猜得到：腳踏車。', 'Together: a bicycle.']) + '</p></div>',
-  blur: '<div class="blur">' + [100, 70, 30].map((n, i) => '<div><canvas data-demo="' + i + '"></canvas><b>' + n + ' 分</b></div>').join('') + '</div>',
+  blur: '<div class="blur">' + [100, 70, 30].map((n, i) => '<div><canvas data-demo="' + i + '"></canvas><b>原始 ' + n + '</b></div>').join('') + '</div>',
 }
 const briefs = {
   draft: (s) => {
@@ -293,8 +295,8 @@ const briefs = {
       title: ['隊長就位，從 A 隊開始選人', 'Captains pick first, starting with A'],
       steps: [
         ['個人賽交卷滿兩關者優先，低分先當隊長，同分抽籤。', 'Priority goes to players who answered in at least two solo stages. Lowest scores first, ties random.'],
-        ['每手 8 秒，點亮起的名字再確認。超時系統代選。', 'Pick an available name and confirm within 8 seconds, or the game picks for you.'],
-        ['各隊人數與男女比例要平衡。順序先正後反，滿隊跳過。', 'Team sizes and gender counts stay balanced. Reverse direction each round and skip full teams.'],
+        ['每手 8 秒，選亮起的名字再確認。男女名額要平衡，超時代選。', 'Pick an available name and confirm within 8 seconds, or the game picks for you.'],
+        ['輪流選到最後一隊再往回選，換方向可連選。滿隊跳過。', 'Team sizes and gender counts stay balanced. Reverse direction each round and skip full teams.'],
       ],
       visual: table(s, s.team),
       example: ['選人順序　' + order, 'Pick order: ' + order],
@@ -305,7 +307,7 @@ const briefs = {
     steps: [['手機上三選一，最後押分時才生效。沒選就是守護。', 'Pick one. It takes effect at the final wager. Shield is the default.']],
     visual: pactCards(),
     extra: Object.values(pacts).map(([icon, name, , detail]) => [icon + ' ' + name[1], detail[1]]),
-    example: ['「領先」是前四分之一，現在就是前 ' + s.top + ' 名。同一人最多被搶 20 分。', 'Leading means the top quarter, now the top ' + s.top + '. Nobody loses more than 20 to traps.'],
+    example: ['「領先」是前四分之一，現在就是前 ' + s.top + ' 名，同分也算。每人最多被搶 20 分。', 'Leading means the top quarter, now the top ' + s.top + ' including ties. Nobody loses more than 20 to traps.'],
   }),
   side: (s) => ({
     title: ['示範題：怎麼送出答案？', 'Example: How to submit an answer'],
@@ -340,11 +342,11 @@ const briefs = {
     beside: true,
   }),
   art: () => ({
-    title: ['猜畫裡的聖經故事，越早越高分。', 'Name the Bible story. Sooner scores more.'],
+    title: ['猜畫中的聖經故事，整關滿分 100。', 'Name the Bible story. Sooner scores more.'],
     steps: [
-      ['畫面每 2 秒清楚一點，分數從 100 掉到 30。', 'The picture sharpens every 2 seconds as the value drops from 100 to 30.'],
-      ['代表要在 20 秒內送出。答錯 0 分，不倒扣。', 'Submit within 20 seconds. A miss scores zero, never less.'],
-      ['想用能力卡，要在送出答案前按。', 'Play your card before you submit.'],
+      ['每 2 秒更清楚，越早答對越高分。', 'The picture sharpens every 2 seconds as the value drops from 100 to 30.'],
+      ['各畫原始分取平均，手機顯示可加幾分。', 'We average the paintings. Your phone shows the points you can earn.'],
+      ['限時 20 秒。用卡要先按，答錯 0 分。', 'Play any card before submitting in 20 seconds. A miss earns zero.'],
     ],
     visual: demo.blur,
     beside: true,
@@ -454,7 +456,7 @@ const confetti =
   '<div class="confetti" aria-hidden="true">' +
   Array.from({ length: 36 }, (_, i) => '<i style="left:' + ((i * 37) % 100) + '%;--d:' + ((i * 7) % 12) / 8 + 's;--x:' + (((i * 29) % 17) - 8) + 'cqw"></i>').join('') +
   '</div>'
-const people = (list) => list.map((p) => '<bdi class="named"' + face(p.look) + '>' + esc(p.name) + '</bdi>').join('')
+const people = (list) => list.map((p) => '<bdi class="named"' + (p.id == null ? '' : ' data-seat="' + p.id + '"') + face(p.look) + '>' + esc(p.name) + '</bdi>').join('')
 const solved = (s) =>
   '<div class="solved' + (s.solved.length ? '' : ' nobody') + '" data-size="' + (s.solved.length > 14 ? 's' : 'l') + '"><strong>' +
   bi(s.solved.length ? ['答對 ' + s.solved.length + ' 人', s.solved.length + ' correct'] : ['這題沒有人答對', 'Nobody got it']) + '</strong>' + people(s.solved) + '</div>'
@@ -724,7 +726,7 @@ export function stageGraphics(s, ms, page) {
     c.style.height = Math.min(32, 48 / ratio) + 'cqw'
     $('#art').dataset.level = tier
     $('#art').replaceChildren(c)
-    if ($('#pts')) $('#pts').textContent = 100 - tier * 10 + ' 分'
+    if ($('#pts')) $('#pts').textContent = 100 - tier * 10 + (s.scoringVersion >= 5 ? ' 原始分' : ' 分')
   }
 }
 export function pageCount(s) {
@@ -874,6 +876,29 @@ export function mobile(s, lang, d) {
   if (s.void) return content + line(['本題已取消', 'Question voided']) + doubleAction()
   if (rankKinds.includes(k)) {
     const f = s.final
+    const wager = s.wager ?? f
+    if (wager && profile.pact) {
+      const { kind, name } = profile.pact
+      const [icon, label] = pacts[kind]
+      const { amount, mult, delta } = wager
+      const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n)
+      const draw = riskDelta(amount, mult)
+      let effect = ''
+      if (kind === 'shield' && draw < 0)
+        effect = t('守護生效，免扣 ' + -draw + ' 分', 'Shield saved ' + -draw + ' pts')
+      if (kind === 'boost' && draw > 0)
+        effect = t('加碼生效，額外 +' + draw + ' 分', 'Boost added +' + draw + ' pts')
+      if (kind === 'trap')
+        effect = (wager.sprung ? t('陷阱成功，+20 分', 'Trap hit, +20 pts') : t('陷阱落空', 'Trap missed')) + ' · ' + esc(name)
+      content += '<section class="settlement"><strong>' + icon + ' ' + local(label) + '</strong>' +
+        (amount
+          ? '<p>' + t('押了 ' + amount + ' 分，抽中 ', 'Staked ' + amount + ' pts, drew ') +
+            signed(Math.round((mult - 1) * 100)) + '% → ' + signed(draw) + t(' 分', ' pts') + '</p>'
+          : text(['沒有押分，不抽籤。', 'No stake, no draw.'])) +
+        (effect ? '<p>' + effect + '</p>' : '') +
+        '<b>' + t('押分實得 ', 'Net wager ') + signed(delta) + t(' 分', ' pts') + '</b>' +
+        (wager.trapped ? text(['有人對你設了陷阱，−20 分', 'Someone trapped you, −20']) : '') + '</section>'
+    }
     if (f && s.teams.length > 1)
       content +=
         '<p>' +
@@ -897,18 +922,14 @@ export function mobile(s, lang, d) {
         // A host on an older release sends no chapter scores to draw.
         (f.chapters?.length ? '<button type="button" id="keep">' + t('存成戰報圖片', 'Save my card') + '</button>' : '') + '</div>' +
         text(['個人 ' + f.personal + '　團隊 ' + f.team, 'Individual ' + f.personal + '　Team ' + f.team]) +
-        text(
+        (profile.pact ? '' : text(
           f.amount
             ? [
                 '押了 ' + f.amount + ' 分，' + (f.delta < 0 ? '輸 ' : '贏 ') + Math.abs(f.delta) + ' 分',
                 'Staked ' + f.amount + ', ' + (f.delta < 0 ? 'lost ' : 'won ') + Math.abs(f.delta),
               ]
             : ['沒有押分，押分輸贏為 0。', 'No stake. No wager gain or loss.'],
-        ) +
-        (profile.pact?.kind === 'trap'
-          ? text(f.sprung ? ['🎯 陷阱成功：' + profile.pact.name + '，+20 分', '🎯 Trap worked: ' + profile.pact.name + ', +20'] : ['🎯 陷阱落空：' + profile.pact.name, '🎯 Trap missed: ' + profile.pact.name])
-          : '') +
-        (f.trapped ? text(['有人對你設了陷阱，−20 分', 'Someone trapped you, −20']) : '') +
+        )) +
         (s.scoringVersion >= 5 ? '' : text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus]))
     const me = s.players.find((p) => p.id === profile.id)
     if (!f && me)
@@ -963,7 +984,9 @@ export function mobile(s, lang, d) {
       content +=
         '<div class="earned ' + mood + '"><strong>' + (earned > 0 ? '+' : earned < 0 ? '−' : '') + Math.abs(earned) + '</strong><span>' +
         local(s.awarded == null ? ['原始分', 'Raw points'] : ['本題實得', 'Points earned']) + '</span></div>'
-      if (s.gain !== earned)
+      if (k === 'art' && s.scoringVersion >= 5 && s.gain !== earned)
+        content += text(['原始分 ' + s.gain + '，按整關平均計入隊分。', 'Raw score ' + s.gain + ', averaged across the chapter.'])
+      else if (s.gain !== earned)
         content += text([
           '原始分 ' + s.gain + '，按關卡上下限換算。',
           'Raw score ' + s.gain + ', scaled within the chapter limits.',
@@ -1012,6 +1035,10 @@ export function mobile(s, lang, d) {
   }
   if (s.phase !== 'play') return content + line(['已收題，請看大螢幕', 'Closed. Watch the screen.'])
   if (k === 'intro') return content + line(['請看大螢幕', 'Watch the big screen'])
+  if (s.done && s.pts && s.artGains) {
+    const worth = s.artGains[(100 - s.pts) / 10]
+    return content + line(['已收到，答對可得 ' + worth + ' 分', 'Received. Worth ' + worth + ' pts if correct.'], 'check')
+  }
   if (s.done && s.pts)
     return content + line(['已收到，答對可得 ' + s.pts + ' 原始分', 'Received. Worth ' + s.pts + ' raw points if right.'], 'check')
   if (s.done && k === 'first') return content + line(['已收到。等人數公布後，你還能換一次。', 'Received. You may switch once when the counts appear.'], 'check')
@@ -1051,6 +1078,15 @@ export function mobile(s, lang, d) {
   if (k === 'offer' && s.offer?.length && !s.can)
     content += text([0, 1].map((i) => s.offer.map((key) => shortCards[key][i]).join(' · ')))
   if (!s.can) {
+    if (k === 'draft') {
+      const mine = profile.team
+      return content + h(prompt(s)) +
+        '<p class="rep">' + (mine >= 0 ? t('你在 ' + teamName(mine) + ' 隊', 'You are on team ' + teamName(mine)) : t('你還在等待被選', 'Waiting to be picked')) + '</p>' +
+        '<ul class="draft-list">' + s.teams.map(team =>
+          '<li' + (team.id === mine ? ' class="me"' : '') + '><b>' + teamName(team.id) + '</b><span>' +
+          team.ids.map(id => '<bdi' + (id === profile.id ? ' class="self"' : '') + '>' + esc(namesById(id)) + '</bdi>').join(' · ') +
+          '</span></li>').join('') + '</ul>'
+    }
     if (s.options && k !== 'guess') {
       if (s.rep) content += '<p class="rep">' + local(['由 ' + s.rep + ' 提交，一起討論', s.rep + ' submits. Talk it over.']) + '</p>'
       content += h(prompt(s))
@@ -1062,7 +1098,7 @@ export function mobile(s, lang, d) {
         s.options
           .map(
             (pair, i) =>
-              '<li>' + (s.disabled?.includes(i) ? '<del>' + local(pair) + '</del>' : local(pair)) + '</li>',
+              '<li><b>' + letters[i] + '</b>' + (s.disabled?.includes(i) ? '<del>' + local(pair) + '</del>' : local(pair)) + '</li>',
           )
           .join('') +
         '</ol>'
@@ -1099,7 +1135,7 @@ export function mobile(s, lang, d) {
     )
   if (k === 'art' && latest) {
     if (s.focus) content += '<img id="focus" class="answerpic" alt="">'
-    content += text(['越早送出分越高。', 'Sooner is higher.'])
+    content += text(['越早答對分越高，以收件時間為準。', 'Earlier is better. Scored on receipt.'])
   } else if (k === 'art' && s.pts) content += '<strong>' + Number(s.pts) + ' pts</strong>'
   if (k === 'paint') {
     if (s.image)

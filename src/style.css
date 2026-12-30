@@ -853,7 +853,7 @@ time.urgent { color: #ffaf92; }
   #stage.enter .answer, #stage.enter .list div, #stage.enter .tiles div { animation: gold-in .36s ease-out both; }
   #stage.enter .explain, #stage.enter #source { animation: gold-in .32s .18s ease-out both; }
   #stage.enter .tiles div:nth-child(even), #stage.enter .list div:nth-child(even) { animation-delay: 65ms; }
-  #stage.enter .roster bdi:last-child { animation: name-in .42s ease-out both; }
+  #stage.enter[data-brief=true] .roster bdi:last-child { animation: name-in .42s ease-out both; }
   #player .offers button { animation-name: deal; animation-duration: .44s; }
   #player .option { transition: background-color .14s, color .14s, opacity .2s; }
   #player .option:active { transform: scale(.985); }
@@ -1308,9 +1308,9 @@ footer .primary:disabled { opacity: .5; box-shadow: none; }
 #player #undo { border: 1.5px solid #61728e; border-radius: 14px; }
 #player canvas { border: 0; border-radius: 16px; }
 #player a { color: var(--signal); }
-#player .readonly { display: grid; gap: 8px; padding: 0; list-style: none; counter-reset: pick; }
-#player .readonly li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #2c446d; border-radius: 14px; background: #0f1e3c; counter-increment: pick; }
-#player .readonly li::before { content: counter(pick, upper-alpha); color: var(--signal); font: 800 18px/1 Georgia, serif; }
+#player .readonly { display: grid; gap: 8px; padding: 0; list-style: none; }
+#player .readonly li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #2c446d; border-radius: 14px; background: #0f1e3c; }
+#player .readonly li b { color: var(--signal); font: 800 18px/1 Georgia, serif; }
 /* Nothing to press: say so with one large sign instead of an empty page. */
 #player :is(.status, .hold) {
   display: grid;
@@ -1973,6 +1973,29 @@ body { background:#020e15 }
 #stage .brief ol { gap: 1.25cqw; }
 #stage .brief li { font-size: 2.45cqw; }
 #stage .guide p { font-size: 2cqw; }
+#stage .guide strong i {
+  display: inline-grid; place-items: center; width: 1.55em; height: 1.55em; margin-right: .4em;
+  font: 800 2cqw/1 var(--live); border: .1em solid currentColor; border-radius: 50%;
+}
+#player .draft-list { display: grid; gap: 8px; padding: 0; }
+#player .draft-list li {
+  display: flex; gap: 14px; padding: 12px 14px; border-radius: 14px;
+  background: #122f39; border: 1px solid #577780; overflow-wrap: anywhere;
+}
+#player .draft-list .me { border-color: var(--signal); }
+#player .draft-list :is(b, .self) { color: var(--signal); font-weight: 800; }
+#player .settlement {
+  display: grid; gap: 8px; text-align: center; padding: 16px 12px;
+  background: linear-gradient(150deg, #18404b, #101f39); border: 1px solid #d8ae64; border-radius: 18px;
+}
+#player .settlement strong { color: #ffe3a1; font-size: 22px; }
+#player .settlement b { color: var(--signal); }
+@media (prefers-reduced-motion: no-preference) {
+  #player form.enter[data-kind=reveal] > .settlement { animation: turn-card .55s ease-out both; }
+  #player form.enter[data-kind=reveal] .settlement > :not(strong) { animation: rise .32s .48s ease-out both; }
+  #player form.enter[data-kind=reveal] .settlement > :nth-child(3) { animation-delay: .76s; }
+  #player form.enter[data-kind=reveal] .settlement > b { animation-delay: 1s; }
+}
 #stage .brief .example { font-size: 2.2cqw; }
 #player #caption { min-height: 3.2em; margin: auto 0; font: 700 27px/1.35 var(--serif); text-align: center; text-wrap: balance; }
 #player #caption + .status { margin: 0; }

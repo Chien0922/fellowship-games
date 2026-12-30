@@ -193,7 +193,7 @@ try {
   await join(fourth, 'Four', 'm')
   await online('4 / 4')
   assert(await host.isVisible('#join-qr'))
-  assert.match(await host.innerText('#size option:checked'), /4–4人/)
+  assert.match(await host.innerText('#size option:checked'), /1 隊 · 每隊 4 人/)
   assert.equal(await host.locator('.places > div').count(), 4)
   assert.equal(await fourth.locator('.ranks > div').count(), 4)
   assert.equal(await host.locator('.places > div').filter({ hasText: 'Four' }).locator('strong').innerText(), '0')

@@ -620,11 +620,11 @@ function gain(g, i, v) {
 }
 const right = (g, i) => g.answers.has(i) && JSON.stringify(g.answers.get(i)) === JSON.stringify(g.r.key)
 // One chapter's scaled score for a player or a team.
-function chapter(g, k, i) {
+function chapter(g, k, i, extra = 0) {
   const rounds = g.history.filter((h) => h.kind === k)
   const valid = g.plan.filter((r) => r.kind === k && !r.void)
   const most = k === 'guess' ? 2 * points[k] : sum(valid.map((r) => r.pays?.[0] ?? points[k]))
-  const score = most ? Math.round((sum(rounds.map((h) => h.gains[i] || 0)) * cap[k]) / most) : 0
+  const score = most ? Math.round(((sum(rounds.map((h) => h.gains[i] || 0)) + extra) * cap[k]) / most) : 0
   // Doubled questions can overshoot either end. A chapter never leaves 0 to its cap.
   return Math.min(cap[k], Math.max(0, score))
 }
@@ -960,6 +960,11 @@ export function screen(g, id = null, saveReserve) {
   }
   if (k === 'art') {
     if (host || result) out.art = r.id
+    // Rounding happens once on the cumulative score, so the same tier can pay different teams differently.
+    if (g.scoringVersion >= 5 && t && g.phase === 'play' && !g.brief) {
+      const earned = chapter(g, k, a)
+      out.artGains = range(8).map(level => chapter(g, k, a, 100 - level * 10) - earned)
+    }
     if (result) out.author = r.author
     if (g.locks.has(a)) {
       const lock = g.locks.get(a)
@@ -1023,6 +1028,12 @@ export function screen(g, id = null, saveReserve) {
     // The rules come first. Nothing about the actual question leaves the host yet.
     if (k === 'cube') out.masked = g.plan.some((x) => x.kind === k && x.hide && !x.void)
     for (const key of ['q', 'options', 'clues', 'heights', 'hide', 'art', 'unlock', 'allowed']) delete out[key]
+  }
+  if (p?.pact !== undefined && k === 'reveal') {
+    out.wager = {
+      amount: p.amount, mult: p.mult, delta: p.delta,
+      sprung: p.sprung, trapped: p.trapped,
+    }
   }
   if (k === 'end' && p)
     out.final = {

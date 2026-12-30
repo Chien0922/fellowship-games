@@ -497,11 +497,9 @@ function hostView() {
             (teamCount === i ? 'selected' : '') +
             '>' +
             i +
-            ' 隊 · ' +
-            Math.floor(n / i) +
-            '–' +
-            Math.ceil(n / i) +
-            '人</option>',
+            ' 隊 · 每隊 ' +
+            (n % i ? Math.floor(n / i) + '–' + Math.ceil(n / i) : n / i) +
+            ' 人</option>',
         )
         .join('') +
       '</select>'
@@ -565,6 +563,12 @@ function hostView() {
   const target = trimTarget(game)
   if (target) extras += button('trim', '縮減' + titles[target.kind][0] + ' 1 題')
   if (count > 1) tools += button('prev', '‹') + '<span class="page">' + (page + 1) + ' / ' + count + '</span>' + button('more', '›')
+  // The next hand replaces the whole stage. Measure the moving name before that happens.
+  const picked = changed && prior?.kind === 'draft' && !s.brief && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? s.players?.find((p) => p.team >= 0 && $('.pool [data-seat="' + p.id + '"]'))
+    : null
+  const playerSelector = picked && '[data-seat="' + picked.id + '"]'
+  const from = picked && $('.pool ' + playerSelector).getBoundingClientRect()
   shell(board(s, page), {
     left: entryOpen(game) ? button('join-code', 'QR · ' + code) : '',
     tools: options + tools,
@@ -573,6 +577,17 @@ function hostView() {
     note: '<span id="elapsed"></span>',
   })
   click('join-code', toggleInvite)
+  if (from) {
+    const name = $('.roster ' + playerSelector)
+    const to = name.getBoundingClientRect()
+    name.animate([
+      { transform: 'translate(' + (from.left - to.left) + 'px,' + (from.top - to.top) + 'px)', color: 'var(--signal)' },
+      { transform: 'translate(0,0)' },
+    ], { duration: 480, easing: 'ease-out' })
+    name.parentElement.animate([
+      { boxShadow: 'inset 0 0 0 2px var(--signal), 0 0 24px #efc98188' }, { boxShadow: 'none' },
+    ], { duration: 700, delay: 300 })
+  }
   displayInvite()
   Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief) })
   if (changed && (!s.paused || s.brief)) $('#stage').classList.add('enter')
@@ -632,6 +647,7 @@ function hostView() {
   })
   click('close', () => {
     if (k === 'draft') return ask('確定替 ' + teamName(s.team) + ' 隊隨機選一位符合名額的隊員？確認後立即結束這一手。', closeRound)
+    if (k === 'port') return ask('確定結束改選？未回覆的人會留在原區。', closeRound)
     ask(s.scene ? '確定略過這段演出？' : '確定立即收題？未送出的答案不計分。', closeRound)
   })
   click('void', () => {
@@ -864,8 +880,6 @@ function accept(c) {
       send(c, playerState(p))
       return
     }
-    if (game.r.kind === 'offer') sound.picked()
-    else if (msg.type === 'submit') sound.sent()
     // A declared double changes the projector, unlike every other card.
     if (msg.type === 'use' && msg.value === 'double') {
       publish()
@@ -882,7 +896,13 @@ function accept(c) {
         if (q.team !== p.team && game.used.get(q.team) === 'peek') send(channel, playerState(q))
     const strip = $('#stage .strip span')
     if (strip && game.phase === 'play') {
-      strip.textContent = receiptLabel(screen(game))
+      const receipts = screen(game)
+      strip.textContent = receiptLabel(receipts)
+      if (msg.type === 'submit') {
+        const complete = receipts.total > 0 && receipts.received === receipts.total
+        if (game.r.kind === 'offer' && !complete) sound.picked()
+        else sound.sent(complete)
+      }
       for (const id of game.answers.keys()) $('#stage [data-who="' + id + '"]')?.classList.add('done')
     }
   })
@@ -1499,7 +1519,7 @@ function drawMobile() {
         const chosen = opt.find((el) => el.getAttribute('aria-pressed') === 'true')
         submit.textContent = chosen
           ? tr('確認送出 ', 'Submit ') + chosen.querySelector('b').textContent
-          : tr('先點選一項', 'Choose an option')
+          : s.kind === 'port' ? tr('留在原區不用按', 'Do nothing to stay') : tr('先點選一項', 'Choose an option')
       }
     }
   }
@@ -1618,10 +1638,11 @@ function tick() {
       if ($('#caption').textContent !== text) $('#caption').textContent = text
     }
     let remaining = left
-    const pts = 100 - Math.min(7, Math.floor(elapsed / 2000)) * 10 + tr(' 分', ' pts')
+    const tier = Math.min(7, Math.max(0, Math.floor(elapsed / 2000)))
+    const pts = (state.artGains?.[tier] ?? 100 - tier * 10) + tr(' 分', ' pts')
     if (state.kind === 'art' && !(state.scoringVersion >= 3))
       remaining = state.pts ? state.answerLeft - ms : left - 5000
-    else if (state.kind === 'art' && $('#submit')) $('#submit').textContent = tr('送出 ', 'Submit ') + pts
+    else if (state.kind === 'art' && $('#submit')) $('#submit').textContent = (state.artGains ? tr('送出 · 答對可得 ', 'Submit · Worth ') : tr('送出 ', 'Submit ')) + pts
     if (state.kind === 'art' && elapsed >= 14000) {
       const focus = $('[data-use=focus]')
       if (focus) focus.disabled = true

@@ -66,6 +66,13 @@ async function open(url, i) {
   if (playScenes) {
     await p.addInitScript(() => {
       window.playback = []
+      window.transfers = []
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (...args) {
+        const animation = animate.apply(this, args)
+        if (this.matches('.roster [data-seat]')) window.transfers.push(this.dataset.seat)
+        return animation
+      }
       const start = AudioBufferSourceNode.prototype.start
       AudioBufferSourceNode.prototype.start = function (...args) {
         window.playback.push(this.buffer.duration)
@@ -196,6 +203,11 @@ try {
       await p.screenshot({ path: out + '/' + shot + '.png' })
     }
     if (h.phase === 'result') {
+      if (h.kind === 'reveal' && playScenes) {
+        await players[0].waitForSelector('.settlement')
+        await players[0].waitForTimeout(1450)
+        await players[0].screenshot({ path: out + '/pact-result.png' })
+      }
       if (h.kind === 'offer') {
         await p.getByText(/選卡完成/).waitFor()
         if (++report.cardBreaks === 1) assert.equal(await p.locator('#trim').count(), 1)
@@ -278,7 +290,7 @@ try {
           })
           report.champions = await p.locator('.laureates bdi').allInnerTexts()
           await p.screenshot({ path: out + '/winner.png' })
-          await p.waitForFunction(() => document.querySelector('#story')?.innerText.includes('Next time'))
+          await p.waitForFunction(() => document.querySelector('#story')?.innerText.includes('下一次，換我，替你留一個位子。'))
           await p.screenshot({ path: out + '/epilogue.png' })
         }
         await p.waitForSelector('#stage[data-phase=play][data-seq="' + h.seq + '"]', {
@@ -360,6 +372,10 @@ try {
       assert.equal(await players[0].locator('button[data-i]').count(), initial)
       assert.equal(await players[0].locator('button[aria-pressed=true]').count(), 1)
       await click(players[0], '#language')
+    }
+    if (n === 8 && h.kind === 'draft') {
+      const waiting = await Promise.all(players.map(pl => pl.locator('.draft-list').count()))
+      assert.equal(waiting.reduce((a, b) => a + b), n - 1)
     }
     if (h.kind === 'offer') {
       assert.equal(
@@ -513,6 +529,13 @@ try {
   assert.equal(report.briefs?.[0], 'pact')
   assert(report.briefs.includes('stake'))
   await Promise.all(players.map((pl) => pl.waitForSelector('form[data-kind=end]')))
+  if (playScenes && teamCount > 1) {
+    const transfers = await p.evaluate(() => window.transfers)
+    assert.equal(new Set(transfers).size, n - teamCount)
+    assert.equal(transfers.length, n - teamCount)
+    report.transfers = transfers.length
+  }
+  for (const pl of players) assert.match(await pl.innerText('.settlement'), /押分實得|Net wager/)
   const lists = await Promise.all(players.map((pl) => pl.locator('.ranks div').allInnerTexts()))
   assert.equal(lists[0].length, n)
   for (const list of lists) assert.deepEqual(list, lists[0])

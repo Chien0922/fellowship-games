@@ -446,6 +446,13 @@ test('密約只有本人看得到，守護、加碼與陷阱照規則結算，�
   assert.equal(down.players[0].score, 160)
   assert.deepEqual([2, 3, 4].map((i) => down.players[i].bonus), [20, 20, 0])
   assert.deepEqual(down.traps, { hit: 2, miss: 1 })
+  assert.equal(screen(down, 1).wager, undefined, '頒獎前不先顯示抽籤')
+  step(down)
+  assert.equal(down.r.kind, 'reveal')
+  assert.equal(screen(down).wager, undefined)
+  assert.match(mobile(screen(down, 1), false, {}), /守護生效，免扣 19 分/)
+  assert.match(mobile(screen(down, 2), false, {}), /陷阱成功/)
+  assert.doesNotMatch(mobile(screen(down, 0), false, {}), /守護生效|陷阱成功/)
   // And the best: win half. Boost doubles it, Shield does not.
   const up = settle([[0, 'boost'], [1, 'shield']], [[0, 20], [1, 20]], 0.99)
   assert.equal(up.players[0].delta, 40)

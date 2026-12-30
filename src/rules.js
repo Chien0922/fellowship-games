@@ -109,7 +109,7 @@ const fullChapters = [
       'Captain priority goes to players who answered in 2+ solo chapters, then 1, then 0. Wrong answers count. Voided questions don’t. Lowest scores first in each group. Ties are random.',
     ],
     [
-      '隊長先正序再倒序，換方向時會連選。每手 8 秒，選亮起的名字再確認，超時自動選。',
+      '隊長輪流選人，選到最後一隊就往回選，換方向時可連選。每手 8 秒，選亮起的名字再確認，超時自動選。',
       'Reverse direction each round. The last captain picks again. Confirm in 8 seconds or the game picks for you.',
     ],
     [
@@ -301,7 +301,7 @@ const quickRules = {
     ['卡片可以刪去兩個錯項、給提示、讓你答錯再試，或提前看清一階。', 'Cards remove two options, give a clue, allow a retry or sharpen the picture.'],
   ],
   art: [
-    ['看投影猜聖經故事。每 2 秒更清楚，原始分從 100 降到 30。', 'Name the Bible story. The image sharpens every 2 seconds as raw points drop from 100 to 30.'],
+    ['每 2 秒畫面變清楚，原始分從 100 降到 30。各畫取平均，手機顯示本題可加幾分。', 'The picture sharpens every 2 seconds. Raw points drop from 100 to 30. Your phone shows the gain after averaging.'],
     ['代表在 20 秒內送出，越早答對分越高。答錯或沒答得零分。', 'Your representative has 20 seconds. Earlier correct answers earn more. Wrong or missing answers earn zero.'],
     ['要用「看清一階」，請在前 14 秒按。整關最高 100 分。', 'Use Focus in the first 14 seconds. This chapter is worth up to 100 points.'],
   ],
@@ -311,7 +311,7 @@ const pactPage = [
   ['密約', 'Secret pact'],
   ['開場三選一，最後押分時才生效。沒選或晚到就是守護。', 'Pick one of three at the start. It takes effect at the final wager. Shield is the default, also for latecomers.'],
   ['守護：押分輸了不扣分。加碼：押分贏了拿雙倍。', 'Shield: a losing wager costs nothing. Boost: a winning wager pays double.'],
-  ['陷阱：指定一個人。押分前他在前四分之一，就從他身上搶 20 分。同一人最多被搶 20 分。', 'Trap: name one player. If they are in the top quarter before the wagers, take 20 of their points. Nobody loses more than 20 to traps.'],
+  ['陷阱：指定一個人。押分前他在前四分之一（同分也算），就從他身上搶 20 分。同一人最多被搶 20 分。', 'Trap: name one player. If they are in the top quarter before the wagers (ties included), take 20 of their points. Nobody loses more than 20 to traps.'],
 ]
 const shortChapters = ['intro', 'pact', 'cube', 'side', 'first', 'rank', 'bible', 'offer', 'art', 'standings'].map((key) => {
   if (key === 'pact') return pactPage

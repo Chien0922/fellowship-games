@@ -99,7 +99,7 @@ async function show(t, failAudio = false, missingTrack = false) {
   await host.waitForSelector(playing + ' #story')
   await phones[0]
     .locator('form[data-kind=intro]')
-    .getByText(/請看大螢幕|請看投影/)
+    .getByText('先看大螢幕，接著在手機簽密約。', { exact: true })
     .waitFor()
   await phones[1]
     .locator('form[data-kind=intro]')

@@ -15,7 +15,7 @@ export function cinema(s) {
 function announce(box, row) {
   const n = row.names.length
   const names = document.createElement('div')
-  names.className = 'laureates'
+  names.className = row.rank === 1 && n > 1 ? 'laureates tied' : 'laureates'
   const cols = Math.ceil(n / 8)
   names.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)'
   names.style.fontSize = Math.min(7, 7.1 / cols, 24 / Math.min(n, 8)) + 'cqw'

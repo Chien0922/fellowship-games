@@ -3,7 +3,7 @@ import { scenes } from './story.js'
 import { cards as cardText, shortCards, scriptureLinks } from './deck.js'
 import { teamName } from './draft.js'
 import { face, lookOf, cheers } from './looks.js'
-import { riskDelta } from './engine.js'
+import { riskDelta, cubeMaskAt } from './engine.js'
 import { award } from './report.js'
 import { picture, cubes, pixel } from './graphics.js'
 export const esc = (x) =>
@@ -23,11 +23,12 @@ export const art = '<img class="art" src="./spotlight.svg" alt="">'
 export const titleBlock = '<section><h1>天選之夜</h1><div class="wordmark" aria-hidden="true"></div></section>'
 // The three cards seen in the film become the three acts of this game.
 const acts = [
-  ['M3 24Q24 -3 45 24Q24 51 3 24Z M31 24A7 7 0 1 1 17 24A7 7 0 1 1 31 24 M24 3V9 M24 39V45', '觀察', 'Notice', '用眼力和判斷賺分。', 'Use your eyes and your judgment to earn points.'],
-  ['M6 25L17 10L29 17L40 10L46 23L28 40L21 40Z M6 25L17 22L26 29L46 23 M17 10V22 M26 29L28 40 M29 17L26 29', '信任', 'Trust', '交換線索，共享隊分。', 'Share clues. Your team’s points count for you too.'],
-  ['M24 3L29 18L44 24L29 30L24 45L19 30L4 24L19 18Z M8 8L13 13 M35 35L40 40 M8 40L13 35 M35 13L40 8', '抉擇', 'Decide', '自己押分，總分最高就贏。', 'Choose your stake. Highest final score wins.'],
+  ['M3 24Q24 -3 45 24Q24 51 3 24Z M31 24A7 7 0 1 1 17 24A7 7 0 1 1 31 24 M24 3V9 M24 39V45', '觀察', 'Notice', '三關自己賺分。', 'Use your eyes and your judgment to earn points.'],
+  ['M6 25L17 10L29 17L40 10L46 23L28 40L21 40Z M6 25L17 22L26 29L46 23 M17 10V22 M26 29L28 40 M29 17L26 29', '信任', 'Trust', '保留個人分，隊分每人都加。', 'Share clues. Your team’s points count for you too.'],
+  ['M24 3L29 18L44 24L29 30L24 45L19 30L4 24L19 18Z M8 8L13 13 M35 35L40 40 M8 40L13 35 M35 13L40 8', '抉擇', 'Decide', '各自押分，總分最高贏。', 'Choose your stake. Highest final score wins.'],
 ]
-const playbill = '<div class="playbill"><h2>最後一押，誰能逆轉？</h2><div>' +
+const playbill = '<div class="playbill"><h2>最後一押，誰能逆轉？</h2>' +
+  '<p class="route">個人戰 → 選秀分隊 → 團隊戰 → 各自押分</p><div>' +
   acts.map(([path, label, en, action, hint], i) => '<section><small>0' + (i + 1) +
     '</small><svg viewBox="0 0 48 48" aria-hidden="true"><path d="' + path + '"/></svg><strong>' +
     label + '</strong><p>' + bi([action, hint]) + '</p></section>').join('') +
@@ -88,6 +89,14 @@ const pool = (s) => {
 const pair = (n) => [String(n), String(n)]
 const heading = (q) =>
   '<h2 class="' + (q[0].length > 25 ? 'long' : '') + '">' + bi(q) + '</h2>'
+function chapter(s, en = false) {
+  if (!(s.scoringVersion >= 5)) return ''
+  const solo = { cube: 1, side: 2, first: 3, port: 3 }[s.kind]
+  const team = { bible: 1, art: 2 }[s.kind]
+  if (solo) return (en ? 'Solo ' : '個人戰 ') + solo + '/3'
+  if (team) return (en ? 'Team ' : '團隊戰 ') + team + '/2'
+  return ''
+}
 const rankKinds = ['rank', 'standings', 'reveal', 'end']
 // Team cards. The first name in each card is the captain.
 const table = (s, picking) =>
@@ -141,26 +150,27 @@ const prompt = (s) => {
             ]
     case 'first':
       if (s.double)
-        return ['最後一輪，分數加倍。超過名額，該區全員零分。', 'Last round pays double. Over capacity scores zero.']
-      return ['選一區。超過名額，該區全員零分。', 'Pick a zone. Too many picks? Everyone there scores zero.']
+        return ['最後一輪加倍。沒初選不能改選，本輪 0 分。', 'Double points. No pick means no switch and zero points.']
+      return ['先選一區。沒初選不能改選，本輪 0 分。', 'Pick a zone. No pick means no switch and zero points.']
     case 'port':
       if (s.counts)
         return s.counts.some((n, i) => n > s.limits[i])
-          ? ['紅色區超額，全員零分。', 'Red zones went over and score zero.']
-          : ['沒有超額，各區照分數得分。', 'No zone went over. Everyone scores.']
+          ? ['超額區 0 分，其餘區照常得分。', 'Red zones went over and score zero.']
+          : ['沒有超額，各區照分數得分。', 'No zone went over. Each zone pays as shown.']
       if (s.pays)
         return [
-          '可以換區一次，留在原區不用按。',
-          'Bluff or negotiate. Switch once, or do nothing to stay.',
+          '初選人數固定，改選保密。留下不用按。',
+          'Initial counts only. Switch once in secret or do nothing to stay.',
         ]
       return [
         '改選一次，或留下。沒改就維持原選。',
         'Switch once or keep your first pick. No action means stay.',
       ]
     case 'draft':
+      if (s.consecutive) return [teamName(s.team) + ' 隊連選兩人，先選第一位', 'Team ' + teamName(s.team) + ' picks twice. Pick one now.']
       return [teamName(s.team) + ' 隊選一位隊員', 'Team ' + teamName(s.team) + ', draft one player']
     case 'teams':
-      return ['各隊首位是隊長，請和隊員坐在一起。', 'Captains are listed first. Sit with your team.']
+      return ['首位是隊長。個人分保留，隊分同額加給每人。', 'Captains are listed first. Keep solo points and add the same team score.']
     case 'offer':
       if (s.phase === 'result')
         return ['選卡完成，請在手機確認手牌。', 'Cards dealt. Check your hand on your phone.']
@@ -215,7 +225,7 @@ const bins = (s, counts) =>
         (counts ? counts[i] + ' / ' : '') +
         (s.limits[i] ?? '∞') +
         '</strong>' +
-        bi(counts && counts[i] > s.limits[i] ? (s.counts ? ['超額 · 0 分', 'Over · 0 pts'] : ['初選超額', 'Over limit']) : counts ? ['人數 / 名額', 'Picks / limit'] : ['名額', 'Capacity']) +
+        bi(counts && counts[i] > s.limits[i] ? (s.counts ? ['超額 · 0 分', 'Over · 0 pts'] : ['初選超額', 'Over limit']) : counts ? (s.counts ? ['最終 / 名額', 'Final / limit'] : ['初選 / 名額', 'Initial / limit']) : ['名額', 'Capacity']) +
         (s.zones ? '<p class="there">' + s.zones[i].map((p) => '<i class="named"' + face(p.look) + ' title="' + esc(p.name) + '"></i>').join('') + '</p>' : '') +
         '</div>',
     )
@@ -263,7 +273,7 @@ const rounds = (s) => s.round.split('/')[1]
 // [icon, name, phone note, projector detail]
 const pacts = {
   shield: ['🛡️', ['守護', 'Shield'], ['押分輸了不扣分', 'Lose nothing on a bad wager'], ['最後押分輸了，不扣分。', 'If your final wager loses, you lose nothing.']],
-  boost: ['🔥', ['加碼', 'Boost'], ['押分贏了拿雙倍', 'Win double on a good wager'], ['最後押分贏了，拿雙倍。', 'If your final wager wins, you win double.']],
+  boost: ['🔥', ['加碼', 'Boost'], ['機率不變，贏的分數翻倍', 'Same odds, double the gain'], ['機率不變，贏分翻倍。', 'Winning odds stay the same. Only the gain doubles.']],
   trap: ['🎯', ['陷阱', 'Trap'], ['猜中領先的人，搶 20 分', 'Name a leader and take 20'], ['指定一個人。押分前他領先，就從他身上搶 20 分。', 'Name one player. If they are leading before the wagers, take 20 of their points.']],
 }
 const pactCards = (counts) =>
@@ -354,8 +364,8 @@ const briefs = {
   first: (s) => ({
     title: ['想拿高分，還是避開人群？', 'Go for points or avoid the crowd?'],
     steps: [
-      ['先在手機選一區，15 秒。共 ' + rounds(s) + ' 輪，最後一輪加倍。', 'Pick a zone in 15 seconds. ' + rounds(s) + ' rounds. The last pays double.'],
-      ['公布人數後有 25 秒談判。可換一次，或留在原區。', 'Negotiate for 25 seconds. Switch once or stay.'],
+      ['15 秒內初選，沒選不能改選，這輪 0 分。共 ' + rounds(s) + ' 輪，最後一輪加倍。', 'Pick in 15 seconds or score zero with no switch. ' + rounds(s) + ' rounds. The last pays double.'],
+      ['公布初選人數後談判 25 秒。可秘密換一次，留下不用按。', 'Initial counts stay fixed. Negotiate for 25 seconds. Switch once in secret or stay.'],
       ['名額內，人人得分。多一人，整區零分。', 'Within the limit, everyone there scores. Over it, everyone gets zero.'],
     ],
     example: [
@@ -436,17 +446,19 @@ function moves(s, page) {
   )
 }
 // One card per team: who is answering, whether they locked in, then what they said.
-const sides = (list, options) =>
+const sides = (list, handingOff = false) =>
   '<div class="sides" data-many="' + (list.length > 6) + '">' +
   list
     .map((t) => {
       const known = t.right !== undefined
       return (
-        '<div data-who="' + t.id + '" class="' + (known ? (t.right ? 'right' : 'wrong') : t.done ? 'done' : '') + '"><b>' + teamName(t.id) + '</b>' +
+        '<div data-who="' + t.id + '" class="' + (known ? (t.right ? 'right' : 'wrong') : t.done ? 'done' : '') + '"><b>' + teamName(t.id) + ' 隊</b>' +
         (t.name ? '<span class="named"' + face(t.look) + '>' + esc(t.name) + '</span>' : '<span></span>') +
         (known
-          ? '<strong>' + (Number.isInteger(t.value) ? letters[t.value] + ' ' + (t.right ? '✓' : '✕') : '—') + (t.points ? ' ' + (t.points > 0 ? '+' : '−') + Math.abs(t.points) : '') + '</strong>'
-          : '<strong class="state"></strong>') +
+          ? '<strong>' + (Number.isInteger(t.value) ? '選 ' + letters[t.value] + ' ' + (t.right ? '✓' : '✕') : '未答') +
+            (t.raw != null ? '<small>原始 ' + t.raw + ' → 隊分 ' : ' ') +
+            (t.points > 0 ? '+' : '') + t.points + (t.raw != null ? '</small>' : '') + '</strong>'
+          : handingOff ? '<strong>隊長選卡</strong>' : '<strong class="state"></strong>') +
         '</div>'
       )
     })
@@ -562,7 +574,7 @@ export function board(s, page = 0) {
             .filter(Boolean)
             .join(' + ') +
           '</p>'
-        : body) +
+        : body + (s.hide && s.phase === 'play' ? '<p class="cube-clock"></p>' : '')) +
       '</div><canvas width="680" height="680"></canvas></section>'
   else if (k === 'watch' || k === 'memory')
     body =
@@ -582,7 +594,9 @@ export function board(s, page = 0) {
       '<section><div>' +
       (result
         ? resultInfo(s) + '<p class="small">' + esc(s.author) + '，大都會藝術博物館 ' + s.art + '</p>'
-        : body +
+        : s.phase === 'sealed'
+          ? heading(['已收題，按各隊送達時間計分。', 'Closed. Scores use each team’s submission time.'])
+          : body +
           '<p class="mosaic" id="pts"></p><p>' +
           bi(s.scoringVersion >= 3 ? ['越早送出，分數越高。', 'Answer sooner to score more.'] : ['手機鎖分再回答。', 'Lock first, then answer.']) +
           '</p>') +
@@ -654,14 +668,15 @@ export function board(s, page = 0) {
     '<div class="board"><header>' +
     mark +
     '<span>' +
-    titles[k][0] +
+    (chapter(s) ? chapter(s) + ' · ' : '') + titles[k][0] +
+    (s.nextChapter ? ' · 下一關 ' + titles[s.nextChapter][0] : '') +
     '</span><b>' +
     (s.brief ? '玩法說明' : s.round || '') +
     (s.unlock ? ' · 抽卡題' : '') +
     '</b><time class="timer"></time></header>' +
     body +
     (s.solved && !s.void ? solved(s) : '') +
-    (s.sides && !s.void ? sides(s.sides) : s.crew?.[0]?.team && !s.brief ? sides(s.crew) : '') +
+    (s.sides && !s.void ? sides(s.sides) : s.crew?.[0]?.team && (!s.brief || k === 'offer') ? sides(s.crew, s.brief) : '') +
     '<div class="strip"><span>' +
     label +
     '</span>' +
@@ -673,6 +688,11 @@ export function board(s, page = 0) {
     s.present +
     '</span></div></div>'
   )
+}
+export function cubeClock(ms, en = false) {
+  const seconds = Math.ceil((cubeMaskAt - ms) / 1000)
+  if (seconds <= 0) return en ? 'Hidden · Answer from memory' : '圖已遮住，憑記憶作答'
+  return en ? 'Picture hides in ' + seconds + 's' : '再 ' + seconds + ' 秒遮圖'
 }
 export function stageGraphics(s, ms, page) {
   const result = s.phase === 'result'
@@ -694,7 +714,12 @@ export function stageGraphics(s, ms, page) {
   if (s.kind === 'cube') {
     const c = $('#stage canvas')
     if (c) {
-      c.style.visibility = !result && s.hide && ms > 15000 ? 'hidden' : 'visible'
+      const clock = $('#stage .cube-clock')
+      if (clock && clock.textContent !== cubeClock(ms)) {
+        clock.textContent = cubeClock(ms)
+        clock.classList.toggle('urgent', ms >= cubeMaskAt - 3000 && ms < cubeMaskAt)
+      }
+      c.style.visibility = !result && s.hide && ms >= cubeMaskAt ? 'hidden' : 'visible'
       if (result && !c.dataset.reveal) c.dataset.reveal = String(performance.now())
       const split = result ? Math.min(1, (performance.now() - Number(c.dataset.reveal)) / 900) : 0
       cubes(c, s.heights, ms / 1000, split)
@@ -738,8 +763,8 @@ export function pageCount(s) {
 const ask = {
   mission: ['選一個秘密任務', 'Pick a secret mission'],
   pact: ['選一份密約', 'Pick a pact'],
-  first: ['選一區', 'Pick a zone'],
-  port: ['要換區嗎？', 'Switch zones?'],
+  first: ['先選一區', 'Pick a zone'],
+  port: ['要換區嗎？改選保密', 'Switch in secret?'],
   draft: ['選一位隊員', 'Draft a player'],
   offer: ['選一張卡', 'Pick a card'],
   stake: ['押多少？', 'How much to stake?'],
@@ -806,12 +831,14 @@ export function mobile(s, lang, d) {
     '<i class="named face"' + face(lookOf(profile)) + '></i>' +
     (profile.team >= 0 ? '<b class="team">' + esc(teamName(profile.team)) + '</b>' : '') +
     '<span class="who"><strong>' + esc(profile.name) + '</strong><small>' +
+    (chapter(s, lang) ? '<span class="chapter-count">' + chapter(s, lang) + '</span>' : '') +
     local(scenes[s.scene]?.title ?? titles[k]) + (!s.brief && s.round ? ' ' + esc(s.round) : '') +
     '</small></span><span class="pts">' + Number(profile.score) + '<small> ' + t('分', 'pts') + '</small></span></div>'
   // Teammates act one at a time, so say plainly when this phone is the one that sends.
   if (turn && !s.brief && (k === 'draft' || k === 'offer' || s.rep || (k === 'paint' || k === 'guess')))
     content += '<p class="yours">' + (k === 'draft' && s.justJoined != null
       ? esc(namesById(s.justJoined)) + t(' 已加入，再選一位', ' joined. Pick again')
+      : s.consecutive ? t('連選兩人 · 先選第一位', 'Two picks · Choose the first')
       : t('輪到你了', 'Your turn')) + '</p>'
   function doubleAction() {
     if (s.armed) return text(['已宣告，下一題加倍。', 'Declared. The next question counts double.'])
@@ -842,10 +869,10 @@ export function mobile(s, lang, d) {
     }
     const lesson = {
       draft: ['隊長輪流選人。', 'Team draft', '每手 8 秒，看到「輪到你了」就選人並確認。灰色名字受男女名額限制，超時自動代選。', 'Confirm a pick in 8 seconds.'],
-      pact: ['三份密約，選一份。', 'Three pacts. Pick one.', '守護保住自己，加碼放大贏面，陷阱從領先的人身上搶分。', 'Shield protects you, Boost raises your winnings, Trap takes points from a leader.'],
+      pact: ['三份密約，選一份。', 'Three pacts. Pick one.', '守護免扣分。加碼機率不變，贏的分數翻倍。陷阱能搶領先者的分數。', 'Shield protects you, Boost doubles gains at the same odds, Trap takes points from a leader.'],
       side: ['自己選一個答案。', 'Pick one answer.', '經文沒說的事，可以選「沒交代」。送出後不能改。', '“Not stated” can be correct. You cannot change a submitted answer.'],
       cube: ['從最底層開始數。', 'Count from the bottom.', '每根柱子都堆滿。看不見的方塊也算，最後填總數。', 'No gaps under a cube. Include hidden cubes and enter the total.'],
-      first: ['想辦法別跟人擠。', 'Avoid the crowd.', '先選一區。人數公布後，可以談判再換一次。最後超額，全區零分。', 'Pick a zone. When counts appear, talk and switch once. An overcrowded zone scores zero.'],
+      first: ['想辦法別跟人擠。', 'Avoid the crowd.', '15 秒內先選一區。沒選不能改選，本輪 0 分。談判時可秘密換一次，最終超額的區域得 0 分。', 'Pick a zone. When counts appear, talk and switch once. An overcrowded zone scores zero.'],
       bible: ['有線索就念給隊友聽。', 'Got a clue? Read it aloud.', '全隊一起猜。只有看到「輪到你了」的人能送出。', 'Solve it together. Only the phone showing “Your turn” submits.'],
       offer: ['一隊只有一張卡。', 'One card per team.', '答對的隊由隊長選卡。其他隊隨機拿卡，猜畫時由代表使用。', 'Captains of correct teams choose. Others draw at random. Use the card before guessing a painting.'],
       art: ['越早答對，分數越高。', 'Score more by answering early.', '每兩秒變清楚一點。答錯就沒分。要用卡，先按卡再作答。', 'The image sharpens every two seconds. A miss scores zero. Play a card before submitting.'],
@@ -868,8 +895,8 @@ export function mobile(s, lang, d) {
     return content + '<p id="caption" aria-live="polite"></p>' + line(['', 'Watch the big screen'])
   if (s.scene === 'intro' && s.scoringVersion >= 5)
     return content + '<div class="lesson">' + h(['最後，總分最高的人獲勝。','Highest final score wins.']) +
-      text(['先自己答，再和隊友合作，最後自己決定要押幾分。', 'Start solo, pool clues with your team, then decide how much to risk.']) + '</div>' +
-      line(['請看大螢幕，等第一題開放。', 'Watch the big screen for the first question.'])
+      text(['個人戰 → 選秀分隊 → 團隊戰 → 各自押分。保留個人分，隊分同額加給每位隊員。', 'Solo → Team draft → Team play → Wager. Keep your solo points. Each teammate adds the same team score.']) + '</div>' +
+      line(['先看大螢幕，接著在手機簽密約。', 'Watch the screen, then sign your pact here.'])
   if (s.scene) return content + line(['請看大螢幕', 'Watch the big screen'])
   if (s.skipped)
     return content + line(['本隊略過這輪傳畫，得 0 分。', 'Your team skipped this relay and scored 0.']) + doubleAction()
@@ -931,6 +958,8 @@ export function mobile(s, lang, d) {
             : ['沒有押分，押分輸贏為 0。', 'No stake. No wager gain or loss.'],
         )) +
         (s.scoringVersion >= 5 ? '' : text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus]))
+    if (s.nextChapter)
+      content += text(['下一關 · ' + titles[s.nextChapter][0], 'Up next · ' + titles[s.nextChapter][1]])
     const me = s.players.find((p) => p.id === profile.id)
     if (!f && me)
       content += '<div class="earned place"><strong>' + Number(me.rank) + '</strong><span>' +
@@ -958,7 +987,7 @@ export function mobile(s, lang, d) {
       content +
       '<div class="crest" aria-hidden="true">' + esc(teamName(profile.team)) + '</div>' +
       h(['你在 ' + teamName(profile.team) + ' 隊', 'You are on team ' + teamName(profile.team)]) +
-      '<p>' + t('隊長排第一位，請和隊員坐在一起。', 'Captain listed first. Sit with your team.') + '</p><ul class="mates">' +
+      '<p>' + t('隊長排第一位，請坐在一起。個人分保留，每人都加上同樣的隊分。', 'Captain first. Sit together. Keep solo points and add the same team score.') + '</p><ul class="mates">' +
       s.teams[profile.team].ids.map((i) => '<li' + (i === profile.id ? ' class="me"' : '') + '><bdi class="named"' + face(lookOf(s.players.find((p) => p.id === i))) + '>' + esc(namesById(i)) + '</bdi></li>').join('') +
       '</ul>'
     )
@@ -967,6 +996,25 @@ export function mobile(s, lang, d) {
     if (!p) return ''
     const [icon, name, note] = pacts[p.kind]
     return '<p class="pact-line">' + icon + ' ' + local(name) + (p.name ? t('：', ': ') + esc(p.name) : '') + '<small>' + local(note) + '</small></p>'
+  }
+  const artHand = k === 'art' && s.scoringVersion >= 5
+  if (artHand) {
+    const held = profile.cards?.[0]
+    if (s.used) {
+      content += '<p class="spent">' + t('本題已使用 · ', 'Used this round · ') + local(shortCards[s.used]) + '</p>'
+    } else if (held) {
+      const name = local(shortCards[held])
+      const expired = s.lastArt && (s.phase !== 'play' || s.done)
+      const playable = turn && s.allowed?.includes(held)
+      const label = expired
+        ? name + t(' 未使用，已到期', ' unused · expired')
+        : (playable ? t('使用 · ', 'Use · ') : t('本隊持有 · ', 'Team holds · ')) + name + ' ×1' +
+          (s.lastArt ? t(' · 最後一幅', ' · Last painting') : '') +
+          (held === 'focus' && !s.done && s.phase === 'play' ? '<span id="focus-window">' + t(' · 前 14 秒', ' · First 14s') + '</span>' : '')
+      content += playable
+        ? '<div class="row"><button type="button" class="ability" data-use="' + esc(held) + '">' + label + '</button></div>'
+        : '<p class="inventory">' + label + '</p>'
+    }
   }
   if (k === 'pact' && s.phase === 'result') return content + pactLine() + line(['密約簽好了，別說出去。', 'Signed. Keep it secret.'], 'check')
   if (s.phase === 'result') {
@@ -1023,13 +1071,17 @@ export function mobile(s, lang, d) {
         s.correct
           ? ['答對！下一步由隊長選卡。', 'Correct! Your captain picks a card next.']
           : s.gift
-            ? ['沒答對，隨機拿到一張：' + cards[s.gift][0], 'Missed. Your random card: ' + cards[s.gift][1]]
+            ? ['沒答對，隨機拿到一張：' + (s.scoringVersion >= 5 ? shortCards : cards)[s.gift][0],
+              'Missed. Your random card: ' + (s.scoringVersion >= 5 ? shortCards : cards)[s.gift][1]]
             : ['這題未取得卡片。', 'No card earned this time.'],
       )
     // The random gift was just appended to the hand and announced above.
     const hand = s.unlock && s.gift && profile.cards?.at(-1) === s.gift ? profile.cards.slice(0, -1) : profile.cards
-    if (hand?.length)
-      content += text([0, 1].map((i) => hand.map((key) => cards[key][i]).join(' · ')))
+    if (hand?.length && !artHand) {
+      if (k === 'offer' && s.scoringVersion >= 5)
+        content += text(['本隊持有 · ' + shortCards[hand[0]][0] + ' ×1', 'Team holds · ' + shortCards[hand[0]][1] + ' ×1'])
+      else content += text([0, 1].map((i) => hand.map((key) => cards[key][i]).join(' · ')))
+    }
     content += doubleAction()
     return content + line(['等待下一步', 'Waiting for host'], 'wait')
   }
@@ -1041,6 +1093,8 @@ export function mobile(s, lang, d) {
   }
   if (s.done && s.pts)
     return content + line(['已收到，答對可得 ' + s.pts + ' 原始分', 'Received. Worth ' + s.pts + ' raw points if right.'], 'check')
+  if (k === 'port' && !Number.isInteger(s.original))
+    return content + line(['未初選，不能改選，本輪 0 分。', 'No initial pick. No switch and zero points this round.'])
   if (s.done && k === 'first') return content + line(['已收到。等人數公布後，你還能換一次。', 'Received. You may switch once when the counts appear.'], 'check')
   if (s.done) return content + line(['已收到，請等待揭曉', 'Received. Waiting for results.'], 'check')
   if (s.offer?.length === 0)
@@ -1064,7 +1118,7 @@ export function mobile(s, lang, d) {
         : ['本題答對可選能力卡', 'Correct answer unlocks a card'],
     )
   if (s.clues?.length) content += '<aside class="tip"><b>' + t('把線索念給隊友聽', 'Read this to your team') + '</b>' + s.clues.map(text).join('') + '</aside>'
-  if (s.used)
+  if (s.used && !artHand)
     content += text(
       s.used === 'double' ? ['本題加倍，沒答對扣 ' + miss + ' 分。', 'Double. Lose ' + miss + ' on a miss.'] : cards[s.used],
     )
@@ -1110,7 +1164,7 @@ export function mobile(s, lang, d) {
         : line(s.rep ? ['由 ' + s.rep + ' 提交', 'Submitting: ' + s.rep] : ['請看大螢幕', 'Watch the screen'], s.rep ? 'wait' : 'screen'))
     )
   }
-  if (s.allowed?.length)
+  if (s.allowed?.length && !artHand)
     content +=
       '<div class="row">' +
       s.allowed
@@ -1155,7 +1209,10 @@ export function mobile(s, lang, d) {
   }
   if (s.image) content += '<canvas width="500" height="500"></canvas>'
   content += h(k === 'pact' && d.trap ? ['要對誰設陷阱？', 'Set a trap for whom?'] : ask[k] && !legacy ? ask[k] : prompt(s))
-  if (k === 'cube') return content + num() + submit
+  if (k === 'cube') {
+    if (s.hide) content += '<p class="cube-clock">' + cubeClock(s.duration - s.left, lang) + '</p>'
+    return content + num() + submit
+  }
   let items = [],
     mode = ''
   if (k === 'pact') {
@@ -1195,6 +1252,7 @@ export function mobile(s, lang, d) {
         : icons.map((a, i) => plain(i, a[+lang]))
     if (s.mode === 3) content += '<p id="order"></p>'
   }
+  if (k === 'first') content += text(['沒初選不能改選，本輪 0 分。', 'No pick means no switch and zero points.'])
   if (k === 'port' && Number.isInteger(s.original))
     content += text(['你在 ' + letters[s.original] + ' 區，不換就不用按。', 'You are in Zone ' + letters[s.original] + '. Do nothing to stay.'])
   if (k === 'first' || k === 'port')
@@ -1202,7 +1260,7 @@ export function mobile(s, lang, d) {
       plain(
         i,
         v + t(' 分', ' pts'),
-        (s.initial ? t('已有 ' + s.initial[i] + ' 人 · 名額 ', s.initial[i] + ' here · limit ') : t('名額 ', 'Limit ')) +
+        (s.initial ? t('初選 ' + s.initial[i] + ' 人 · 名額 ', 'Initial ' + s.initial[i] + ' · limit ') : t('名額 ', 'Limit ')) +
           (s.limits[i] ?? '∞'),
       ),
     )

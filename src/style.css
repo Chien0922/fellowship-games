@@ -1636,7 +1636,7 @@ i.named { display: inline-grid; font-style: normal; }
   background: #0f1e3c;
   font-size: 1.7cqw;
 }
-#stage .sides b { flex: none; display: grid; place-items: center; width: 2.7cqw; height: 2.7cqw; border-radius: .7cqw; color: var(--ink); background: linear-gradient(150deg, #ffe9b8, #d9a557); font: 800 1.6cqw/1 Georgia, serif; }
+#stage .sides b { flex: none; display: grid; place-items: center; min-width: 3.6cqw; padding-inline: .35cqw; height: 2.7cqw; border-radius: .7cqw; color: var(--ink); background: linear-gradient(150deg, #ffe9b8, #d9a557); font: 800 1.6cqw/1 Georgia, serif; }
 #stage .sides span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #stage .sides strong { flex: none; font-size: 1.6cqw; }
 #stage .sides .state::after { content: '思考中'; color: var(--blue); font-weight: 500; }
@@ -1648,7 +1648,7 @@ i.named { display: inline-grid; font-style: normal; }
 #stage .sides .wrong strong { color: var(--bad); }
 #stage .sides[data-many=true] { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5cqw; }
 #stage .sides[data-many=true] div { gap: .5cqw; padding: .3cqw .6cqw; font-size: 1.25cqw; }
-#stage .sides[data-many=true] b { width: 1.9cqw; height: 1.9cqw; font-size: 1.2cqw; }
+#stage .sides[data-many=true] b { min-width: 2.9cqw; height: 1.9cqw; font-size: 1.2cqw; }
 #stage .sides[data-many=true] strong { font-size: 1.15cqw; }
 #stage :is(.solved, .pool) { display: flex; flex-wrap: wrap; align-items: center; gap: .6cqw 1.1cqw; font-size: 1.7cqw; }
 #stage .solved strong { color: var(--good); }
@@ -1772,6 +1772,7 @@ i.named { display: inline-grid; font-style: normal; }
   font: 600 2.2cqw/1.28 var(--live);
 }
 .playbill h2 { font-size: 4cqw; }
+.playbill .route { margin:0; color:var(--signal); font-size:2.3cqw; }
 .playbill h2 .en { font-size: .56em; }
 .playbill > div { display: flex; gap: 2cqw; perspective: 100cqw; }
 .playbill section {
@@ -1814,7 +1815,7 @@ i.named { display: inline-grid; font-style: normal; }
   #stage.enter .playbill section { animation: deal-in .62s cubic-bezier(.2,.8,.2,1) both; }
   #stage.enter .playbill section:nth-child(2) { animation-delay: .22s; }
   #stage.enter .playbill section:nth-child(3) { animation-delay: .44s; }
-  #stage.enter .playbill > p { animation: rise .45s 1s both; }
+  #stage.enter .playbill > p:last-child { animation: rise .45s 1s both; }
   #stage .board header time.urgent { animation: pulse-clock 1s ease-out 3; }
   #player .option[aria-pressed=true]::after { animation: pop .22s ease-out both; }
 }
@@ -1999,3 +2000,34 @@ body { background:#020e15 }
 #stage .brief .example { font-size: 2.2cqw; }
 #player #caption { min-height: 3.2em; margin: auto 0; font: 700 27px/1.35 var(--serif); text-align: center; text-wrap: balance; }
 #player #caption + .status { margin: 0; }
+
+/* Keep the projected team, speaker and answer visually distinct at ten teams. */
+#stage .sides strong small { display:block; font-size:.84em; font-weight:600; white-space:nowrap }
+#stage .sides:has(small) > div { flex-wrap:wrap; row-gap:.25cqw }
+#stage .sides:has(small) strong { display:flex; flex:1 0 100%; align-items:center; justify-content:space-between }
+#stage .sides:has(small) strong small { font-size:.82em }
+#stage .sides[data-many=true] strong small { font-size:1cqw }
+#player .chapter-count { display:block; font-size:.9em }
+#stage .cube-clock, #player .cube-clock, .rules time { color:var(--signal); font-weight:800; font-variant-numeric:tabular-nums }
+#stage .cube-clock.urgent, #player .cube-clock.urgent { color:#ffda90 }
+#player .inventory, #player .spent { color:var(--signal); font-weight:700; text-align:center }
+#player .spent::before { content:'✓ '; display:inline-block }
+.handoff {
+  position:fixed; left:0; top:0; z-index:10; pointer-events:none;
+  border:2px solid #aaffc4; border-radius:10px; box-shadow:0 0 22px #71ffd5a8;
+}
+#cinema .laureates.tied bdi {
+  background:radial-gradient(ellipse, #71ffd54d, transparent 70%);
+  text-shadow:0 0 .35em #71ffd5;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #cinema .laureates.tied bdi { animation:champion-light .7s ease-out }
+  #player .spent.consume { animation:use-card .55s ease-out }
+  #stage.enter[data-kind=draft] .roster .now { animation:pick-glow .75s ease-out }
+  @keyframes champion-light { from { filter:brightness(1.9); text-shadow:0 0 .65em #ffda90 } }
+  @keyframes use-card {
+    from { transform:perspective(450px) rotateY(85deg) scale(.8); background:#71ffd544 }
+    55% { transform:perspective(450px) rotateY(-8deg) scale(1.05); box-shadow:0 0 22px #71ffd588 }
+  }
+  @keyframes pick-glow { from { box-shadow:inset 0 0 0 .25cqw #aaffc4, 0 0 2cqw #71ffd5 } }
+}

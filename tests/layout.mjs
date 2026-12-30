@@ -123,8 +123,11 @@ try {
   const turn = { scoringVersion: 5, phase: 'play', can: true, mine: { name: '小禾', score: 0 } }
   const cases = [
     { ...turn, kind: 'port', original: 0, initial: [2, 2, 2, 1, 1], limits: [1, 1, 2, 3] },
-    { ...turn, kind: 'art', rep: '小禾', allowed: ['half'], q: ['這幅畫描繪哪個故事？'],
-      options: [['耶穌被釘十字架'], ['耶穌被安葬'], ['耶穌復活'], ['耶穌背十字架']] },
+    ...['half', 'focus'].map(card => ({
+      ...turn, kind: 'art', lastArt: card === 'focus', mine: { ...turn.mine, cards: [card] },
+      rep: '小禾', allowed: [card], q: ['這幅畫描繪哪個故事？'],
+      options: [['耶穌被釘十字架'], ['耶穌被安葬'], ['耶穌復活'], ['耶穌背十字架']],
+    })),
   ]
   for (const state of cases) {
     const content = mobile(state, false, { selection: [] })

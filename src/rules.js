@@ -85,8 +85,8 @@ const fullChapters = [
     ['first', 'port'],
     ['席位爭奪', 'Limited seats'],
     [
-      '先用 15 秒秘密選一區。看完人數後有 25 秒談判，真話假話都行，可改選一次。',
-      'Pick secretly in 15 seconds. Then see the counts, negotiate or bluff for 25 seconds, and switch once if you like.',
+      '15 秒內初選，沒選就不能改選，本輪 0 分。接著有 25 秒談判，畫面只顯示初選人數，改選一次且保密。',
+      'Pick in 15 seconds or score zero with no switch. Only initial counts are shown. Negotiate for 25 seconds and switch once in secret.',
     ],
     [
       'A 到 E 依序值 20、15、10、8、4 分，最後一輪加倍。超額時該區全員零分，E 不限人數。',
@@ -282,7 +282,7 @@ const quickRules = {
   intro: [
     ['在手機選答案，按「確認送出」，看到「已收到」就完成。', 'Choose on your phone, confirm and wait for “Received”.'],
     ['先自己數方塊、選邊站、搶席位，每關最多 100 分。', 'Play solo first. Cube Count, Take a Side and Limited Seats are worth up to 100 each.'],
-    ['分隊後一起解經文、猜名畫。兩關共 200 分，每人都加上隊分。', 'Solve Bible clues and paintings together. Everyone adds their team’s score, up to 200.'],
+    ['保留個人分。分隊後一起解經文、猜名畫，隊分同額加給每位隊員，最多 200 分。', 'Solve Bible clues and paintings together. Everyone adds their team’s score, up to 200.'],
     ['最後自己決定要押多少。總分最高的人獲勝，同分並列。', 'Choose your own final stake. Highest total wins. Ties share a rank.'],
   ],
   side: [
@@ -310,7 +310,7 @@ const pactPage = [
   ['pact'],
   ['密約', 'Secret pact'],
   ['開場三選一，最後押分時才生效。沒選或晚到就是守護。', 'Pick one of three at the start. It takes effect at the final wager. Shield is the default, also for latecomers.'],
-  ['守護：押分輸了不扣分。加碼：押分贏了拿雙倍。', 'Shield: a losing wager costs nothing. Boost: a winning wager pays double.'],
+  ['守護：押分輸了不扣分。加碼：機率不變，押贏的分數翻倍。', 'Shield: a losing wager costs nothing. Boost: same odds, double the gain on a win.'],
   ['陷阱：指定一個人。押分前他在前四分之一（同分也算），就從他身上搶 20 分。同一人最多被搶 20 分。', 'Trap: name one player. If they are in the top quarter before the wagers (ties included), take 20 of their points. Nobody loses more than 20 to traps.'],
 ]
 const shortChapters = ['intro', 'pact', 'cube', 'side', 'first', 'rank', 'bible', 'offer', 'art', 'standings'].map((key) => {
@@ -319,8 +319,13 @@ const shortChapters = ['intro', 'pact', 'cube', 'side', 'first', 'rank', 'bible'
   return [kinds, title, ...(quickRules[key] ?? lines)]
 })
 
-export function showRules(kind, lang, paused, version = 5) {
-  const chapters = version >= 5 ? shortChapters : fullChapters
+export function showRules(kind, lang, paused, version = 5, nextTitle) {
+  const chapters = version >= 5 ? [...shortChapters] : [...fullChapters]
+  if (kind === 'board' && nextTitle) chapters.unshift([
+    ['board'], ['目前個人排名', 'Current standings'],
+    ['按個人累計分數排名，同分並列。這一頁不用作答。', 'Ranked by total solo points. Ties share a rank. No action needed.'],
+    ['下一關 · ' + nextTitle[0], 'Up next · ' + nextTitle[1]],
+  ])
   const legacy = version === 1
   const dialog = document.createElement('dialog')
   dialog.className = 'rules'
@@ -356,7 +361,7 @@ export function showRules(kind, lang, paused, version = 5) {
       (page + 1) +
       ' / ' +
       chapters.length +
-      '</strong><button id="exitRules">' +
+      '</strong><time></time><button id="exitRules">' +
       label(['返回', 'Back']) +
       ' ×</button></header>' +
       '<section><h2 id="ruleTitle">' +

@@ -22,6 +22,7 @@ const doubles = ['bible', 'mix']
 const points = { cube: 25, side: 20, memory: 25, port: 25, bible: 25, art: 100, guess: 50, mix: 20 }
 const pickSeconds = 8
 export const teamKinds = ['bible', 'offer', 'art', 'paint', 'guess', 'mix']
+export const cubeMaskAt = 15000
 export const time = (g) => Math.max(0, g.paused ?? g.deadline - g.clock())
 const members = (g) => g.players.filter((p) => !p.left)
 const active = (g) => members(g).filter((p) => p.online)
@@ -225,6 +226,20 @@ export function openChoices(g) {
   if (g.r.kind === 'first') setLimits(g)
   return pause(g)
 }
+// Preview the next legal turn without assigning a player or advancing the live draft.
+// A candidate of each available gender covers every quota outcome.
+function picksAgain(g, pick) {
+  if (pick.free.length < 2) return false
+  const candidates = new Map(pick.ids.map(id => [g.players[id].gender, id]))
+  return [...candidates.values()].every(id => {
+    const players = g.players.slice()
+    players[id] = { ...players[id] }
+    const teams = g.teams.map(t => ({ ids: [...t.ids] }))
+    const preview = { players, teams, turn: g.turn + 1 }
+    assign(preview, id, pick.index)
+    return turn(preview)?.index === pick.index
+  })
+}
 function begin(g, r) {
   g.r = r
   g.seq++
@@ -317,7 +332,7 @@ export function advance(g, k, drop = false, skipShort = false) {
     const pick = turn(g)
     if (pick) {
       const lastTeam = g.r.pick?.index
-      begin(g, { kind: 'draft', seconds: pickSeconds, pick, lastTeam })
+      begin(g, { kind: 'draft', seconds: pickSeconds, pick, lastTeam, consecutive: picksAgain(g, pick) })
       return true
     }
     begin(g, { kind: 'teams', seconds: 0 })
@@ -805,6 +820,8 @@ export function screen(g, id = null, saveReserve) {
     total: 0,
   }
   if (r.scene) out.scene = r.scene
+  if (k === 'board') out.nextChapter = g.plan[nextIndex(g)]?.kind
+  if (k === 'scene' || k === 'board') out.round = ''
   if (host && r.scene === 'podium') {
     const roster = members(g)
     out.podium = winners(roster.map((p) => ({name: p.name, score: p.score, rank: rank(roster, p)})))
@@ -911,6 +928,7 @@ export function screen(g, id = null, saveReserve) {
   if (host && k === 'reveal' && g.traps) out.traps = { ...g.traps }
   if (k === 'draft') {
     out.team = r.pick.index
+    if (r.consecutive) out.consecutive = true
     const total = out.players.length - g.teams.length
     out.round = (total - r.pick.free.length + 1) + '/' + total
     if (r.lastTeam === out.team) out.justJoined = g.teams[out.team].ids.at(-1)
@@ -922,8 +940,8 @@ export function screen(g, id = null, saveReserve) {
       out.free = r.pick.free.slice()
     }
   }
-  if (k === 'cube' && host) {
-    out.heights = r.heights
+  if (k === 'cube') {
+    if (host) out.heights = r.heights
     out.hide = r.hide
   }
   if (k === 'watch' && host) {
@@ -960,6 +978,7 @@ export function screen(g, id = null, saveReserve) {
   }
   if (k === 'art') {
     if (host || result) out.art = r.id
+    if (g.plan[nextIndex(g)]?.kind !== 'art') out.lastArt = true
     // Rounding happens once on the cumulative score, so the same tier can pay different teams differently.
     if (g.scoringVersion >= 5 && t && g.phase === 'play' && !g.brief) {
       const earned = chapter(g, k, a)
@@ -1011,6 +1030,7 @@ export function screen(g, id = null, saveReserve) {
       if (['bible', 'art', 'mix'].includes(k))
         out.sides = g.teams.map((t) => ({
           ...sender(g, t), value: g.answers.get(t.id), right: right(g, t.id), points: g.awarded?.[t.id] ?? g.gains[t.id],
+          ...(k === 'art' && g.scoringVersion >= 5 ? { raw: g.gains[t.id] } : {}),
         }))
       if (['side', 'cube', 'memory'].includes(k)) out.solved = members(g).filter((q) => g.gains[q.id] > 0).map(shown)
       // Picks stay anonymous while people bargain. The settled round shows who ended up where.

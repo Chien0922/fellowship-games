@@ -12,6 +12,7 @@ import { Relay } from './relay.js'
 import QRCode from 'qrcode'
 import {
   createNight,
+  cubeMaskAt,
   entryOpen,
   addLatePlayer,
   openChoices,
@@ -33,7 +34,7 @@ import {
 import { privatePack, art as paintings } from './deck.js'
 import { sizes, teamName } from './draft.js'
 import { prepare, picture, pixel } from './graphics.js'
-import { $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, stageGraphics, pageCount, icons, titles } from './views.js'
+import { $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, stageGraphics, cubeClock, pageCount, icons, titles } from './views.js'
 
 const app = $('#app'),
   prefix = 'chosen-night-v2-',
@@ -268,7 +269,8 @@ function hostRules() {
     game?.phase === 'result' && !['rank', 'draft', 'end'].includes(kind)
       ? (scenes[upcoming?.scene]?.chapter ?? upcoming?.kind)
       : null
-  showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 5)
+  showRules(kind === 'board' ? 'board' : next === 'relay' ? 'paint' : (next ?? kind),
+    null, playing, game ? game.scoringVersion || 1 : 5, kind === 'board' ? titles[next] : null)
 }
 // The bar keeps one large action. Everything the audience does not need sits in the options menu.
 const primary = (id, zh, { quiet = false, disabled = false } = {}) =>
@@ -564,7 +566,11 @@ function hostView() {
   if (target) extras += button('trim', '縮減' + titles[target.kind][0] + ' 1 題')
   if (count > 1) tools += button('prev', '‹') + '<span class="page">' + (page + 1) + ' / ' + count + '</span>' + button('more', '›')
   // The next hand replaces the whole stage. Measure the moving name before that happens.
-  const picked = changed && prior?.kind === 'draft' && !s.brief && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const animate = changed && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const handoff = animate && prior?.kind === 'bible' && k === 'offer' && s.brief
+    ? [...document.querySelectorAll('.sides .right')].map(el => [el.dataset.who, el.querySelector('.named')?.getBoundingClientRect()])
+    : []
+  const picked = animate && prior?.kind === 'draft' && !s.brief
     ? s.players?.find((p) => p.team >= 0 && $('.pool [data-seat="' + p.id + '"]'))
     : null
   const playerSelector = picked && '[data-seat="' + picked.id + '"]'
@@ -577,6 +583,20 @@ function hostView() {
     note: '<span id="elapsed"></span>',
   })
   click('join-code', toggleInvite)
+  for (const [team, start] of handoff) {
+    const captain = $('.sides [data-who="' + team + '"] .named')
+    if (!captain || !start) continue
+    const end = captain.getBoundingClientRect()
+    const beam = document.createElement('i')
+    beam.className = 'handoff'
+    beam.setAttribute('aria-hidden', 'true')
+    document.body.append(beam)
+    const frame = rect => ({
+      transform: 'translate(' + rect.x + 'px,' + rect.y + 'px)', width: rect.width + 'px', height: rect.height + 'px',
+    })
+    beam.animate([frame(start), { ...frame(end), offset: .7 }, { ...frame(end), opacity: 0 }],
+      {duration: 950, easing: 'ease-out'}).onfinish = () => beam.remove()
+  }
   if (from) {
     const name = $('.roster ' + playerSelector)
     const to = name.getBoundingClientRect()
@@ -1094,7 +1114,10 @@ function frame(inner, entrance = false) {
     (entrance ? '<div class="poster"><div>' + titleBlock + '</div>' + art + '</div>' : '') +
     inner +
     '</aside>'
-  click('rules', () => showRules(scenes[state?.scene]?.chapter ?? state?.kind, en, false, state?.kind ? state.scoringVersion || 1 : 5))
+  click('rules', () => {
+    const kind = state?.nextChapter ? 'board' : scenes[state?.scene]?.chapter ?? state?.kind
+    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 5, titles[state?.nextChapter])
+  })
   click('language', setLang)
 }
 function joinForm() {
@@ -1333,7 +1356,7 @@ function connect() {
           readyToSend = true
           stayAwake()
         }
-        const changed = s.seq !== state?.seq || s.phase !== state?.phase
+        const changed = s.seq !== state?.seq || s.phase !== state?.phase || !!s.brief !== !!state?.brief
         if (changed) {
           if (state && !lobby) $('dialog.rules')?.close()
           pending = null
@@ -1358,11 +1381,13 @@ function connect() {
           !s.done &&
           s.used === state.used &&
           ((s.kind === 'cube' && $('#value')) || (s.kind === 'paint' && !s.image && $('#undo')))
+        const spent = !changed && !first && !state.used && s.used && s.kind === 'art'
         state = s
         if (s.paused) clearTimeout(ackTimer)
         else if (pending && (first || wasPaused)) deliver()
         first = false
         if (!keepEditor) drawMobile()
+        if (spent) $('#player .spent')?.classList.add('consume')
       })
     }
     if (current.open) offer()
@@ -1646,11 +1671,23 @@ function tick() {
     if (state.kind === 'art' && elapsed >= 14000) {
       const focus = $('[data-use=focus]')
       if (focus) focus.disabled = true
+      const windowLabel = $('#focus-window')
+      if (windowLabel && !windowLabel.dataset.closed) {
+        windowLabel.dataset.closed = '1'
+        windowLabel.textContent = tr(' · 本題使用時間已過', ' · Too late this round')
+      }
     }
     if ($('#freeze')) {
       $('#freeze').textContent = tr('鎖定 ', 'Lock ') + pts
       $('#freeze').disabled = remaining <= 0
     }
+    const clock = $('#player .cube-clock')
+    if (clock && clock.textContent !== cubeClock(elapsed, en)) {
+      clock.textContent = cubeClock(elapsed, en)
+      clock.classList.toggle('urgent', elapsed >= cubeMaskAt - 3000 && elapsed < cubeMaskAt)
+    }
+    const timer = $('dialog.rules time')
+    if (timer) timer.textContent = Math.max(0, Math.ceil(remaining / 1000)) + tr(' 秒', 's')
     if (remaining <= 0 && $('#submit')) $('#submit').disabled = true
     if ($('#player time')) {
       $('#player time').classList.toggle('urgent', remaining <= 5000)

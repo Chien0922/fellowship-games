@@ -67,9 +67,15 @@ async function open(url, i) {
     await p.addInitScript(() => {
       window.playback = []
       window.transfers = []
+      window.handoffs = 0
+      window.spent = 0
+      addEventListener('animationstart', e => {
+        if (e.animationName === 'use-card') window.spent++
+      })
       const animate = Element.prototype.animate
       Element.prototype.animate = function (...args) {
         const animation = animate.apply(this, args)
+        if (this.matches('.handoff')) window.handoffs++
         if (this.matches('.roster [data-seat]')) window.transfers.push(this.dataset.seat)
         return animation
       }
@@ -534,6 +540,11 @@ try {
     assert.equal(new Set(transfers).size, n - teamCount)
     assert.equal(transfers.length, n - teamCount)
     report.transfers = transfers.length
+    report.handoffs = await p.evaluate(() => window.handoffs)
+    assert.equal(report.handoffs, teamCount)
+    const consumed = await Promise.all(players.map(pl => pl.evaluate(() => window.spent)))
+    report.usedAnimations = consumed.reduce((n, count) => n + count, 0)
+    if (report.cards.length) assert(report.usedAnimations >= report.cards.length)
   }
   for (const pl of players) assert.match(await pl.innerText('.settlement'), /押分實得|Net wager/)
   const lists = await Promise.all(players.map((pl) => pl.locator('.ranks div').allInnerTexts()))

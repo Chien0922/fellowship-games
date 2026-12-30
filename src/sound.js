@@ -1,3 +1,4 @@
+import { cubeMaskAt } from './engine.js'
 import { lengths } from './story.js'
 
 // Each cue is [offset, length, gain] in the original studio effects track.
@@ -189,6 +190,11 @@ export function soundDesk(muted, elapsed) {
         }
       }
     } else if (state.total > 0) {
+      const sinceMask = state.duration - left - cubeMaskAt
+      if (state.kind === 'cube' && state.hide && sinceMask >= 0 && sinceMask < 500 && lastSecond !== 'mask') {
+        lastSecond = 'mask'
+        glass(260, 0, .8)
+      }
       const sec = Math.ceil(left / 1000)
       if (sec > 0 && sec <= 3 && sec !== lastSecond) {
         lastSecond = sec

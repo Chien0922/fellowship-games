@@ -24,6 +24,8 @@ try {
       await img.decode()
       return img.naturalWidth > 0
     }))
+    // The cards drift slowly, so measure where they rest.
+    await page.evaluate(() => document.getAnimations().forEach((a) => a.cancel()))
     const title = await poster.locator('h1').boundingBox()
     const art = await poster.locator('.art').boundingBox()
     assert(title.x + title.width <= art.x + 1, 'title and cards sit side by side')

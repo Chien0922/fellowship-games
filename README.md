@@ -4,6 +4,13 @@
 
 電腦投影，手機選繁中或英文，前半個人競賽，後半由隊長選隊員。**個人榜確認分隊前都可加入。** 最終名單 8–40 人進行選秀，2–7 人同隊試玩。預留約 55 分鐘，依現場討論調整。這個分支可直接建置連線版。公開站使用的版本另見 [STATUS](STATUS.md)。
 
+## B 版「彩窗紙劇場」本機試玩
+
+Mac 主持、實體 iPhone 操作時，在下方 codex 工作樹雙擊 prototypes/compare/iPhone試玩.command 並選 B。保留 USB 連線，使用 Safari 上方的玩家 1、玩家 2，以不同暱稱加入。關閉主持視窗結束。自動實機驗收步驟見 codex 工作樹 README。
+
+
+此分支為比較用候選。與 codex/preview-codex 分支的工作樹並排，目錄分別命名為 claude、codex，各自執行 npm ci --ignore-scripts。由 codex 工作樹雙擊 prototypes/compare/開啟雙版本.command，選 [B 版](http://127.0.0.1:4320/compare)。在這台 Mac 依序切換手機 1 和手機 2 加入。中繼使用本機 8789，試玩 QR 不供外部手機連線。
+
 ## 先試一場
 
 現場請用[正式網址](https://chien0922.github.io/fellowship-games/)主持開房。手機用 4G、5G 或 Wi-Fi 掃投影上的 QR，每人可以用自己的網路。雙方都需要能連上網路及 HTTPS/WSS 443。請保持主持頁開啟。
@@ -70,6 +77,7 @@ HOST.md                   開場、分關口令、控時與故障處理
 CONTROLS.md               Jason 主導的介面操作對照表
 GAME.md、STATUS.md         規格及驗收紀錄
 QUESTION_BANK.md          主持人查題、選題紀錄與出題規則
+src/scene.js              紙幕、飛鳥與彩紙動效
 src/app.js                開房、回座、主持控制與手機操作
 src/room.js               房間存檔格式、回復時鐘與畫作
 src/checkpoints.js        分頁暫存、本機備份、倒數與期限

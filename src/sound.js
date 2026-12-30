@@ -124,6 +124,54 @@ export function soundDesk(muted, elapsed) {
     const key = s.seq + ':' + s.phase + (s.brief ? ':brief' : '')
     if (moment !== key || s.paused) stop()
     if (moment && moment !== key && !s.paused) {
+      if (!muted && ctx?.state === 'running') {
+        const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+        // A sheet of paper sweeping past: filtered noise that rises, then falls away.
+        const paper = (delay, length, gain, from, to) => {
+          const at = ctx.currentTime + delay
+          const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate)
+          const data = noise.getChannelData(0)
+          for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (Math.random() < .12 ? 1 : .45)
+          const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), volume = ctx.createGain()
+          source.buffer = noise
+          filter.type = 'bandpass'
+          filter.Q.value = .8
+          filter.frequency.setValueAtTime(from, at)
+          filter.frequency.exponentialRampToValueAtTime(to, at + length)
+          volume.gain.setValueAtTime(.0001, at)
+          volume.gain.exponentialRampToValueAtTime(gain, at + length * .35)
+          volume.gain.exponentialRampToValueAtTime(.0001, at + length)
+          source.connect(filter).connect(volume).connect(ctx.destination)
+          active.add(source)
+          source.onended = () => active.delete(source)
+          source.start(at)
+        }
+        if (s.phase === 'result' && !s.scene) {
+          const at = !calm && !s.void && s.options && s.kind !== 'art' ? 1.1 : 0
+          if (s.void) {
+            tone(294, 0, .16, .05, 'triangle')
+            tone(220, .13, .24, .05, 'triangle')
+          } else {
+            // Glass chimes, then a flutter as the paper falls.
+            ;[659, 880, 1109, 1319].forEach((f, i) => {
+              tone(f, at + i * .075, .5, .04)
+              tone(f * 2.01, at + i * .075, .28, .012)
+            })
+            for (let i = 0; i < 4; i++) paper(at + .3 + i * .12, .11, .022, 3800, 2400)
+          }
+        } else if (s.scene) paper(0, .7, .035, 500, 2200)
+        else {
+          paper(0, .55, .06, 600, 3600)
+          paper(.3, .3, .03, 3200, 900)
+          if (s.brief) {
+            tone(523, .3, .1, .045, 'triangle')
+            tone(659, .42, .16, .045, 'triangle')
+          } else if (s.kind === 'stake') {
+            tone(147, .25, .3, .07, 'triangle')
+            tone(147, .6, .35, .07, 'triangle')
+          }
+        }
+      }
       const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
       if (s.kind === 'intro' && s.phase === 'result' && s.scoringVersion >= 5) cue('card')
       if (s.phase === 'play' && !s.brief && state?.brief && state.seq === s.seq) {

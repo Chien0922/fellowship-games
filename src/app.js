@@ -1,3 +1,4 @@
+import './scene.js'
 import { runCinema } from './cinema.js'
 import { award, drawReport } from './report.js'
 import { animals, colors, looks, validLook, lookOf, face, cheers } from './looks.js'
@@ -352,7 +353,7 @@ function lobby() {
       titleBlock +
       '<div class="join"><a target="_blank" rel="noopener" href="' +
       esc(invitation) +
-      '"><small>掃碼加入 · Scan to join</small><span class="network">4G　5G　Wi-Fi</span><br><code><strong>' +
+      '"><small>掃碼加入 · Scan to join</small><span class="network">' + (location.hostname === '127.0.0.1' ? '本機試玩 · Local' : '4G　5G　Wi-Fi') + '</span><br><code><strong>' +
       code +
       '</strong></code><br>' +
       n +

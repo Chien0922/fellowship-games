@@ -450,6 +450,7 @@ export function board(s, page = 0) {
       '</div>'
     )
   let body = heading(q)
+  if (s.reading) body = '<div class="passage"><p class="reading">' + esc(s.reading) + '</p>' + body + '</div>'
   if (s.brief) body = briefing(s)
   else if (s.void) body = heading(['本題已取消，能力已退還', 'Question voided. Cards refunded.'])
   else if (k === 'board') body = moves(s, page)
@@ -954,6 +955,7 @@ export function mobile(s, lang, d) {
     const picks = s.peek.map((n, i) => letters[i] + ' ' + n).join('　')
     content += text(['他隊已選　' + picks, 'Other teams　' + picks])
   }
+  if (s.reading) content += '<p class="reading">' + esc(s.reading) + '</p>'
   if (s.hint) content += '<aside class="tip"><b>' + t('你的提示', 'Your hint') + '</b>' + text(s.hint) + '</aside>'
   if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
   if (k === 'offer' && s.offer?.length && !s.can)

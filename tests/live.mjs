@@ -105,7 +105,7 @@ async function join(pl, i, reload = false) {
   if (!reload) {
     if (i < 2) await pl.screenshot({ path: out + '/waiting-' + i + '.png' })
     assert.equal(await pl.locator('#player .poster h1').textContent(), '天選之夜')
-    assert.equal(await pl.locator('#player .wordmark').textContent(), 'THE CHOSEN NIGHT')
+    assert.equal(await pl.locator('#player .wordmark').textContent(), '')
   }
 }
 try {
@@ -121,7 +121,7 @@ try {
   await p.waitForSelector('code')
   if (backup) {
     await fromMenu(p, '#backup')
-    assert.match(await p.innerText('#backup'), /On/)
+    assert.match(await p.innerText('#backup'), /：開/)
   }
   const href = await p.locator('a').first().getAttribute('href')
   console.log('opened', n)
@@ -160,7 +160,7 @@ try {
       timeout: 97000,
     })
     report[h.kind + 'HostReadyMs'] = Date.now() - at
-    await p.getByText('在線 / Online ' + n + ' / ' + n, { exact: true }).waitFor({ timeout: 190000 })
+    await p.getByText('在線 ' + n + ' / ' + n, { exact: true }).waitFor({ timeout: 190000 })
     assert.equal(await p.locator('#pause').innerText(), '繼續')
     await Promise.all(players.map((pl) => pl.getByText(/主持人暫停中|Paused by host/).waitFor()))
     assert.equal(await p.isVisible('#warn'), false)
@@ -274,7 +274,7 @@ try {
         if (h.scene === 'podium') {
           await p.waitForFunction(() => {
             const title = document.querySelector('#headliner')
-            return title?.innerText.includes('1ST') && Number(getComputedStyle(title).opacity) === 1
+            return title?.innerText.includes('冠軍') && Number(getComputedStyle(title).opacity) === 1
           })
           report.champions = await p.locator('.laureates bdi').allInnerTexts()
           await p.screenshot({ path: out + '/winner.png' })
@@ -299,13 +299,13 @@ try {
     if (recover && localSignal && n === 2 && h.kind === 'cube' && !report.editor) {
       await players[0].fill('#value', '12')
       await join(players[1], 1, true)
-      await p.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+      await p.getByText('在線 2 / 2', { exact: true }).waitFor()
       assert(await players[0].locator('#value').evaluate((el) => el === document.activeElement))
       report.editor = true
     }
     if (h.kind === 'side' && !report.side) {
       await click(p, '#rules')
-      assert.equal(await p.locator('#ruleTitle').innerText(), '選邊站 / Take a side')
+      assert.equal(await p.locator('#ruleTitle').innerText(), '選邊站')
       await p.keyboard.press('p')
       await p.keyboard.press('Escape')
       await p.waitForSelector('dialog', { state: 'detached' })
@@ -385,7 +385,7 @@ try {
       const artist = (await players[0].locator('#undo').count()) ? 0 : 1
       const canvas = await players[artist].waitForSelector('canvas')
       await join(players[1 - artist], 1 - artist, true)
-      await p.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+      await p.getByText('在線 2 / 2', { exact: true }).waitFor()
       assert(await canvas.evaluate((el) => el.isConnected))
       await click(p, '#close')
       await p.click('#skipMissing')
@@ -472,6 +472,8 @@ try {
               const correct = cardKey === null ? null : opts[cardKey]
               if ($('#order')) opts.slice(0, 3).forEach((el) => el.click())
               else (correct || opts[playerIndex % opts.length]).click()
+              // A trap asks for a second pick, the player it is aimed at.
+              if ($('#untrap')) $('[data-i]').click()
             }
             if ($('#submit').disabled) throw Error('send disabled')
             $('#submit').click()
@@ -496,11 +498,11 @@ try {
     h.sent = submits.filter(Boolean).length + saved
     if (recover && h.kind === 'bible' && !report.bibleRestoreMs) {
       await reloadHost(h)
-      await p.getByText('已收 / Received ' + h.sent + ' / ' + h.sent, { exact: true }).waitFor()
+      await p.getByText('已收 ' + h.sent + ' / ' + h.sent, { exact: true }).waitFor()
     }
     h.ms = Date.now() - before
     report.submissions += h.sent
-    if (['cube', 'first', 'side', 'mission', 'port', 'memory', 'stake'].includes(h.kind))
+    if (['pact', 'cube', 'first', 'side', 'mission', 'port', 'memory', 'stake'].includes(h.kind))
       assert.equal(h.sent, n)
     if (h.kind === 'draft') assert.equal(h.sent, 1)
     if (['paint', 'guess', 'bible', 'art', 'mix'].includes(h.kind)) assert.equal(h.sent, teamCount)
@@ -508,7 +510,7 @@ try {
     await save()
   }
   assert.deepEqual(report.scenes, sceneOrder)
-  assert.equal(report.briefs?.[0], 'side')
+  assert.equal(report.briefs?.[0], 'pact')
   assert(report.briefs.includes('stake'))
   await Promise.all(players.map((pl) => pl.waitForSelector('form[data-kind=end]')))
   const lists = await Promise.all(players.map((pl) => pl.locator('.ranks div').allInnerTexts()))
@@ -565,7 +567,7 @@ try {
     const finalPage = await p.locator('.places div').allInnerTexts()
     await p.reload()
     await p.waitForSelector('#stage[data-phase=end]')
-    await p.getByText('在線 / Online ' + n + ' / ' + n, { exact: true }).waitFor()
+    await p.getByText('在線 ' + n + ' / ' + n, { exact: true }).waitFor()
     assert.deepEqual(await p.locator('.places div').allInnerTexts(), finalPage)
     assert.deepEqual(await players[0].locator('.ranks div').allInnerTexts(), lists[0])
     console.log('final ranking restored')

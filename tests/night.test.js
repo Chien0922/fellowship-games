@@ -55,13 +55,13 @@ test('個人題已收和應收不因斷線而跳動，改選只計入首輪已�
   start(g, 'cube')
   for (const id of [0, 1]) assert(answer(g, id, g.r.key))
   g.players[0].online = false
-  assert.match(board(screen(g)), /Received\s+2 \/ 3/)
+  assert.match(board(screen(g)), /已收\s+2 \/ 3/)
   g.players[2].online = false
   assert.equal(screen(g).total, 3)
   assert(!answer(g, 2, 1))
   g.players[2].online = true
   assert(answer(g, 2, g.r.key))
-  assert.match(board(screen(g)), /Received\s+3 \/ 3/)
+  assert.match(board(screen(g)), /已收\s+3 \/ 3/)
   g.players[0].online = true
   assert(screen(g, 0).done)
   start(g, 'watch')

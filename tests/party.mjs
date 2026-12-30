@@ -1,5 +1,5 @@
 // Run separately from the full game. Each page has its own session storage.
-import { simulateSignaling, acceptPrompts } from './signaling.mjs'
+import { simulateSignaling, acceptPrompts, openAt } from './signaling.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 const local = process.argv.includes('--local-signal')
@@ -87,7 +87,7 @@ try {
   await impersonator.waitForSelector('#again')
   const other = await join(a.code, 'Demo', 430, true)
   await other.waitForSelector('#lobby')
-  assert((await other.locator('#warn').innerText()).includes('Storage'))
+  assert.match(await other.locator('#warn').innerText(), /分頁儲存不可用/)
   await a.host.click('#start')
   await m.waitForSelector('[data-kind=intro]')
   const late = await join(a.code, 'Late', 390)
@@ -99,9 +99,7 @@ try {
     (await a.host.locator('.strip').count()) === 0 ||
       (await a.host.locator('.strip').innerText()).includes('3 / 3'),
   )
-  if (await a.host.isVisible('#close')) await a.host.click('#close')
-  await a.host.click('#next')
-  await a.host.click('#open')
+  await openAt(a.host, 'side')
   await m.click('[data-i]')
   await a.host.goto('about:blank')
   await m.getByText(/保留本頁自動重試/).waitFor()
@@ -109,11 +107,11 @@ try {
   await m.getByText(/連回後自動送出/).waitFor()
   await a.host.goto(base)
   await a.host.click('#resume')
-  await a.host.getByText('在線 / Online 3 / 3', { exact: true }).waitFor()
+  await a.host.getByText('在線 3 / 3', { exact: true }).waitFor()
   await m.getByText(/主持人暫停中/).waitFor()
   await a.host.click('#pause')
   await m.getByText(/已收到/).waitFor()
-  await a.host.getByText('已收 / Received 1 / 3', { exact: true }).waitFor()
+  await a.host.getByText('已收 1 / 3', { exact: true }).waitFor()
   await a.host.click('#close')
   await a.host.reload()
   await a.host.waitForSelector('#stage[data-phase=sealed]')
@@ -122,7 +120,7 @@ try {
   await a.host.waitForSelector('#stage[data-phase=result]')
   await a.host.reload()
   await a.host.waitForSelector('#stage[data-phase=result]')
-  await a.host.getByText('在線 / Online 3 / 3', { exact: true }).waitFor()
+  await a.host.getByText('在線 3 / 3', { exact: true }).waitFor()
   assert.equal(await m.evaluate(() => sessionStorage.getItem('chosen-night-host-v1')), null)
   console.log('PASS: room restore, disconnected submit, paused clock, sealed round and result')
   if (local) {
@@ -147,18 +145,12 @@ try {
     // The scoreboard closes the first chapter.
     await a.host.waitForSelector('#stage[data-kind=board]')
     await a.host.click('#next')
-    await a.host.waitForSelector('#stage[data-kind=scene][data-scene=solo][data-phase=play]')
-    await copy.locator('form[data-kind=intro][data-phase=play]').getByText(/個人戰|Solo round/).waitFor()
-    assert.equal(await copy.locator('#submit').count(), 0)
-    await a.host.click('#close')
-    await a.host.waitForSelector('#stage[data-kind=scene][data-phase=result]')
-    await a.host.click('#next')
     await a.host.click('#open')
-    await copy.waitForSelector('[data-kind=cube]')
-    await copy.fill('#value', '21')
+    await copy.waitForSelector('[data-kind=first]')
+    await copy.click('[data-i]')
     await copy.click('#submit')
     await copy.getByText(/已收到/).waitFor()
-    await a.host.getByText('已收 / Received 1 / 3', { exact: true }).waitFor()
+    await a.host.getByText('已收 1 / 3', { exact: true }).waitFor()
     assert.equal(await m.locator('#submit').count(), 0)
     await b.host.evaluate(() =>
       Object.defineProperty(Storage.prototype, 'setItem', {

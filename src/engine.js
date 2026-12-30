@@ -45,6 +45,9 @@ export function addLatePlayer(g, p) {
   if (g.excluded?.includes(p.name.toLowerCase())) return 'REMOVED'
   if (g.players.length >= 40) return 'FULL'
   initPlayer(p, g.players.length)
+  // Anyone arriving after the pacts were signed gets the default one.
+  const signed = g.plan.findIndex((r) => r.kind === 'pact')
+  if (signed >= 0 && (g.pos > signed || (g.pos === signed && g.phase === 'result'))) p.pact = 'shield'
   // Watch/recall and first pick/switch are indivisible pairs. Seq survives a host restore.
   // Nobody can choose during a briefing, so a newcomer has missed nothing yet.
   const kind = g.brief ? null : g.r.kind
@@ -68,11 +71,8 @@ export function create(players, extra = [], clock = () => performance.now(), sco
   show('intro')
   const short = scoringVersion >= 5
   const deck = roundDeck(extra)
-  if (short) {
-    deck.side.forEach((q, i) => add('side', i === 0 ? 30 : 20, q))
-    add('board', 0)
-  }
-  else add('mission', 30)
+  // The film's first card asks what you see, so the cubes open the contest and the quiz follows.
+  add(short ? 'pact' : 'mission', 30)
   show('solo')
   ;[20, 25, 30, 30].forEach((sec, i) => {
     const side = i < 2 ? 3 : 4
@@ -81,7 +81,8 @@ export function create(players, extra = [], clock = () => performance.now(), sco
     add('cube', sec, { heights, key: sum(heights), hide: i === 3 })
   })
   if (short) add('board', 0)
-  if (!short) for (const q of deck.side) add('side', 20, q)
+  deck.side.forEach((q, i) => add('side', short && i === 0 ? 30 : 20, q))
+  if (short) add('board', 0)
   for (let i = 0; !short && i < 4; i++) {
     const grid = shuffle(range(12)).slice(0, 9)
     const [a, b] = shuffle(range(9))
@@ -210,7 +211,7 @@ function stakeOptions(g, p) {
   if (!g.scoringVersion) return leading ? [0, 20, 50] : [0, 20, 50, 100]
   return leading ? [0, 10, 20] : [0, 10, 20, 30]
 }
-const briefed = ['side', 'cube', 'first', 'bible', 'offer', 'art', 'stake']
+const briefed = ['pact', 'side', 'cube', 'first', 'bible', 'offer', 'art', 'stake']
 // Once per chapter, before its first choice. Rooms with older rules keep their original flow.
 const needsBrief = (g, r) =>
   g.scoringVersion >= 5 && briefed.includes(r.kind) && !g.plan.slice(0, g.pos).some((x) => x.kind === r.kind)
@@ -485,6 +486,8 @@ function valid(g, p, v) {
   const r = g.r,
     t = g.teams[p.team]
   switch (r.kind) {
+    case 'pact':
+      return v === 'shield' || v === 'boost' || (between(v, g.players.length) && p.id !== v && !g.players[v].left)
     case 'mission':
       return v === 'observe' || v === 'risk' || (between(v, g.players.length) && p.id !== v)
     case 'cube':
@@ -689,6 +692,7 @@ export function reveal(g, voided = false) {
     refreshScores(g)
     g.awarded = actors.map((actor, i) => actor.score - previous[i])
   }
+  if (kind === 'pact') for (const p of g.players) p.pact = g.answers.get(p.id) ?? 'shield'
   if (kind === 'mission') for (const p of g.players) p.mission = g.answers.get(p.id)
   if (kind === 'first') g.initial = new Map(g.answers)
   if (kind === 'draft') {
@@ -717,6 +721,8 @@ export function reveal(g, voided = false) {
   g.phase = 'result'
   return true
 }
+export const trapPoints = 20
+const topCount = (n) => Math.ceil(n / 4)
 function finish(g) {
   const players = members(g)
   const legacy = !g.scoringVersion
@@ -743,10 +749,30 @@ function finish(g) {
       mult = amount ? random(returns) : 1
     p.delta = legacy ? Math.round(amount * mult) - amount : riskDelta(amount, mult)
     p.bonus = ok ? 60 : 0
+    if (p.pact === 'shield' && p.delta < 0) p.delta = 0
+    if (p.pact === 'boost' && p.delta > 0) p.delta *= 2
     p.amount = amount
     p.mult = mult
     p.score = p.base + p.delta + p.bonus
   }
+  // Traps are judged on the standings before the wagers. One player loses 30 at most, however many aimed.
+  const caught = (p) => rank(players, p, 'base') <= topCount(players.length)
+  g.traps = { hit: 0, miss: 0 }
+  const trapped = new Set()
+  for (const p of players) {
+    if (typeof p.pact !== 'number') continue
+    const target = players.find((t) => t.id === p.pact)
+    p.sprung = !!target && caught(target)
+    g.traps[p.sprung ? 'hit' : 'miss']++
+    if (!p.sprung) continue
+    p.bonus += trapPoints
+    trapped.add(target)
+  }
+  for (const p of trapped) {
+    p.trapped = true
+    p.bonus -= trapPoints
+  }
+  for (const p of players) p.score = Math.max(0, p.base + p.delta + p.bonus)
 }
 // Construct a fresh allow-listed view per recipient. Never spread a player, team or round.
 export function screen(g, id = null, saveReserve) {
@@ -828,6 +854,9 @@ export function screen(g, id = null, saveReserve) {
           : p.mission === 'observe'
             ? ['觀察者', 'Observer']
             : ['冒險者', 'Explorer']
+    // Only the owner ever sees their own pact.
+    if (p.pact !== undefined)
+      out.mine.pact = typeof p.pact === 'number' ? { kind: 'trap', name: g.players[p.pact].name } : { kind: p.pact }
     if (r.clues && g.phase === 'play') {
       const all = online(g, t)
       out.clues = r.clues.filter((_, i) => all[i % all.length] === id)
@@ -867,6 +896,18 @@ export function screen(g, id = null, saveReserve) {
     out.targets = members(g)
       .filter((q) => q !== p)
       .map((q) => [q.id, q.name])
+  if (k === 'pact') {
+    out.top = topCount(members(g).length)
+    if (p && !g.brief && out.can && !out.done)
+      out.rivals = members(g).filter((q) => q !== p).map((q) => ({ id: q.id, name: q.name, look: lookOf(q) }))
+    // The room learns how many of each were signed, never by whom.
+    if (host && result) {
+      const signed = members(g).map((q) => q.pact)
+      out.signed = ['shield', 'boost'].map((x) => signed.filter((v) => v === x).length)
+      out.signed.push(signed.length - out.signed[0] - out.signed[1])
+    }
+  }
+  if (host && k === 'reveal' && g.traps) out.traps = { ...g.traps }
   if (k === 'draft') {
     out.team = r.pick.index
     if (out.can) {
@@ -973,7 +1014,7 @@ export function screen(g, id = null, saveReserve) {
   }
   if (g.brief && ['side', 'cube', 'bible', 'art'].includes(k)) {
     // The rules come first. Nothing about the actual question leaves the host yet.
-    if (host && k === 'cube') out.masked = g.plan.some((x) => x.kind === k && x.hide && !x.void)
+    if (k === 'cube') out.masked = g.plan.some((x) => x.kind === k && x.hide && !x.void)
     for (const key of ['q', 'options', 'clues', 'heights', 'hide', 'art', 'unlock', 'allowed']) delete out[key]
   }
   if (k === 'end' && p)
@@ -984,6 +1025,8 @@ export function screen(g, id = null, saveReserve) {
       mult: p.mult,
       delta: p.delta,
       bonus: p.bonus,
+      sprung: p.sprung,
+      trapped: p.trapped,
       mission: p.mission,
       rank: rank(members(g), p),
       chapters: Object.keys(cap)

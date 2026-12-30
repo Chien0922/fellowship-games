@@ -58,3 +58,15 @@ export async function fromMenu(page, selector) {
   if (!(await page.isVisible('#menu'))) await page.click('#options')
   await page.click(selector)
 }
+
+// Walk the host to a chapter and open it. Prompts must be auto-accepted.
+export async function openAt(host, kind) {
+  for (let i = 0; i < 100; i++) {
+    if (await host.isVisible('#stage[data-kind=' + kind + ']')) {
+      if (await host.isVisible('#open')) await host.click('#open')
+      return
+    }
+    await host.locator('#open, #close, #reveal, #next').click()
+  }
+  throw Error('never reached ' + kind)
+}

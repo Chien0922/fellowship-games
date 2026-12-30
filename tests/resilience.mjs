@@ -2,7 +2,7 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
-import { simulateSignaling, acceptPrompts, socketCount, onlinePeers, fromMenu } from './signaling.mjs'
+import { simulateSignaling, acceptPrompts, socketCount, onlinePeers, fromMenu, openAt } from './signaling.mjs'
 
 const base = process.env.BASE_URL || 'http://127.0.0.1:4196/'
 const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
@@ -75,9 +75,7 @@ async function room(t, offerFault) {
     const a = await join('One')
     const b = await join('Two')
     await host.click('#start')
-    await host.click('#close')
-    await host.click('#next')
-    await host.click('#open')
+    await openAt(host, 'side')
     for (const p of [a, b]) await p.waitForSelector('form[data-kind=side]')
     return a
   }
@@ -172,7 +170,8 @@ test('倒數期間無人送件，主持頁異常中斷仍能在接近中斷的�
   })
   await host.reload()
   await host.waitForSelector('#stage[data-kind=side]')
-  assert.equal(await host.innerText('#pause'), '繼續')
+  // The host offers Resume once somebody is back in their seat.
+  await host.waitForFunction(() => document.querySelector('#pause')?.innerText === '繼續')
   const restored = await host.evaluate(
     () => JSON.parse(sessionStorage.getItem('chosen-night-host-v1')).game.left,
   )
@@ -193,7 +192,7 @@ test('資料通道未報錯但停止回應，手機能主動回座且保留草�
   await phone.waitForSelector('[data-i="0"][aria-pressed=true]')
   await phone.click('#submit')
   await phone.getByText(/已收到/).waitFor()
-  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  await host.getByText('已收 1 / 2', { exact: true }).waitFor()
   assert.equal(socketCount(), sockets)
 })
 
@@ -202,7 +201,7 @@ test('開啟備份後關閉主持分頁，從首頁重新接手原局，保留�
   assert.equal(await host.evaluate(() => localStorage.length), 0)
   const code = await host.innerText('code')
   await fromMenu(host, '#backup')
-  assert.match(await host.innerText('#backup'), /On/)
+  assert.match(await host.innerText('#backup'), /：開/)
   const phone = await play()
   await phone.click('[data-i="0"]')
   await phone.click('#submit')
@@ -213,10 +212,11 @@ test('開啟備份後關閉主持分頁，從首頁重新接手原局，保留�
   assert((await restored.innerText('#resume')).includes(code))
   await restored.click('#resume')
   await restored.waitForSelector('#stage[data-kind=side]')
-  assert.equal(await restored.innerText('#pause'), '繼續')
-  await restored.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+  // The host offers Resume once somebody is back in their seat.
+  await restored.waitForFunction(() => document.querySelector('#pause')?.innerText === '繼續')
+  await restored.getByText('在線 2 / 2', { exact: true }).waitFor()
   await restored.click('#pause')
-  await restored.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  await restored.getByText('已收 1 / 2', { exact: true }).waitFor()
   await phone.getByText(/已收到/).waitFor()
 })
 
@@ -255,7 +255,7 @@ test('關閉備份立即清除；空間不足時保留分頁復原並提醒主�
   assert.equal(await host.evaluate(() => localStorage.length), 0)
   await host.reload()
   await host.waitForSelector('code')
-  assert.match(await host.innerText('#backup'), /Off/)
+  assert.match(await host.innerText('#backup'), /：關/)
 })
 
 test('同一個 Chrome 設定檔整個關閉、重開，可復原房間且到期不再列出', async (t) => {
@@ -332,16 +332,16 @@ test('從背景返回會重抓自己的狀態，保留同題的草選，不重�
     else await phone.waitForSelector('form[data-kind=side]', { timeout: 3000 })
   }
   await phone.waitForSelector('[data-i="0"][aria-pressed=true]')
-  await host.getByText('已收 / Received 0 / 2', { exact: true }).waitFor()
+  await host.getByText('已收 0 / 2', { exact: true }).waitFor()
 })
 
 test('缺少跨分頁鎖時，仍可一般開房但拒絕持久備份', async (t) => {
   const { host } = await room(t)
   await host.evaluate(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
   await fromMenu(host, '#backup')
-  await host.getByText(/Backup requires Web Locks/).waitFor()
+  await host.getByText(/無法保護備份/).waitFor()
   assert.equal(await host.evaluate(() => localStorage.length), 0)
-  assert.match(await host.innerText('#backup'), /Off/)
+  assert.match(await host.innerText('#backup'), /：關/)
 })
 
 test('舊首頁接手時採用同一場最新的本機備份', async (t) => {
@@ -366,7 +366,7 @@ test('舊首頁接手時採用同一場最新的本機備份', async (t) => {
   await copy.click('#resume')
   await copy.waitForSelector('code', { timeout: 6000 })
   assert.match(await copy.innerText('.join'), /待回座 2|2 人已加入|1 人已加入 .*待回座 1/)
-  assert.match(await copy.innerText('#backup'), /On/)
+  assert.match(await copy.innerText('#backup'), /：開/)
 })
 
 test('切換到另一房時取消，原分頁的房間仍可回復', async (t) => {
@@ -402,14 +402,14 @@ test('主持人重整時房間暫離，下一次配對無回應，手機仍能�
   const before = socketCount()
   start = Date.now()
   await host.reload()
-  await host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor({ timeout: 85000 })
+  await host.getByText('在線 2 / 2', { exact: true }).waitFor({ timeout: 85000 })
   await phone.getByText(/主持人暫停中/).waitFor()
   const elapsed = Date.now() - start
   t.diagnostic(JSON.stringify({ offers, elapsed, newSockets: socketCount() - before }))
   await host.click('#pause')
   await phone.waitForSelector('[data-i="0"][aria-pressed=true]')
   await phone.click('#submit')
-  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  await host.getByText('已收 1 / 2', { exact: true }).waitFor()
   assert.equal(offers.length, 3)
   assert(elapsed < 10000, 'slow recovery: ' + elapsed)
   assert.equal(socketCount() - before, 1, 'only the host should reopen signaling')
@@ -430,7 +430,7 @@ test('連續兩次配對無回應才換手機連線，首次換線不套用第�
   const before = socketCount()
   start = Date.now()
   await host.reload()
-  await host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor({ timeout: 26000 })
+  await host.getByText('在線 2 / 2', { exact: true }).waitFor({ timeout: 26000 })
   await phone.getByText(/主持人暫停中/).waitFor()
   const elapsed = Date.now() - start
   t.diagnostic(JSON.stringify({ offers, elapsed, newSockets: socketCount() - before }))
@@ -438,7 +438,7 @@ test('連續兩次配對無回應才換手機連線，首次換線不套用第�
   assert.equal(socketCount() - before, 2, 'the host and only the stalled phone reopen signaling')
   await host.click('#pause')
   await phone.getByText(/已收到/).waitFor()
-  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  await host.getByText('已收 1 / 2', { exact: true }).waitFor()
 })
 
 test('確認視窗久開不讓手機斷線，換關後自動關閉且不誤收下一題', async (t) => {
@@ -465,7 +465,7 @@ test('確認視窗久開不讓手機斷線，換關後自動關閉且不誤收�
   await phone.click('[data-i="0"]')
   await phone.click('#submit')
   await phone.getByText(/已收到/).waitFor()
-  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  await host.getByText('已收 1 / 2', { exact: true }).waitFor()
   assert(await host.isVisible('dialog.ask'))
   await host.keyboard.press('p')
   assert.equal(await host.innerText('#pause'), '暫停')
@@ -582,7 +582,7 @@ test('選秀前列出待回座暱稱，排除前顯示實際人數與隊數，�
   assert.equal(await host.isChecked('#drop'), false)
   await waiting.goto(url)
   await waiting.click('form .cta')
-  await host.getByText('在線 / Online 8 / 8', { exact: true }).waitFor()
+  await host.getByText('在線 8 / 8', { exact: true }).waitFor()
   assert.equal(await host.locator('#drop, .offline').count(), 0)
   assert.equal(await host.inputValue('#size'), '2')
   await host.click('#next')
@@ -621,10 +621,10 @@ test('主持人 WebSocket 斷線自動暫停，全員回座後主持繼續，同
   await phone.click('[data-i="0"]')
   await host.evaluate(() => window.links.at(-1).close())
   await host.waitForFunction(() => document.querySelector('#pause')?.textContent === '繼續')
-  await host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+  await host.getByText('在線 2 / 2', { exact: true }).waitFor()
   await phone.getByText('主持人暫停中').waitFor()
   await host.click('#pause')
   await phone.waitForSelector('[data-i="0"][aria-pressed=true]')
   await phone.click('#submit')
-  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
+  await host.getByText('已收 1 / 2', { exact: true }).waitFor()
 })

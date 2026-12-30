@@ -5,10 +5,10 @@ export function cinema(s) {
   const label = scenes[s.scene].title
   return `<div id="cinema">
     <canvas width="1440" height="810" aria-hidden="true"></canvas>
-    <div class="chapter">${label[0]} <span>${label[1]}</span></div>
-    <div class="clock"><span>在線 / Online ${s.online} / ${s.present}</span>　${s.paused ? '暫停 · Paused' : '<time></time>'}</div>
+    <div class="chapter">${label[0]}</div>
+    <div class="clock"><span>在線 ${s.online} / ${s.present}</span>　${s.paused ? '暫停' : '<time></time>'}</div>
     <div id="headliner"></div>
-    <div id="story"><div></div><span lang="en"></span></div>
+    <div id="story"><div></div></div>
     </div>`
 }
 
@@ -27,12 +27,9 @@ function announce(box, row) {
   const label = document.createElement('strong')
   label.textContent =
     (n > 1 ? '並列' : '') +
-    ['', '冠軍', '亞軍', '季軍'][row.rank] +
-    '　' +
-    (n > 1 ? 'TIED ' : '') +
-    ['', '1ST', '2ND', '3RD'][row.rank]
+    ['', '冠軍', '亞軍', '季軍'][row.rank]
   const score = document.createElement('span')
-  score.textContent = row.score + ' 分  ·  POINTS'
+  score.textContent = row.score + ' 分'
   box.replaceChildren(label, names, score)
 }
 
@@ -57,7 +54,6 @@ export function runCinema(s, position) {
       }
       if (caption !== line) {
         sub.firstElementChild.textContent = line[1]
-        sub.lastElementChild.textContent = line[2]
         caption = line
       }
       if (!reduce && line[1]) {
@@ -72,13 +68,13 @@ export function runCinema(s, position) {
         rank = row
       }
       if (s.scene === 'intro' && t >= 30 && !headline.hasChildNodes())
-        headline.innerHTML = '<div class="feature-title">天選之夜<span>THE CHOSEN NIGHT</span></div>'
+        headline.innerHTML = '<div class="feature-title">天選之夜</div>'
       if (s.scene === 'podium' && !row && headline.dataset.ending !== String(t >= 15.6)) {
         headline.dataset.ending = String(t >= 15.6)
         headline.innerHTML =
           t < 15.6
-            ? '<div class="feature-title">今夜揭榜<span>THE WINNERS</span></div>'
-            : '<div class="feature-title">留一個位子<span>A SEAT FOR YOU</span></div>'
+            ? '<div class="feature-title">今夜揭榜</div>'
+            : '<div class="feature-title">留一個位子</div>'
       }
       if (!reduce && headline.hasChildNodes()) {
         const at = row?.at ?? (s.scene === 'intro' ? 30 : t < 15.6 ? 0 : 15.6)

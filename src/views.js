@@ -11,23 +11,26 @@ export const esc = (x) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   )
 export const $ = (s) => document.querySelector(s)
-const bi = ([a, b]) => esc(a) + (a === b ? '' : '<span class="en">' + esc(b) + '</span>')
+// The projector shows the Chinese half. Phones pick a half through local().
+const bi = ([zh]) => esc(zh)
+// Citations are stored as “中文 · English”.
+const refIn = (ref, lang) => String(ref ?? '').split(' · ')[+!!lang] ?? ref
 export const emblem =
   '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 0 28 16 16 32 4 16Z M16 3 6.3 16 16 29 25.7 16Z M16 6Q17 15 23 16Q17 17 16 26Q15 17 9 16Q15 15 16 6Z"/></svg>'
 export const mark = '<span class="brand">' + emblem + '天選之夜</span>'
 export const art = '<img class="art" src="./spotlight.svg" alt="">'
-export const titleBlock = '<section><h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></section>'
+export const titleBlock = '<section><h1>天選之夜</h1><div class="wordmark" aria-hidden="true"></div></section>'
 // The three cards seen in the film become the three acts of this game.
 const acts = [
   ['M3 24Q24 -3 45 24Q24 51 3 24Z M31 24A7 7 0 1 1 17 24A7 7 0 1 1 31 24 M24 3V9 M24 39V45', '觀察', 'Notice', '用眼力和判斷賺分。', 'Use your eyes and your judgment to earn points.'],
   ['M6 25L17 10L29 17L40 10L46 23L28 40L21 40Z M6 25L17 22L26 29L46 23 M17 10V22 M26 29L28 40 M29 17L26 29', '信任', 'Trust', '交換線索，共享隊分。', 'Share clues. Your team’s points count for you too.'],
   ['M24 3L29 18L44 24L29 30L24 45L19 30L4 24L19 18Z M8 8L13 13 M35 35L40 40 M8 40L13 35 M35 13L40 8', '抉擇', 'Decide', '自己押分，總分最高就贏。', 'Choose your stake. Highest final score wins.'],
 ]
-const playbill = '<div class="playbill"><h2>最後一押，誰能逆轉？<span class="en">Who can turn the tables with the final wager?</span></h2><div>' +
+const playbill = '<div class="playbill"><h2>最後一押，誰能逆轉？</h2><div>' +
   acts.map(([path, label, en, action, hint], i) => '<section><small>0' + (i + 1) +
     '</small><svg viewBox="0 0 48 48" aria-hidden="true"><path d="' + path + '"/></svg><strong>' +
-    label + ' <i>' + en + '</i></strong><p>' + bi([action, hint]) + '</p></section>').join('') +
-  '</div><p>' + bi(['拿起手機。第一關，人人都能作答。', 'Phones ready. Everyone plays the first round.']) + '</p></div>'
+    label + '</strong><p>' + bi([action, hint]) + '</p></section>').join('') +
+  '</div><p>' + bi(['拿起手機，先簽一份密約。', 'Phones ready. Sign your pact first.']) + '</p></div>'
 
 export const story = [
   ['燈光亮起，先選一個秘密任務。', 'Lights up. Choose your secret mission.'],
@@ -40,6 +43,7 @@ export const story = [
 export const titles = {
   intro: ['序章', 'Prologue'],
   mission: ['秘密任務', 'Secret mission'],
+  pact: ['密約', 'Secret pact'],
   cube: ['透視方塊', 'Cube count'],
   side: ['選邊站', 'Take a side'],
   watch: ['瞬間記憶', 'Flash memory'],
@@ -82,7 +86,7 @@ const pool = (s) => {
 }
 const pair = (n) => [String(n), String(n)]
 const heading = (q) =>
-  '<h2 class="' + (q[0].length > 25 || q[1].length > 66 ? 'long' : '') + '">' + bi(q) + '</h2>'
+  '<h2 class="' + (q[0].length > 25 ? 'long' : '') + '">' + bi(q) + '</h2>'
 const rankKinds = ['rank', 'standings', 'reveal', 'end']
 // Team cards. The first name in each card is the captain.
 const table = (s, picking) =>
@@ -113,6 +117,10 @@ export const ports = [25, 18, 12, 7, 3]
 const prompt = (s) => {
   if (s.q) return s.q
   switch (s.kind) {
+    case 'pact':
+      return s.phase === 'result'
+        ? ['密約都簽好了，最後才揭曉。', 'All signed. The outcome comes at the end.']
+        : ['簽下你的密約。', 'Sign your pact.']
     case 'mission':
       return ['在手機上選一個秘密任務，達成加 60 分。', 'Choose a secret mission for a 60-point bonus.']
     case 'cube':
@@ -166,7 +174,7 @@ const prompt = (s) => {
     case 'guess':
       return ['末棒猜題', 'Guess the original prompt']
     case 'stake':
-      return ['願意投入多少積分？', 'How much will you risk?']
+      return ['要押多少分？', 'How much will you risk?']
     default:
       return titles[s.kind]
   }
@@ -187,7 +195,7 @@ function resultInfo(s) {
     '</div>' +
     (s.why ? '<p class="explain">' + bi(s.why) + '</p>' : '') +
     '<div id="source">' +
-    esc(s.ref) +
+    esc(refIn(s.ref)) +
     (s.source ? bi(s.source) : '') +
     '</div>'
   )
@@ -202,7 +210,7 @@ const bins = (s, counts) =>
         letters[i] +
         '　' +
         pts +
-        ' pt</b><strong>' +
+        ' 分</b><strong>' +
         (counts ? counts[i] + ' / ' : '') +
         (s.limits[i] ?? '∞') +
         '</strong>' +
@@ -236,22 +244,35 @@ const odds = (steps = [-50, -25, 25, 50]) =>
     .map((n) => '<div class="' + (n > 0 ? 'up' : 'down') + '">' + (n > 0 ? '▲ +' : '▼ −') + Math.abs(n) + '%</div>')
     .join('') +
   '</div>'
+const abilities = [
+  ['half', '四個選項刪掉兩個錯的。', 'Two wrong options disappear.'],
+  ['retry', '先按卡再作答。答錯能重選一次，時間不延長。', 'Play it first. A miss lets you pick again before time runs out.'],
+  ['clue', '手機多出現一句線索。', 'One extra clue appears on your phone.'],
+  ['focus', '手機先看到更清楚的圖。限前 14 秒使用。', 'Your phone shows a sharper picture. First 14 seconds only.'],
+]
 const guide =
   '<div class="guide">' +
-  [
-    ['half', '四個選項刪掉兩個錯的。', 'Two wrong options disappear.'],
-    ['retry', '先按卡再作答。答錯能重選一次，時間不延長。', 'Play it first. A miss lets you pick again before time runs out.'],
-    ['clue', '手機多出現一句線索。', 'One extra clue appears on your phone.'],
-    ['focus', '手機先看到更清楚的圖。限前 14 秒使用。', 'Your phone shows a sharper picture. First 14 seconds only.'],
-  ]
+  abilities
     .map(([key, zh, en]) => '<div><strong>' + bi(shortCards[key].slice(0, 2)) + '</strong><p>' + bi([zh, en]) + '</p></div>')
     .join('') +
   '</div>'
 // What the host reads out before the choices open. Phones stay short because this page carries the detail.
 const rounds = (s) => s.round.split('/')[1]
+// [icon, name, phone note, projector detail]
+const pacts = {
+  shield: ['🛡️', ['守護', 'Shield'], ['押分輸了不扣分', 'Lose nothing on a bad wager'], ['最後押分輸了，不扣分。', 'If your final wager loses, you lose nothing.']],
+  boost: ['🔥', ['加碼', 'Boost'], ['押分贏了拿雙倍', 'Win double on a good wager'], ['最後押分贏了，拿雙倍。', 'If your final wager wins, you win double.']],
+  trap: ['🎯', ['陷阱', 'Trap'], ['猜中領先的人，搶 20 分', 'Name a leader and take 20'], ['指定一個人。押分前他領先，就從他身上搶 20 分。', 'Name one player. If they are leading before the wagers, take 20 of their points.']],
+}
+const pactCards = (counts) =>
+  '<div class="guide pacts">' +
+  Object.values(pacts)
+    .map(([icon, name, , detail], i) => '<div><i>' + icon + '</i><strong>' + bi(name) + '</strong>' + (counts ? '<b>' + counts[i] + ' 人</b>' : '<p>' + bi(detail) + '</p>') + '</div>')
+    .join('') +
+  '</div>'
 const demo = {
   phone:
-    '<div class="demo"><p>' + bi(['誰離開了埃及？', 'Who left Egypt? · Ex 12:51']) + '</p><div><b>A</b>羅馬人 · Romans</div><div class="pick"><b>B</b>以色列人 · Israelites</div><div><b>C</b>希臘人 · Greeks</div>' +
+    '<div class="demo"><p>' + bi(['誰離開了埃及？', 'Who left Egypt? · Ex 12:51']) + '</p><div><b>A</b>羅馬人</div><div class="pick"><b>B</b>以色列人</div><div><b>C</b>希臘人</div>' +
     '<strong>' + bi(['確認送出 B', 'Submit B']) + '</strong><em>✓ ' + bi(['已收到', 'Received']) + '</em></div>',
   cube: '<div class="demo-cube"><canvas width="680" height="680"></canvas><p>' + bi(['例：這堆有 5 顆。', 'Sample: 5 cubes.']) + '</p></div>',
   clues:
@@ -263,6 +284,13 @@ const demo = {
   blur: '<div class="blur">' + [100, 70, 30].map((n, i) => '<div><canvas data-demo="' + i + '"></canvas><b>' + n + ' 分</b></div>').join('') + '</div>',
 }
 const briefs = {
+  pact: (s) => ({
+    title: ['開始前，選一份密約。', 'Choose a secret pact.'],
+    steps: [['手機上三選一，最後押分時才生效。沒選就是守護。', 'Pick one. It takes effect at the final wager. Shield is the default.']],
+    visual: pactCards(),
+    extra: Object.values(pacts).map(([icon, name, , detail]) => [icon + ' ' + name[1], detail[1]]),
+    example: ['「領先」是前四分之一，現在就是前 ' + s.top + ' 名。同一人最多被搶 20 分。', 'Leading means the top quarter, now the top ' + s.top + '. Nobody loses more than 20 to traps.'],
+  }),
   side: (s) => ({
     title: ['哪個答案最合理？', 'Which answer makes the most sense?'],
     steps: [
@@ -331,16 +359,17 @@ const briefs = {
       ['猜畫時由代表在送出答案前使用，全隊只能用一次。', 'Your representative plays it before submitting. One use per team.'],
     ],
     visual: guide,
+    extra: abilities.map(([key, , en]) => [shortCards[key][1], en]),
   }),
   stake: () => ({
-    title: ['要拿多少分出來賭？', 'How many points will you risk?'],
+    title: ['最後一押，你要押多少？', 'How many points will you risk?'],
     steps: [
-      ['自己選投入幾成分數。選「不投入」，分數就不變。', 'Choose how much of your score to stake. Stake nothing and it stays the same.'],
+      ['自己選要押幾成分數。選「不押」，分數就不變。', 'Choose how much of your score to stake. Stake nothing and it stays the same.'],
       ['系統替每個人抽一個結果，四種機會相同。', 'Everyone draws one result. All four are equally likely.'],
-      ['輸贏只算你投入的部分。後半名次可以投入更多。', 'Only your stake is at risk. The lower half may stake more.'],
+      ['輸贏只算你押的部分。後半名次可以押更多。', 'Only your stake is at risk. The lower half may stake more.'],
     ],
     example: [
-      '例：你有 200 分，投入 20% 就是 40 分。結果是 −20、−10、+10 或 +20。',
+      '例：你有 200 分，押 20% 就是 40 分。結果是 −20、−10、+10 或 +20。',
       'With 200 points, a 20% stake is 40. You end up −20, −10, +10 or +20.',
     ],
     visual: odds(),
@@ -444,13 +473,14 @@ export function board(s, page = 0) {
       mark +
       '<div id="story">' +
       heading(story[0]) +
-      '</div><div class="wordmark">THE CHOSEN NIGHT</div></div>' +
+      '</div><div class="wordmark" aria-hidden="true"></div></div>' +
       art +
       '</div>'
     )
   let body = heading(q)
-  if (s.reading) body = '<div class="passage"><p class="reading">' + esc(s.reading) + '</p>' + body + '</div>'
+  if (s.reading) body = '<div class="passage"><p class="reading">' + esc(refIn(s.reading)) + '</p>' + body + '</div>'
   if (s.brief) body = briefing(s)
+  else if (k === 'pact') body += pactCards(result ? s.signed : undefined)
   else if (s.void) body = heading(['本題已取消，能力已退還', 'Question voided. Cards refunded.'])
   else if (k === 'board') body = moves(s, page)
   else if (rankKinds.includes(k)) {
@@ -466,10 +496,10 @@ export function board(s, page = 0) {
             '</b><span class="named"' + face(lookOf(p)) + '>' +
             esc(p.name) +
             '</span>' +
-            (k === 'rank' && !p.online ? '<small class="offline">待回座 · Offline</small>' : '') +
+            (k === 'rank' && !p.online ? '<small class="offline">待回座</small>' : '') +
             '<strong>' +
             (k === 'reveal'
-              ? p.base + ' <i class="' + (p.delta > 0 ? 'up' : p.delta < 0 ? 'down' : '') + '">' + (p.delta >= 0 ? '+' : '') + p.delta + '</i>' + (s.scoringVersion >= 5 ? '' : ' +' + p.bonus) + ' = '
+              ? p.base + ' <i class="' + (p.delta > 0 ? 'up' : p.delta < 0 ? 'down' : '') + '">' + (p.delta >= 0 ? '+' : '') + p.delta + '</i>' + (s.scoringVersion >= 5 ? (p.bonus ? ' <i class="' + (p.bonus > 0 ? 'up' : 'down') + '">' + (p.bonus > 0 ? '+' : '') + p.bonus + '</i>' : '') : ' +' + p.bonus) + ' = '
               : '') +
             p.score +
             '</strong></div>',
@@ -477,8 +507,8 @@ export function board(s, page = 0) {
         .join('') +
       '</div>'
     if (k === 'reveal') body = (s.scoringVersion >= 5
-      ? '<p>原分 ＋ 風險增減 / Base + return</p>'
-      : '<p>原分 ＋ 風險增減 ＋ 任務 / Base + return + bonus</p>') + body
+      ? '<p>原分 ＋ 押分輸贏' + (s.traps ? ' ＋ 陷阱。這次 ' + s.traps.hit + ' 個陷阱成功，' + s.traps.miss + ' 個落空。' : '') + '</p>'
+      : '<p>原分 ＋ 風險增減 ＋ 任務</p>') + body
     if (k === 'end')
       body =
         heading(['今晚的最終排名', 'Final standings']) +
@@ -497,7 +527,7 @@ export function board(s, page = 0) {
         ? '<div class="pool" data-size="' + (s.players.length > 20 ? 's' : 'l') + '"><strong>' + bi(pool(s)) + '</strong>' + people(s.players.filter((p) => p.team < 0)) + '</div>'
         : '') +
       (k === 'teams' && s.minority < s.teams.length
-        ? '<p>男女混合上限 / Mixed teams possible · ' + s.minority + '</p>'
+        ? '<p>男女混合上限：' + s.minority + '</p>'
         : '')
   else if (k === 'cube')
     body =
@@ -529,7 +559,7 @@ export function board(s, page = 0) {
     body =
       '<section><div>' +
       (result
-        ? resultInfo(s) + '<p class="small">' + esc(s.author) + ' · The Met ' + s.art + '</p>'
+        ? resultInfo(s) + '<p class="small">' + esc(s.author) + '，大都會藝術博物館 ' + s.art + '</p>'
         : body +
           '<p class="mosaic" id="pts"></p><p>' +
           bi(s.scoringVersion >= 3 ? ['越早送出，分數越高。', 'Answer sooner to score more.'] : ['手機鎖分再回答。', 'Lock first, then answer.']) +
@@ -548,7 +578,7 @@ export function board(s, page = 0) {
     body = result
       ? '<section class="verdict"><div>' + resultInfo(s) + '</div>' + votes(s) + '</section>'
       : body +
-        '<div class="list' + (s.options.length === 3 && s.options.every(([a,b]) => a.length <= 7 && b.length <= 17) ? ' trio' : '') + '">' +
+        '<div class="list' + (s.options.length === 3 && s.options.every(([a]) => a.length <= 7) ? ' trio' : '') + '">' +
         s.options.map((x, i) => '<div><b>' + letters[i] + '</b><span>' + bi(x) + '</span></div>').join('') +
         '</div>'
   } else if (k === 'offer') body = s.scoringVersion >= 5 && !result ? body + guide : '<section><div>' + body + '</div>' + deck + '</section>'
@@ -560,7 +590,7 @@ export function board(s, page = 0) {
         s.scoringVersion === 1
           ? legacyStake
           : [
-              '投入額可能增減 25% 或 50%，各有四分之一機會。',
+              '押的分數會輸或贏 25% 或 50%，機會相同。',
               'Equal odds of gaining or losing 25% or 50% of your stake.',
             ],
       ) +
@@ -573,38 +603,38 @@ export function board(s, page = 0) {
       '</p>'
   const label =
     result && s.unlock && s.scoringVersion >= 3 && !s.void
-      ? s.qualified + ' 隊三選一，其餘隨機 / Teams choosing. Others get a random card.'
+      ? s.qualified + ' 隊三選一，其餘隨機'
       : result && s.unlock && !s.void
         ? s.qualified
-          ? s.qualified + ' 隊抽卡 / Teams drawing'
-          : '無隊抽卡 / No cards earned'
+          ? s.qualified + ' 隊抽卡'
+          : '無隊抽卡'
         : s.brief
-          ? '說明中，還不用選 / Listen first. No timer yet.'
+          ? '說明中，還不用選'
         : s.paused
-          ? '暫停 / Paused'
+          ? '暫停'
           : s.phase === 'sealed'
-            ? '已收題 / Closed'
+            ? '已收題'
             : s.phase === 'end'
-              ? '完場 / End'
+              ? '完場'
               : result
-                ? '結算 / Result'
-                : '已收 / Received　' + s.received + ' / ' + s.total
+                ? '結算'
+                : '已收　' + s.received + ' / ' + s.total
   const names = (ids) => ids.map(teamName).join('、')
   const double = [
-    s.doubled?.length ? names(s.doubled) + ' 隊加倍！ / Double!' : '',
-    s.arming?.length ? names(s.arming) + ' 隊可宣告加倍 / May double' : '',
+    s.doubled?.length ? names(s.doubled) + ' 隊加倍！' : '',
+    s.arming?.length ? names(s.arming) + ' 隊可宣告加倍' : '',
   ].filter(Boolean)
   return (
     (s.phase === 'play' && !s.brief && !briefs[k] && /^1\//.test(s.round || '') && !['port', 'memory', 'offer'].includes(k)
-      ? '<div class="stinger" aria-hidden="true"><b>' + titles[k][0] + '</b><span>' + titles[k][1] + '</span></div>'
+      ? '<div class="stinger" aria-hidden="true"><b>' + titles[k][0] + '</b></div>'
       : '') +
     '<div class="board"><header>' +
     mark +
     '<span>' +
-    titles[k].join('　/　') +
+    titles[k][0] +
     '</span><b>' +
     (s.round || '') +
-    (s.unlock ? ' · 抽卡題 / Card' : '') +
+    (s.unlock ? ' · 抽卡題' : '') +
     '</b><time class="timer"></time></header>' +
     body +
     (s.solved && !s.void ? solved(s) : '') +
@@ -614,7 +644,7 @@ export function board(s, page = 0) {
     '</span>' +
     (s.crew && !s.paused && !s.crew[0]?.team ? crew(s.crew) : '') +
     (double.length ? '<strong class="double">' + double.join('　') + '</strong>' : '') +
-    '<span>在線 / Online ' +
+    '<span>在線 ' +
     s.online +
     ' / ' +
     s.present +
@@ -673,7 +703,7 @@ export function stageGraphics(s, ms, page) {
     c.style.height = Math.min(32, 48 / ratio) + 'cqw'
     $('#art').dataset.level = tier
     $('#art').replaceChildren(c)
-    if ($('#pts')) $('#pts').textContent = 100 - tier * 10 + ' pts'
+    if ($('#pts')) $('#pts').textContent = 100 - tier * 10 + ' 分'
   }
 }
 export function pageCount(s) {
@@ -684,14 +714,15 @@ export function pageCount(s) {
 // One short question per choice. The rules were already explained on the projector.
 const ask = {
   mission: ['選一個秘密任務', 'Pick a secret mission'],
+  pact: ['選一份密約', 'Pick a pact'],
   first: ['選一區', 'Pick a zone'],
   port: ['要換區嗎？', 'Switch zones?'],
   draft: ['選一位隊員', 'Draft a player'],
   offer: ['選一張卡', 'Pick a card'],
-  stake: ['投入多少？', 'How much to stake?'],
+  stake: ['押多少？', 'How much to stake?'],
 }
 // Anyone without an action can react. The projector shows it, the game ignores it.
-export const cheerBar = '<div class="cheers" role="group" aria-label="表情 · React">' + cheers.map((c, i) => '<button type="button" data-cheer="' + i + '">' + c + '</button>').join('') + '</div>'
+export const cheerBar = '<div class="cheers" role="group" aria-label="表情">' + cheers.map((c, i) => '<button type="button" data-cheer="' + i + '">' + c + '</button>').join('') + '</div>'
 export function mobile(s, lang, d) {
   const k = s.kind
   const legacy = (s.scoringVersion ?? 1) === 1
@@ -713,8 +744,9 @@ export function mobile(s, lang, d) {
     '"><button type="button" data-step="1" aria-label="+1">+</button></div>'
   const sendLabel = {
     draft: ['確認選人', 'Draft player'],
+    pact: ['簽下密約', 'Sign'],
     offer: ['拿這張卡', 'Take card'],
-    stake: ['確認投入', 'Confirm stake'],
+    stake: ['確認押分', 'Confirm stake'],
     first: ['確認席位', 'Confirm zone'],
     port: ['確認席位', 'Confirm zone'],
   }[k]
@@ -726,7 +758,7 @@ export function mobile(s, lang, d) {
       '">' +
       items
         .map(
-          ({ v, label, note, off, look }, i) =>
+          ({ v, label, note, off, look, icon }, i) =>
             '<button type="button" data-i="' +
             i +
             '" class="option" aria-pressed="' +
@@ -734,7 +766,7 @@ export function mobile(s, lang, d) {
             '" ' +
             (off ? 'disabled' : '') +
             '>' +
-            (look === undefined ? '<b>' + (letters[i] ?? i + 1) + '</b>' : '<b class="named"' + face(look) + '></b>') +
+            (look === undefined ? '<b>' + (icon ?? letters[i] ?? i + 1) + '</b>' : '<b class="named"' + face(look) + '></b>') +
             '<span>' +
             esc(label) +
             (note ? '<em>' + esc(note) + '</em>' : '') +
@@ -778,6 +810,7 @@ export function mobile(s, lang, d) {
     if (s.offer?.length)
       content += '<ul class="mates hand">' + s.offer.map((key) => '<li>' + shortCards[key][+lang] + '</li>').join('') + '</ul>'
     const lesson = {
+      pact: ['三份密約，選一份。', 'Three pacts. Pick one.', '守護保住自己，加碼放大贏面，陷阱從領先的人身上搶分。', 'Shield protects you, Boost raises your winnings, Trap takes points from a leader.'],
       side: ['自己選一個答案。', 'Pick one answer.', '經文沒說的事，可以選「沒交代」。送出後不能改。', '“Not stated” can be correct. You cannot change a submitted answer.'],
       cube: ['從最底層開始數。', 'Count from the bottom.', '每根柱子都堆滿。看不見的方塊也算，最後填總數。', 'No gaps under a cube. Include hidden cubes and enter the total.'],
       first: ['想辦法別跟人擠。', 'Avoid the crowd.', '先選一區。人數公布後，可以談判再換一次。最後超額，全區零分。', 'Pick a zone. When counts appear, talk and switch once. An overcrowded zone scores zero.'],
@@ -786,11 +819,21 @@ export function mobile(s, lang, d) {
       art: ['越早答對，分數越高。', 'Score more by answering early.', '每兩秒變清楚一點。答錯就沒分。要用卡，先按卡再作答。', 'The image sharpens every two seconds. A miss scores zero. Play a card before submitting.'],
       stake: ['最後一題，自己決定。', 'Your final call.', '不押就保留原分。押 40 分，會加或減 10 或 20 分。', 'Keep your score or take a risk. Stake 40 and you gain or lose 10 or 20.'],
     }[k]
+    if (lang && briefs[k] && s.scoringVersion >= 5) {
+      // The projector speaks Chinese only, so an English phone carries the same rules in full.
+      const b = briefs[k](s)
+      return content + '<div class="lesson full">' + h(b.title) + '<ol>' + b.steps.map((x) => '<li>' + local(x) + '</li>').join('') + '</ol>' +
+        (b.extra ?? []).map(([name, detail]) => '<p><strong>' + esc(name) + '</strong> ' + esc(detail) + '</p>').join('') +
+        (b.example ? text(b.example) : '') + '</div>' + line(['', 'Listen first. Nothing to pick yet.'])
+    }
     if (lesson) content += '<div class="lesson">' + h(lesson) + text(lesson.slice(2)) + '</div>'
     return content + line(['先看大螢幕聽說明，還不用選。', 'Listen first. Nothing to pick yet.'])
   }
   if (s.paused) return content + line(['主持人暫停中', 'Paused by host'], 'pause')
   if (s.waiting && s.phase !== 'result') return content
+  // The projector's subtitles are Chinese, so an English phone follows the film in English.
+  if (s.scene && lang && s.phase === 'play')
+    return content + '<p id="caption" aria-live="polite"></p>' + line(['', 'Watch the big screen'])
   if (s.scene === 'intro' && s.scoringVersion >= 5)
     return content + '<div class="lesson">' + h(['最後，總分最高的人獲勝。','Highest final score wins.']) +
       text(['先自己答，再和隊友合作，最後自己決定要押幾分。', 'Start solo, pool clues with your team, then decide how much to risk.']) + '</div>' +
@@ -827,11 +870,15 @@ export function mobile(s, lang, d) {
         text(
           f.amount
             ? [
-                '投入 ' + f.amount + ' 分，' + (f.delta < 0 ? '輸 ' : '贏 ') + Math.abs(f.delta) + ' 分',
+                '押了 ' + f.amount + ' 分，' + (f.delta < 0 ? '輸 ' : '贏 ') + Math.abs(f.delta) + ' 分',
                 'Staked ' + f.amount + ', ' + (f.delta < 0 ? 'lost ' : 'won ') + Math.abs(f.delta),
               ]
-            : ['沒有投入，分數不變。', 'No stake. Score unchanged.'],
+            : ['沒有押分，分數不變。', 'No stake. Score unchanged.'],
         ) +
+        (profile.pact?.kind === 'trap'
+          ? text(f.sprung ? ['🎯 陷阱成功：' + profile.pact.name + '，+20 分', '🎯 Trap worked: ' + profile.pact.name + ', +20'] : ['🎯 陷阱落空：' + profile.pact.name, '🎯 Trap missed: ' + profile.pact.name])
+          : '') +
+        (f.trapped ? text(['有人對你設了陷阱，−20 分', 'Someone trapped you, −20']) : '') +
         (s.scoringVersion >= 5 ? '' : text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus]))
     const me = s.players.find((p) => p.id === profile.id)
     if (!f && me)
@@ -864,6 +911,13 @@ export function mobile(s, lang, d) {
       s.teams[profile.team].ids.map((i) => '<li' + (i === profile.id ? ' class="me"' : '') + '><bdi class="named"' + face(lookOf(s.players.find((p) => p.id === i))) + '>' + esc(namesById(i)) + '</bdi></li>').join('') +
       '</ul>'
     )
+  const pactLine = () => {
+    const p = profile.pact
+    if (!p) return ''
+    const [icon, name, note] = pacts[p.kind]
+    return '<p class="pact-line">' + icon + ' ' + local(name) + (p.name ? t('：', ': ') + esc(p.name) : '') + '<small>' + local(note) + '</small></p>'
+  }
+  if (k === 'pact' && s.phase === 'result') return content + pactLine() + line(['密約簽好了，別說出去。', 'Signed. Keep it secret.'], 'check')
   if (s.phase === 'result') {
     if (profile.mission) content += text(profile.mission)
     if (k === 'port' && Number.isInteger(s.value)) {
@@ -895,7 +949,7 @@ export function mobile(s, lang, d) {
     }
     if (s.why) content += text(s.why)
     if (s.source) content += text(s.source)
-    if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
+    if (s.ref) content += '<strong>' + esc(refIn(s.ref, lang)) + '</strong>'
     if (s.verse === 'NIV-TOC')
       content +=
         '<a target="_blank" rel="noopener" href="https://www.biblegateway.com/versions/New-International-Version-NIV-Bible/">' +
@@ -961,9 +1015,9 @@ export function mobile(s, lang, d) {
     const picks = s.peek.map((n, i) => letters[i] + ' ' + n).join('　')
     content += text(['他隊已選　' + picks, 'Other teams　' + picks])
   }
-  if (s.reading) content += '<p class="reading">' + esc(s.reading) + '</p>'
+  if (s.reading) content += '<p class="reading">' + esc(refIn(s.reading, lang)) + '</p>'
   if (s.hint) content += '<aside class="tip"><b>' + t('你的提示', 'Your hint') + '</b>' + text(s.hint) + '</aside>'
-  if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
+  if (s.ref) content += '<strong>' + esc(refIn(s.ref, lang)) + '</strong>'
   if (k === 'offer' && s.offer?.length && !s.can)
     content += text([0, 1].map((i) => s.offer.map((key) => shortCards[key][i]).join(' · ')))
   if (!s.can) {
@@ -1034,10 +1088,17 @@ export function mobile(s, lang, d) {
     )
   }
   if (s.image) content += '<canvas width="500" height="500"></canvas>'
-  content += h(ask[k] && !legacy ? ask[k] : prompt(s))
+  content += h(k === 'pact' && d.trap ? ['要對誰設陷阱？', 'Set a trap for whom?'] : ask[k] && !legacy ? ask[k] : prompt(s))
   if (k === 'cube') return content + num() + submit
   let items = [],
     mode = ''
+  if (k === 'pact') {
+    if (d.trap) {
+      content += '<button type="button" id="untrap">' + t('← 換別的密約', '← Other pacts') + '</button>'
+      items = s.rivals.map((p) => ({ ...plain(p.id, p.name), look: p.look }))
+    } else
+      items = Object.entries(pacts).map(([v, [icon, name, note]]) => ({ ...plain(v, local(name), local(note)), icon }))
+  }
   if (k === 'mission') {
     items = [
       plain(
@@ -1080,6 +1141,7 @@ export function mobile(s, lang, d) {
       ),
     )
   if (k === 'stake') {
+    content += pactLine()
     if (legacy) content += text(legacyStake)
     else if (s.scoringVersion < 5) content += text(['下方分數未含秘密任務獎勵。', 'Totals exclude secret mission bonuses.'])
     items = s.stakes.map((n) => {
@@ -1087,13 +1149,13 @@ export function mobile(s, lang, d) {
       return plain(
         n,
         n === 0
-          ? t('不投入', 'Stake nothing')
+          ? t('不押', 'Stake nothing')
           : n + '%',
         n === 0
           ? ''
           : legacy ? t(amount + ' 分，最多 ±', amount + ' pts, up to ±') + amount
           : t('押 ' + amount + ' 分 · ', 'Stake ' + amount + ' · ') +
-            (profile.score - Math.round(amount / 2)) + '–' + (profile.score + Math.round(amount / 2)) + t(' 分', ' pts'),
+            (profile.score - (profile.pact?.kind === 'shield' ? 0 : Math.round(amount / 2))) + '–' + (profile.score + Math.round(amount / 2) * (profile.pact?.kind === 'boost' ? 2 : 1)) + t(' 分', ' pts'),
       )
     })
   }

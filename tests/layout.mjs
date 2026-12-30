@@ -26,6 +26,9 @@ function collect() {
   for (const id of new Set([0, actors[0]?.id ?? 0])) {
     for (const en of [false, true])
       phones.push([s.kind, s.phase, mobile(screen(g, id), en, { selection: [], lines: [], number: '' })])
+    // With forty in the room, the list of people to trap is the longest choice there is.
+    if (s.kind === 'pact' && s.phase === 'play' && !s.brief)
+      phones.push([s.kind, 'trap', mobile(screen(g, id), false, { selection: [], trap: true })])
   }
 }
 while (true) {
@@ -40,6 +43,7 @@ while (true) {
       const value =
         {
           mission: 'observe',
+          pact: 'shield',
           first: 4,
           port: 4,
           draft: r.pick?.ids[0],

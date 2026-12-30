@@ -64,7 +64,7 @@ for(const [i,f] of [a,c].entries()){
 }
 assert(reading.every(text=>text.length>0))
 assert.equal(await h.locator('.pt-wipe').count(),0)
-await h.getByText(/Received\s*2\s*\/\s*2/).first().waitFor()
+await h.getByText(/已收\s*2\s*\/\s*2/).first().waitFor()
 await push('close')
 await push('reveal')
 await h.locator('.verdict').waitFor()

@@ -80,8 +80,8 @@ function ask(message, act) {
     '<p>' +
     esc(message) +
     '</p><nav>' +
-    (act ? button('askNo', '取消 · Cancel') : '') +
-    button('askYes', '確定 · OK') +
+    (act ? button('askNo', '取消') : '') +
+    button('askYes', '確定') +
     '</nav>'
   document.body.append(dialog)
   // Holding the key that opened the dialog must not also click OK.
@@ -111,7 +111,7 @@ function confirmExclusion(act, again, teams) {
   askAbsent(
     '確定排除 ' + names + '？\n排除後剩 ' + n + ' 人，' +
       (teams ? '分成 ' : '預計分成 ') + k + ' 隊' + (k === 1 ? '，不進行選秀' : '') +
-      '。被排除者本場無法回座。\nExclude these players for the rest of the game?',
+      '。被排除者本場無法回座。',
     act,
     again,
   )
@@ -136,14 +136,15 @@ function remember(key, v) {
     if (v === null) sessionStorage.removeItem(key)
     else sessionStorage.setItem(key, v)
   } catch (e) {
-    storageWarning = '分頁儲存不可用，請勿重整 · Storage unavailable. Stay on this page.'
+    storageWarning = tr('分頁儲存不可用，請勿重整', 'Storage unavailable. Stay on this page.')
     warning()
   }
 }
 let sound
 const secondsPlayed = () => (game.duration - time(game)) / 1000
+// The projector is Traditional Chinese only. A phone shows English once its player picks it.
 let en = recall('night-lang') === 'en'
-const tr = (zh, english) => (en ? english : zh)
+const tr = (zh, english) => (en && !hosting ? english : zh)
 function uuid() {
   if (crypto.randomUUID) return crypto.randomUUID()
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join(
@@ -163,7 +164,7 @@ function clearCopy(key) {
     saves.remove(key)
   } catch (e) {
     console.warn(e.name)
-    storageWarning = '清除失敗，請清除此網站的儲存資料 · Clear this site’s storage.'
+    storageWarning = '清除失敗，請清除此網站的儲存資料'
     warning()
   }
 }
@@ -175,7 +176,7 @@ function disableBackup() {
 function expired() {
   if (saves.valid(roomKey)) return false
   disableBackup()
-  warning('本機備份已到期，目前僅保留本分頁 · Backup expired. Keep this tab open.')
+  warning('本機備份已到期，目前僅保留本分頁')
   return true
 }
 let token,
@@ -206,21 +207,21 @@ function save() {
     // A stale checkpoint could roll back a received action.
     if (roomKey !== saves.tab) {
       disableBackup()
-      storageWarning = '本機備份失敗，請勿關閉分頁 · Backup failed. Keep this tab open.'
+      storageWarning = '本機備份失敗，請勿關閉分頁'
       warning()
       return save()
     }
     clearCopy(roomKey)
-    storageWarning = '無法暫存本場，請勿重整 · Cannot save. Keep this tab open.'
+    storageWarning = '無法暫存本場，請勿重整'
     warning()
   }
 }
-const campus = '<span class="brand">' + emblem + 'Campus Fellowship</span>'
+const campus = '<span class="brand">' + emblem + '校園團契</span>'
 function home(saved, backups) {
   const rooms = saved ? [saved, ...backups.filter((b) => b.code !== saved.code)] : backups
   const choices =
     rooms.length > 1
-      ? '<select id="restoreRoom" aria-label="選擇房間 · Room">' +
+      ? '<select id="restoreRoom" aria-label="選擇房間">' +
         rooms.map((r, i) => '<option value="' + i + '">' + esc(r.code) + '</option>').join('') +
         '</select>'
       : ''
@@ -228,24 +229,24 @@ function home(saved, backups) {
     '<article class="home" id="stage"><div class="poster"><div>' +
     campus +
     titleBlock +
-    '<p class="invitation">一場靠眼力、默契與膽量的積分賽。<span class="en">Spot the clues. Trust your team. Risk your points.</span></p>' +
+    '<p class="invitation">一場靠眼力、默契與膽量的積分賽。</p>' +
     '<div class="actions">' +
     (rooms.length
       ? '<div class="restore">' +
         choices +
-        button('resume', '回到房間 · Resume ' + (choices ? '' : rooms[0].code)) +
+        button('resume', '回到房間' + (choices ? '' : rooms[0].code)) +
         '</div>'
       : '') +
-    button('host', '主持開房 · Host') +
-    button('join', '加入房間 · Join') +
-    button('rules', '玩法 · Rules') +
+    button('host', '主持開房') +
+    button('join', '加入房間') +
+    button('rules', '玩法') +
     '</div></div>' +
     '<figure class="sphere">' + chart + art + '</figure></div></article>'
   function openRoom(source) {
     if (
       saved?.key === saves.tab &&
       source !== saved &&
-      !confirm('切換房間會清除目前分頁的房間暫存，確定繼續？\nReplace the room saved in this tab?')
+      !confirm('切換房間會清除目前分頁的房間暫存，確定繼續？')
     )
       return
     host(source)
@@ -270,9 +271,9 @@ function hostRules() {
   showRules(next === 'relay' ? 'paint' : (next ?? kind), null, playing, game ? game.scoringVersion || 1 : 5)
 }
 // The bar keeps one large action. Everything the audience does not need sits in the options menu.
-const primary = (id, zh, english = '', { quiet = false, disabled = false } = {}) =>
+const primary = (id, zh, { quiet = false, disabled = false } = {}) =>
   '<button type="button" id="' + id + '" class="primary' + (quiet ? ' quiet' : '') + '" ' +
-  (disabled ? 'disabled' : '') + '><b>' + esc(zh) + '</b>' + (english ? '<small>' + esc(english) + '</small>' : '') + '</button>'
+  (disabled ? 'disabled' : '') + '><b>' + esc(zh) + '</b>'  + '</button>'
 let menuOpen = false
 function showMenu(open, focus = false) {
   menuOpen = open
@@ -286,9 +287,9 @@ function shell(body, { left = '', tools = '', main = '', menu = '', note = '' })
   app.innerHTML =
     '<article id="stage">' + body + '</article><footer><div class="left">' + left + '</div><div class="main">' + main +
     '</div><div class="tools">' + tools +
-    '</div><button type="button" id="options" aria-expanded="false" aria-controls="menu"><i aria-hidden="true"></i>選項<small>Options</small></button>' +
-    '<div id="menu" hidden><p>' + note + '</p><p>空白鍵 主要按鈕 · Space　P 暫停 · Pause</p>' + menu +
-    button('rules', '玩法 · Rules') + button('full', '全螢幕 · Fullscreen') + button('sound', '聲音') +
+    '</div><button type="button" id="options" aria-expanded="false" aria-controls="menu"><i aria-hidden="true"></i>選項</button>' +
+    '<div id="menu" hidden><p>' + note + '</p><p>空白鍵：主要按鈕　P：暫停</p>' + menu +
+    button('rules', '玩法') + button('full', '全螢幕') + button('sound', '聲音') +
     button('react', cheersOn ? '玩家表情 開' : '玩家表情 關') + '</div></footer>'
   sound.bind((off) => remember('night-muted', off ? '1' : null))
   click('options', () => showMenu(!menuOpen, true))
@@ -353,7 +354,7 @@ function lobby() {
       titleBlock +
       '<div class="join"><a target="_blank" rel="noopener" href="' +
       esc(invitation) +
-      '"><small>掃碼加入 · Scan to join</small><span class="network">' + (location.hostname === '127.0.0.1' ? '本機試玩 · Local' : '4G　5G　Wi-Fi') + '</span><br><code><strong>' +
+      '"><small>掃碼加入</small><span class="network">' + (location.hostname === '127.0.0.1' ? '本機試玩' : '4G　5G　Wi-Fi') + '</span><br><code><strong>' +
       code +
       '</strong></code><br>' +
       n +
@@ -364,18 +365,18 @@ function lobby() {
       '"></div></div>' +
       '<div class="stage-art">' + chart + art + crowd() + '</div>' +
       (missing.length
-        ? '<aside class="absent"><strong>等候回座 · Offline</strong>' +
+        ? '<aside class="absent"><strong>等候回座</strong>' +
           missing.map((name) => '<bdi>' + esc(name) + '</bdi>').join('') +
           '</aside>'
         : '') +
       '</div>',
     {
-      left: '<span>' + (n < 2 ? '至少 2 人才能開始 · Need 2 players' : n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
+      left: '<span>' + (n < 2 ? '至少 2 人才能開始' : n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
         (extra.length ? '　✓ 已載入私人題 ' + extra.length + ' 題' : '') + '</span>',
-      main: primary('start', '開始遊戲', 'Start', { disabled: n < 2 || loading }),
-      note: '同分頁可重整 · Keep this tab open',
+      main: primary('start', '開始遊戲', { disabled: n < 2 || loading }),
+      note: '同分頁可重整',
       menu:
-        button('backup', roomKey === saves.tab ? '本機備份 · Off' : '本機備份 ✓ On') +
+        button('backup', roomKey === saves.tab ? '本機備份：關' : '本機備份：開 ✓') +
         button('pack', '私人題包 ' + extra.length) +
         '<input type="file" id="file" accept=".json" hidden>',
     },
@@ -383,11 +384,11 @@ function lobby() {
   click('backup', () => {
     const off = roomKey === saves.tab
     if (off && !navigator.locks)
-      return warning('瀏覽器無法保護備份，請使用原分頁 · Backup requires Web Locks')
+      return warning('瀏覽器無法保護備份，請使用原分頁')
     ask(
       off
-        ? '只在可信任的電腦啟用。此瀏覽器將保存暱稱、性別、作答、畫作、私人題包和回座憑證。使用此瀏覽器的人可復原本場。4 小時後失效，下次開啟清除。確定啟用？\nSave names, gender, answers, drawings, private questions and seat credentials in this browser? Anyone using it can restore the room for 4 hours. Expired data is deleted on next launch.'
-        : '移除本機備份？本場會繼續，只能在原分頁復原。\nRemove the backup and keep playing in this tab?',
+        ? '只在可信任的電腦啟用。此瀏覽器將保存暱稱、性別、作答、畫作、私人題包和回座憑證。使用此瀏覽器的人可復原本場。4 小時後失效，下次開啟清除。確定啟用？'
+        : '移除本機備份？本場會繼續，只能在原分頁復原。',
       () => {
         if (off) roomKey = saves.enable(code)
         else disableBackup()
@@ -463,7 +464,7 @@ function displayInvite() {
   const panel = document.createElement('aside')
   panel.id = 'invite'
   panel.innerHTML =
-    '<img id="join-qr" alt="QR" src="' + qr + '"><strong>' + code + '</strong>掃碼加入 · Scan to join'
+    '<img id="join-qr" alt="QR" src="' + qr + '"><strong>' + code + '</strong>掃碼加入'
   app.prepend(panel)
 }
 function hostView() {
@@ -521,26 +522,26 @@ function hostView() {
   let main = ''
   let tools = ''
   if (s.brief)
-    main = ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →', 'Start') : primary('open', '開放選擇 →', 'Open choices')
+    main = ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →') : primary('open', '開放選擇 →')
   else if (playing) {
     // While paused, Resume is the one thing the host needs. Closing early stays a quieter choice.
-    const [zh, english] =
-      k === 'intro' ? ['略過片頭', 'Skip intro']
-      : k === 'scene' ? (s.scene === 'podium' ? ['略過頒獎', 'Skip'] : ['略過過場', 'Skip'])
-      : ['提前收題', 'Close now']
+    const zh =
+      k === 'intro' ? '略過片頭'
+      : k === 'scene' ? (s.scene === 'podium' ? '略過頒獎' : '略過過場')
+      : '提前收題'
     if (s.paused) main = primary('pause', '繼續')
     else tools = button('pause', '暫停')
     if (s.paused) tools = button('close', zh, true)
-    else main = primary('close', zh, english, { quiet: true })
+    else main = primary('close', zh, { quiet: true })
   }
   if (playing && !s.scene && !s.online)
-    main = primary(s.brief ? 'open' : 'pause', '全員離線，等待回座', 'Waiting for players', { disabled: true })
+    main = primary(s.brief ? 'open' : 'pause', '全員離線，等待回座', { disabled: true })
   if (s.phase === 'sealed') {
-    main = primary('reveal', '揭曉答案', 'Reveal')
+    main = primary('reveal', '揭曉答案')
     if (['cube', 'side', 'memory', 'port', 'bible', 'art', 'mix'].includes(k)) extras += button('void', '取消本題')
   }
   if (s.phase === 'retry') {
-    main = primary('retry', '重開未交棒', 'Retry')
+    main = primary('retry', '重開未交棒')
     tools = button('skipMissing', '略過缺畫隊伍')
   }
   if (s.phase === 'result') {
@@ -550,15 +551,15 @@ function hostView() {
     const same = k === next?.kind || (k === 'port' && next?.kind === 'first') || (k === 'memory' && next?.kind === 'watch')
     main =
       k === 'rank'
-        ? primary('next', '確認分隊', 'Confirm teams')
+        ? primary('next', '確認分隊')
         : same
           ? k === 'port'
-            ? primary('next', '下一輪 →', 'Next round')
-            : primary('next', '下一題 →', 'Next question')
-          : primary('next', label ? label[0] + ' →' : '下一步 →', label ? 'Next · ' + label[1] : 'Next')
+            ? primary('next', '下一輪 →')
+            : primary('next', '下一題 →')
+          : primary('next', label ? label[0] + ' →' : '下一步 →')
   }
   if (s.phase === 'result' && k === 'intro') extras += button('replay', '重播片頭')
-  if (s.phase === 'end') main = primary('finish', '結束房間', 'End game', { quiet: true })
+  if (s.phase === 'end') main = primary('finish', '結束房間', { quiet: true })
   const target = trimTarget(game)
   if (target) extras += button('trim', '縮減' + titles[target.kind][0] + ' 1 題')
   if (count > 1) tools += button('prev', '‹') + '<span class="page">' + (page + 1) + ' / ' + count + '</span>' + button('more', '›')
@@ -579,7 +580,7 @@ function hostView() {
   const forward = $('#next')
   if (forward && revealUntil > performance.now()) {
     forward.disabled = true
-    forward.setAttribute('aria-label', '揭曉中 · Revealing')
+    forward.setAttribute('aria-label', '揭曉中')
     setTimeout(() => {
       forward.disabled = false
       forward.removeAttribute('aria-label')
@@ -716,7 +717,7 @@ function closeRound() {
   if (!seal(game)) return
   const k = game.r.kind
   // Leave a host-controlled break after cards for trimming, relay setup or declaring a double.
-  if (k === 'intro' || k === 'offer') reveal(game)
+  if (['intro', 'offer', 'pact'].includes(k)) reveal(game)
   if (k === 'scene') {
     reveal(game)
     // Timed questions always wait for the host to press Next.
@@ -879,7 +880,7 @@ function accept(c) {
     const strip = $('#stage .strip span')
     if (strip && game.phase === 'play') {
       const total = screen(game).total
-      strip.textContent = '已收 / Received　' + game.answers.size + ' / ' + total
+      strip.textContent = '已收　' + game.answers.size + ' / ' + total
       for (const id of game.answers.keys()) $('#stage [data-who="' + id + '"]')?.classList.add('done')
     }
   })
@@ -896,7 +897,7 @@ function watchHost(current) {
       pause(game)
       publish()
     }
-    warning('主持端離線，正在重連，請保留此頁 · Reconnecting. Keep this page open.')
+    warning('主持端離線，正在重連，請保留此頁')
     setTimeout(() => {
       if (current === peer && !closing && current.disconnected) current.reconnect()
     }, retryDelay(attempts++))
@@ -908,11 +909,11 @@ function watchHost(current) {
 }
 async function host(source) {
   sound = soundDesk(recall('night-muted') === '1', secondsPlayed)
-  app.innerHTML = '<h2>準備中 · Preparing…</h2>'
+  app.innerHTML = '<h2>準備中</h2>'
   try {
     await prepare(paintings.map((a) => a[0]))
   } catch (e) {
-    return showError('圖片載入失敗 · Artwork unavailable')
+    return showError('圖片載入失敗')
   }
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   code =
@@ -925,7 +926,7 @@ async function host(source) {
       await navigator.locks.request(prefix + code, { ifAvailable: true }, async (lock) => {
         if (!lock) {
           if (source?.key === saves.tab) clearCopy(saves.tab)
-          return showError('另一個分頁正在主持，請回到原分頁 · Room active in another tab')
+          return showError('另一個分頁正在主持，請回到原分頁')
         }
         let release
         const held = new Promise((resolve) => {
@@ -936,10 +937,10 @@ async function host(source) {
       })
     } catch (e) {
       console.warn(e.name)
-      showError('無法啟用主持分頁 · Cannot start host')
+      showError('無法啟用主持分頁')
     }
   } else if (source && source.key !== saves.tab) {
-    showError('此瀏覽器無法安全接手備份 · Backup requires Web Locks')
+    showError('此瀏覽器無法安全接手備份')
   } else await startHost(source)
 }
 async function startHost(source) {
@@ -948,22 +949,22 @@ async function startHost(source) {
     roomKey = source.key
     try {
       saved = saves.read(roomKey)
-      if (!saved || saved.code !== source.code) return showError('備份已失效 · Backup expired')
+      if (!saved || saved.code !== source.code) return showError('備份已失效')
       // A copied home page can predate opt-in. Re-check under the lock before
       // using its frozen snapshot. Room codes alone do not identify a session.
       if (roomKey === saves.tab) {
         const current = listBackups().find((b) => b.code === code)
         if (current) {
           const latest = saves.read(current.key)
-          if (!latest || latest.token !== saved.token) return showError('房號已變更 · Room identity changed')
-          if (!navigator.locks) return showError('此瀏覽器無法安全接手備份 · Backup requires Web Locks')
+          if (!latest || latest.token !== saved.token) return showError('房號已變更')
+          if (!navigator.locks) return showError('此瀏覽器無法安全接手備份')
           roomKey = current.key
           saved = latest
         }
       }
     } catch (e) {
       console.warn(e.name)
-      return showError('無法還原房間 · Cannot restore room')
+      return showError('無法還原房間')
     }
   }
   token = saved?.token || uuid()
@@ -981,8 +982,8 @@ async function startHost(source) {
       clearTimeout(limit)
       current.destroy()
       const delay = retryDelay(attempt)
-      if (Date.now() + delay >= until) return showError('無法連線，請檢查網路 · Check your network and retry')
-      app.innerHTML = '<h2>重新連線中 · Reconnecting… ' + Math.ceil(delay / 1000) + 's</h2>'
+      if (Date.now() + delay >= until) return showError('無法連線，請檢查網路')
+      app.innerHTML = '<h2>重新連線中，' + Math.ceil(delay / 1000) + ' 秒後重試</h2>'
       setTimeout(() => openRoom(attempt + 1), delay)
     }
     const limit = setTimeout(retry, Math.min(12000, until - Date.now()))
@@ -1006,8 +1007,8 @@ async function startHost(source) {
       sound.stop()
       window.onpagehide = window.onbeforeunload = null
       showError(reason === 4009
-        ? '長時間未操作，重新整理回房 · Idle. Reload to resume.'
-        : '房間已由另一個主持頁接手 · Room active elsewhere')
+        ? '長時間未操作，重新整理回房'
+        : '房間已由另一個主持頁接手')
     })
     current.on('disconnected', retry)
     watchHost(current)
@@ -1126,7 +1127,7 @@ function joinForm() {
     nick = f.nick.value.normalize('NFC').trim()
     code = clean(f.room.value)
     gender = f.gender.value
-    if (!nick || code.length !== 6) return warning('請檢查房號和暱稱 · Check your code and nickname')
+    if (!nick || code.length !== 6) return warning(tr('請檢查房號和暱稱', 'Check your code and nickname'))
     url.searchParams.set('room', code)
     history.replaceState(null, '', url)
     connect()
@@ -1475,6 +1476,11 @@ function drawMobile() {
   if (s.focus && $('#focus') && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s.focus))
     $('#focus').src = s.focus
   click('keep', () => saveReport(s))
+  click('untrap', () => {
+    draft.trap = false
+    draft.selection = []
+    drawMobile()
+  })
   for (const el of document.querySelectorAll('[data-use]')) el.onclick = () => transmit('use', el.dataset.use)
   click('freeze', () => transmit('lock', null))
   const multi = s.kind === 'memory' && s.mode === 3
@@ -1498,6 +1504,12 @@ function drawMobile() {
   for (const el of opt)
     el.onclick = () => {
       const v = draft.items[Number(el.dataset.i)].v
+      if (v === 'trap') {
+        // Trap needs a second pick: whom to aim at.
+        draft.trap = true
+        draft.selection = []
+        return drawMobile()
+      }
       if (!multi) draft.selection = [v]
       else if (draft.selection.includes(v)) draft.selection = draft.selection.filter((x) => x !== v)
       else if (draft.selection.length < 3) draft.selection.push(v)
@@ -1577,10 +1589,10 @@ function tick() {
     if ($('#stage time')) {
       const seconds = locking && left > 5000 ? left - 5000 : left
       $('#stage time').classList.toggle('urgent', game.phase === 'play' && seconds <= 5000)
-      $('#stage time').textContent = game.phase === 'play' && !game.brief ? Math.ceil(seconds / 1000) + 's' : ''
+      $('#stage time').textContent = game.phase === 'play' && !game.brief ? String(Math.ceil(seconds / 1000)) : ''
       $('#stage').style.setProperty('--left', game.phase === 'play' && !game.brief ? Math.max(0, left / game.duration).toFixed(4) : 0)
     }
-    if (locking && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止 · Closed'
+    if (locking && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止'
     // The sample pile keeps turning while the host explains.
     if (game.brief && game.r.kind === 'cube') stageGraphics({ kind: 'cube', brief: true, phase: 'play' }, now)
     if (game.paused !== null) return
@@ -1599,8 +1611,12 @@ function tick() {
       delete state.image
       drawMobile()
     }
+    if ($('#caption')) {
+      const text = scenes[state.scene]?.lines.findLast(([at]) => elapsed >= at * 1000)?.[2] ?? ''
+      if ($('#caption').textContent !== text) $('#caption').textContent = text
+    }
     let remaining = left
-    const pts = 100 - Math.min(7, Math.floor(elapsed / 2000)) * 10 + ' pts'
+    const pts = 100 - Math.min(7, Math.floor(elapsed / 2000)) * 10 + tr(' 分', ' pts')
     if (state.kind === 'art' && !(state.scoringVersion >= 3))
       remaining = state.pts ? state.answerLeft - ms : left - 5000
     else if (state.kind === 'art' && $('#submit')) $('#submit').textContent = tr('送出 ', 'Submit ') + pts
@@ -1615,7 +1631,7 @@ function tick() {
     if (remaining <= 0 && $('#submit')) $('#submit').disabled = true
     if ($('#player time')) {
       $('#player time').classList.toggle('urgent', remaining <= 5000)
-      $('#player time').textContent = Math.max(0, Math.ceil(remaining / 1000)) + 's'
+      $('#player time').textContent = String(Math.max(0, Math.ceil(remaining / 1000)))
       $('#player').style.setProperty('--left', Math.max(0, Math.min(1, left / state.duration)).toFixed(4))
     }
   }
@@ -1660,12 +1676,12 @@ async function enter() {
       if (locks.held.some((lock) => lock.name === id)) {
         clearCopy(saves.tab)
         saved = null
-        warning('另一個分頁正在主持，請回到原分頁 · Room active in another tab')
+        warning('另一個分頁正在主持，請回到原分頁')
       }
     }
   } catch (e) {
     console.warn(e.name)
-    warning('房間暫存無法讀取 · Cannot restore room')
+    warning('房間暫存無法讀取')
   }
   if (code) return joinForm()
   if (saved && performance.getEntriesByType('navigation')[0]?.type === 'reload') host(saved)

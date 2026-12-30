@@ -1,4 +1,4 @@
-// The projector shows both languages. A phone uses its selected language.
+// The projector shows Chinese. A phone uses its selected language.
 const fullChapters = [
   [
     ['intro'],
@@ -281,14 +281,19 @@ const before4 = {
 const quickRules = {
   intro: [
     ['在手機選答案，按「確認送出」，看到「已收到」就完成。', 'Choose on your phone, confirm and wait for “Received”.'],
-    ['先自己玩選邊站、數方塊、搶席位，每關最多 100 分。', 'Play solo first. Take a Side, Cube Count and Limited Seats are worth up to 100 each.'],
+    ['先自己數方塊、選邊站、搶席位，每關最多 100 分。', 'Play solo first. Cube Count, Take a Side and Limited Seats are worth up to 100 each.'],
     ['分隊後一起解經文、猜名畫。兩關共 200 分，每人都加上隊分。', 'Solve Bible clues and paintings together. Everyone adds their team’s score, up to 200.'],
-    ['最後自己決定投入多少。總分最高的人獲勝，同分並列。', 'Choose your own final stake. Highest total wins. Ties share a rank.'],
+    ['最後自己決定要押多少。總分最高的人獲勝，同分並列。', 'Choose your own final stake. Highest total wins. Ties share a rank.'],
   ],
   side: [
     ['看題目，在手機選一個答案送出。第一題 30 秒，之後每題 20 秒。', 'Choose and submit on your phone. The first question gives you 30 seconds, then 20.'],
     ['只看指定經節。「本節沒交代」也可能是正解。', 'Use the named passage only. “Not stated” can be correct.'],
     ['揭曉後看解釋和出處。英文經文以 NIV 為準。', 'See the explanation and source after each reveal. English references use the NIV.'],
+  ],
+  standings: [
+    ['自己選要押幾成分數：0%、10% 或 20%。後半名次可押 30%。', 'Stake 0%, 10% or 20% of your score. The lower half may stake 30%.'],
+    ['押的分數會輸或贏 25% 或 50%，四種機會相同。押 100 分，最多輸贏 50 分。', 'You win or lose 25% or 50% of the stake, all equally likely. Staking 100 moves you 50 at most.'],
+    ['沒送出就不押，保留全部積分。押分只影響個人排名。', 'No pick keeps all your points. Stakes only affect individual standings.'],
   ],
   offer: [
     ['隊長有 20 秒選一張卡，沒選就拿第一張。', 'Captains have 20 seconds to pick a card. The first is the default.'],
@@ -301,9 +306,16 @@ const quickRules = {
     ['要用「看清一階」，請在前 14 秒按。整關最高 100 分。', 'Use Focus in the first 14 seconds. This chapter is worth up to 100 points.'],
   ],
 }
-const shortChapters = ['intro', 'side', 'cube', 'first', 'rank', 'bible', 'offer', 'art', 'standings'].map((key) => {
+const pactPage = [
+  ['pact'],
+  ['密約', 'Secret pact'],
+  ['開場三選一，最後押分時才生效。沒選或晚到就是守護。', 'Pick one of three at the start. It takes effect at the final wager. Shield is the default, also for latecomers.'],
+  ['守護：押分輸了不扣分。加碼：押分贏了拿雙倍。', 'Shield: a losing wager costs nothing. Boost: a winning wager pays double.'],
+  ['陷阱：指定一個人。押分前他在前四分之一，就從他身上搶 20 分。同一人最多被搶 20 分。', 'Trap: name one player. If they are in the top quarter before the wagers, take 20 of their points. Nobody loses more than 20 to traps.'],
+]
+const shortChapters = ['intro', 'pact', 'cube', 'side', 'first', 'rank', 'bible', 'offer', 'art', 'standings'].map((key) => {
+  if (key === 'pact') return pactPage
   const [kinds, title, ...lines] = fullChapters.find(([keys]) => keys[0] === key)
-  if (key === 'standings') lines[2] = ['不送出就保留全部積分。投入只影響個人排名。', 'No pick keeps all your points. Stakes only affect individual standings.']
   return [kinds, title, ...(quickRules[key] ?? lines)]
 })
 
@@ -312,7 +324,7 @@ export function showRules(kind, lang, paused, version = 5) {
   const legacy = version === 1
   const dialog = document.createElement('dialog')
   dialog.className = 'rules'
-  const label = (pair) => (lang === null ? pair.join(' / ') : pair[+lang])
+  const label = (pair) => pair[+!!lang]
   let page = Math.max(
     0,
     chapters.findIndex(([kinds]) => kinds.includes(kind)),
@@ -352,8 +364,7 @@ export function showRules(kind, lang, paused, version = 5) {
       '</h2><ol>' +
       lines
         .map(
-          ([zh, en]) =>
-            '<li>' + (lang === null ? zh + '<small>' + en + '</small>' : lang ? en : zh) + '</li>',
+          (pair) => '<li>' + pair[+!!lang] + '</li>',
         )
         .join('') +
       '</ol></section>' +
@@ -375,7 +386,7 @@ export function showRules(kind, lang, paused, version = 5) {
       '>' +
       label(['下一頁', 'Next']) +
       ' ›</button></nav>' +
-      (paused ? '<p>遊戲已暫停，返回後按「繼續」 / Paused. Resume after closing.</p>' : '')
+      (paused ? '<p>遊戲已暫停，返回後按「繼續」</p>' : '')
     dialog.querySelector('#exitRules').onclick = () => dialog.close()
     dialog.querySelector('#prevRule').onclick = () => go(page - 1)
     dialog.querySelector('#nextRule').onclick = () => go(page + 1)

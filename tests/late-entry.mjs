@@ -72,8 +72,8 @@ try {
   const invitation = await host.getAttribute('.join a', 'href')
   const code = new URL(invitation).searchParams.get('room')
   const qr = await host.getAttribute('.join img', 'src')
-  const online = (count) => host.getByText('在線 / Online ' + count, { exact: true }).waitFor()
-  const received = (count) => host.getByText('已收 / Received ' + count, { exact: true }).waitFor()
+  const online = (count) => host.getByText('在線 ' + count, { exact: true }).waitFor()
+  const received = (count) => host.getByText('已收 ' + count, { exact: true }).waitFor()
   const advance = async (target) => {
     for (let i = 0; i < 100; i++) {
       if (await host.isVisible('#stage[data-kind=' + target + ']')) {
@@ -138,7 +138,7 @@ try {
   const seq = await host.getAttribute('#stage', 'data-seq')
   // Compare projected end times, allowing for rounding to whole seconds.
   const timer = () =>
-    host.locator('#stage time').filter({ hasText: /\d+s/ }).evaluate((el) => {
+    host.locator('#stage time').filter({ hasText: /\d+/ }).evaluate((el) => {
       const left = Number.parseInt(el.textContent)
       return { left, end: performance.now() + left * 1000 }
     })

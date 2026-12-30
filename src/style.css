@@ -1936,3 +1936,34 @@ body { background:#020e15 }
 }
 #app footer #next:disabled { background: #243b48; color: #cedee5; box-shadow: none; cursor: wait; }
 #app footer :is(#open,#pause):disabled { background: #632819; color: #fff2d0; opacity: 1; }
+
+/* ---- Opening pact ---- */
+#stage .pacts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6cqw; }
+#stage .pacts div { display: grid; justify-items: center; align-content: start; gap: .7cqw; padding: 1.8cqw 1.6cqw; text-align: center; }
+#stage .pacts i { font-style: normal; font-size: 4.6cqw; line-height: 1; }
+#stage .pacts strong { font-size: 2.9cqw; }
+#stage .pacts p { margin: 0; font-size: 1.95cqw; line-height: 1.4; }
+#stage .pacts b { font-size: 3.4cqw; }
+#player .pact-line { display: grid; gap: 2px; padding: 14px 18px; border-radius: 14px; background: #ffffff10; font-size: 20px; font-weight: 700; }
+#player .pact-line small { font-weight: 500; opacity: .8; }
+#player .lesson.full ol { margin: 8px 0 0; padding-left: 1.2em; }
+#player .lesson.full :is(li, p) { font-size: 16px; line-height: 1.45; }
+#player .lesson.full p { margin-top: 8px; }
+#player .lesson.full + .status { margin: 8px 0 0; padding: 6px 0; font-size: 17px; }
+#player .lesson.full + .status::before { display: none; }
+#player #untrap { align-self: start; min-height: 48px; padding-inline: 16px; border: 1.5px solid #ffffff40; border-radius: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  #stage.enter .pacts div { animation: turn-card .7s ease-out both; }
+  #stage.enter .pacts div:nth-child(2) { animation-delay: .12s; }
+  #stage.enter .pacts div:nth-child(3) { animation-delay: .24s; }
+}
+
+/* With one language on the projector there is room to breathe. */
+#stage .brief { gap: 1.9cqw; }
+#stage .board .brief h2 { font-size: 3.9cqw; }
+#stage .brief ol { gap: 1.25cqw; }
+#stage .brief li { font-size: 2.45cqw; }
+#stage .guide p { font-size: 2cqw; }
+#stage .brief .example { font-size: 2.2cqw; }
+#player #caption { min-height: 3.2em; margin: auto 0; font: 700 27px/1.35 var(--serif); text-align: center; text-wrap: balance; }
+#player #caption + .status { margin: 0; }

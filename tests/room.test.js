@@ -173,7 +173,7 @@ test('v0.3.0 進行中的房間還原後沿用原港口、名畫鎖分與能力�
   go('first')
   assert.equal(send(0, 'submit', 1), null)
   go('port')
-  assert.match(board(screen(g)), /18 pt/)
+  assert.match(board(screen(g)), /18 分/)
   seal(g)
   reveal(g)
   assert.equal(g.gains[0], 18)

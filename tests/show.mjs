@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { chromium } from 'playwright'
-import { acceptPrompts, simulateSignaling, fromMenu } from './signaling.mjs'
+import { acceptPrompts, simulateSignaling, fromMenu, openAt } from './signaling.mjs'
 import { scenes } from '../src/story.js'
 
 const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:4196/')
@@ -150,9 +150,7 @@ async function skip(host) {
 }
 
 async function side({ host, phones }) {
-  await host.click('#next')
-  await host.waitForSelector('#stage[data-kind=side][data-phase=play]')
-  await host.click('#open')
+  await openAt(host, 'side')
   for (const phone of phones) {
     await phone.waitForSelector('form[data-kind=side] #submit')
     assert.equal(await phone.evaluate(() => window.audioProbe.starts), 0)
@@ -190,7 +188,7 @@ test('片頭暫停、繼續、靜音重播與重整回座，主持可略過並�
   assert.equal(await host.getAttribute('#sound', 'aria-pressed'), 'false')
   await phones[0].getByText('主持人暫停中').waitFor()
   await phones[1].getByText('Paused by host').waitFor()
-  await host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+  await host.getByText('在線 2 / 2', { exact: true }).waitFor()
   await quiet(host, true)
   await host.click('#pause')
   await quiet(host, false)
@@ -198,18 +196,21 @@ test('片頭暫停、繼續、靜音重播與重整回座，主持可略過並�
   await side(room)
 })
 
-test('投影畫面與中英字幕隨片頭更新，完整播放 35 秒後等待主持人操作', async (t) => {
+test('投影中文字幕與英文手機字幕隨片頭更新，完整播放 35 秒後等待主持人操作', async (t) => {
   const { host, started, phones } = await show(t)
   const first = await frame(host)
   for (const [at, zh, en] of scenes.intro.lines) {
     await host.waitForFunction(
       ([zh, en]) => {
         const text = document.querySelector('#story')?.innerText ?? ''
-        return text.includes(zh) && text.includes(en)
+        return text.includes(zh) && !text.includes(en)
       },
       [zh, en],
     )
     if (at === 0) await audible(host)
+    // The projector is Chinese only. A phone set to English carries the translation.
+    if (at < 30) await phones[1].waitForFunction((en) => document.querySelector('#caption')?.textContent === en, en)
+    assert.equal(await phones[0].locator('#caption').count(), 0)
   }
   assert((await frame(host)) !== first, '片頭動畫未更新')
   await host.waitForSelector(result)
@@ -255,13 +256,13 @@ test('全員斷線時停止作答倒數，回座後由主持人繼續', async (t
   async function returnToSeat() {
     await phones[0].goto(invite)
     await phones[0].click('form .cta')
-    await host.getByText('在線 / Online 1 / 2', { exact: true }).waitFor()
+    await host.getByText('在線 1 / 2', { exact: true }).waitFor()
   }
   await returnToSeat()
   await host.click('#open')
   await phones[0].waitForSelector('#submit')
   await phones[0].goto('about:blank')
-  await host.getByText('在線 / Online 0 / 2', { exact: true }).waitFor()
+  await host.getByText('在線 0 / 2', { exact: true }).waitFor()
   assert.equal(await host.isDisabled('#pause'), true)
   assert.match(await host.innerText('footer'), /等待回座/)
   await returnToSeat()

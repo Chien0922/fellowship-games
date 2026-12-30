@@ -233,7 +233,7 @@ function begin(g, r) {
   g.deadline = g.clock() + g.duration
   g.phase = r.seconds ? 'play' : r.kind === 'end' ? 'end' : 'result'
   // Strategic choices are explained on the projector first. The clock waits for the host.
-  g.brief = needsBrief(g, r)
+  g.brief = needsBrief(g, r) || (r.kind === 'draft' && g.scoringVersion >= 5 && g.turn === 0)
   if (g.brief) g.paused = g.duration
   g.answers = new Map()
   g.used = new Map()
@@ -316,7 +316,8 @@ export function advance(g, k, drop = false, skipShort = false) {
   if (g.r?.kind === 'rank' || g.r?.kind === 'draft') {
     const pick = turn(g)
     if (pick) {
-      begin(g, { kind: 'draft', seconds: pickSeconds, pick })
+      const lastTeam = g.r.pick?.index
+      begin(g, { kind: 'draft', seconds: pickSeconds, pick, lastTeam })
       return true
     }
     begin(g, { kind: 'teams', seconds: 0 })
@@ -910,7 +911,13 @@ export function screen(g, id = null, saveReserve) {
   if (host && k === 'reveal' && g.traps) out.traps = { ...g.traps }
   if (k === 'draft') {
     out.team = r.pick.index
-    if (out.can) {
+    const total = out.players.length - g.teams.length
+    out.round = (total - r.pick.free.length + 1) + '/' + total
+    if (r.lastTeam === out.team) out.justJoined = g.teams[out.team].ids.at(-1)
+    if (out.can && !g.brief) {
+      // Only the acting captain needs the quota reason, never a roster of genders.
+      const blocked = r.pick.free.find(id => !r.pick.ids.includes(id))
+      if (blocked !== undefined) out.blockedGender = g.players[blocked].gender
       out.legal = r.pick.ids.slice()
       out.free = r.pick.free.slice()
     }

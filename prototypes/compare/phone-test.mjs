@@ -183,7 +183,7 @@ async function game(port) {
         if(kind==='side' && firstReading===undefined)firstReading=await p.locator('.passage .reading').isVisible()
         const count=['side','cube','first','port','stake'].includes(kind)?2:1
         try{
-          await p.getByText('已收 '+count+' / '+count,{exact:true}).waitFor({timeout:7500})
+          await p.getByText(kind==='port'?'已回覆 '+count+' 人，未回覆留在原區':'已收 '+count+' / '+count,{exact:true}).waitFor({timeout:7500})
           accepted+=count
         }catch(e){
           console.log('waiting',kind,seq,await p.locator('.strip').innerText(),failures,seats.slice(1).map(s=>s.submissions.size))

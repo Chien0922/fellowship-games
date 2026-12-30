@@ -109,8 +109,8 @@ const fullChapters = [
       'Captain priority goes to players who answered in 2+ solo chapters, then 1, then 0. Wrong answers count. Voided questions don’t. Lowest scores first in each group. Ties are random.',
     ],
     [
-      '先正序再倒序，每手 8 秒。隊長選亮起的名字，超時自動選。',
-      'Pick forward, then backward. Choose a highlighted name in 8 seconds or the game picks for you.',
+      '隊長先正序再倒序，換方向時會連選。每手 8 秒，選亮起的名字再確認，超時自動選。',
+      'Reverse direction each round. The last captain picks again. Confirm in 8 seconds or the game picks for you.',
     ],
     [
       '灰色名字會使分隊失衡。各隊總人數、男女人數各自最多差一人。',
@@ -292,11 +292,11 @@ const quickRules = {
   ],
   standings: [
     ['自己選要押幾成分數：0%、10% 或 20%。後半名次可押 30%。', 'Stake 0%, 10% or 20% of your score. The lower half may stake 30%.'],
-    ['押的分數會輸或贏 25% 或 50%，四種機會相同。押 100 分，最多輸贏 50 分。', 'You win or lose 25% or 50% of the stake, all equally likely. Staking 100 moves you 50 at most.'],
-    ['沒送出就不押，保留全部積分。押分只影響個人排名。', 'No pick keeps all your points. Stakes only affect individual standings.'],
+    ['系統抽籤，押的分數會輸或贏 25% 或 50%，四種機會相同。', 'You win or lose 25% or 50% of the stake, all equally likely. The game draws the result.'],
+    ['沒送出就不押，密約仍會生效。押分只影響個人排名。', 'No pick means no stake. Pacts still apply. Stakes only affect individual standings.'],
   ],
   offer: [
-    ['隊長有 20 秒選一張卡，沒選就拿第一張。', 'Captains have 20 seconds to pick a card. The first is the default.'],
+    ['投影列出四種能力。隊長有 20 秒從手機的三張選一張，沒選就拿第一張。', 'Four cards exist. Captains have 20 seconds to pick one of three on their phone. The first is the default.'],
     ['猜名畫時，當題代表可在送出前用卡。全隊只能用一次。', 'During Art in Focus, your representative can use the card before submitting. One use per team.'],
     ['卡片可以刪去兩個錯項、給提示、讓你答錯再試，或提前看清一階。', 'Cards remove two options, give a clue, allow a retry or sharpen the picture.'],
   ],

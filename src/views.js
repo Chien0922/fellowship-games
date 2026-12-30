@@ -149,7 +149,7 @@ const prompt = (s) => {
           : ['沒有超額，各區照分數得分。', 'No zone went over. Everyone scores.']
       if (s.pays)
         return [
-          '先看初選人數。說服別人換區，或悄悄換一次。',
+          '可以換區一次，留在原區不用按。',
           'Bluff or negotiate. Switch once, or do nothing to stay.',
         ]
       return [
@@ -164,7 +164,7 @@ const prompt = (s) => {
       if (s.phase === 'result')
         return ['選卡完成，請在手機確認手牌。', 'Cards dealt. Check your hand on your phone.']
       return s.scoringVersion >= 5
-        ? ['隊長選一張卡，猜名畫時用。', 'Captains, pick one card for Art in Focus.']
+        ? ['四種能力一覽，隊長從手機上的三張選一張。', 'Captains, pick one card for Art in Focus.']
         : ['答對的隊伍，由隊長選一張能力卡。', 'Captains of qualifying teams, pick one card.']
     case 'paint':
       return [
@@ -174,7 +174,7 @@ const prompt = (s) => {
     case 'guess':
       return ['末棒猜題', 'Guess the original prompt']
     case 'stake':
-      return ['要押多少分？', 'How much will you risk?']
+      return ['請在手機選擇押分比例', 'How much will you risk?']
     default:
       return titles[s.kind]
   }
@@ -284,6 +284,22 @@ const demo = {
   blur: '<div class="blur">' + [100, 70, 30].map((n, i) => '<div><canvas data-demo="' + i + '"></canvas><b>' + n + ' 分</b></div>').join('') + '</div>',
 }
 const briefs = {
+  draft: (s) => {
+    const teams = s.teams.map(t => teamName(t.id))
+    const cycle = teams.concat(teams.slice().reverse())
+    const count = s.players.length - teams.length
+    const order = Array.from({ length: Math.min(count, 10) }, (_, i) => cycle[i % cycle.length]).join(' → ') + (count > 10 ? ' …' : '')
+    return {
+      title: ['隊長就位，從 A 隊開始選人', 'Captains pick first, starting with A'],
+      steps: [
+        ['個人賽交卷滿兩關者優先，低分先當隊長，同分抽籤。', 'Priority goes to players who answered in at least two solo stages. Lowest scores first, ties random.'],
+        ['每手 8 秒，點亮起的名字再確認。超時系統代選。', 'Pick an available name and confirm within 8 seconds, or the game picks for you.'],
+        ['各隊人數與男女比例要平衡。順序先正後反，滿隊跳過。', 'Team sizes and gender counts stay balanced. Reverse direction each round and skip full teams.'],
+      ],
+      visual: table(s, s.team),
+      example: ['選人順序　' + order, 'Pick order: ' + order],
+    }
+  },
   pact: (s) => ({
     title: ['開始前，選一份密約。', 'Choose a secret pact.'],
     steps: [['手機上三選一，最後押分時才生效。沒選就是守護。', 'Pick one. It takes effect at the final wager. Shield is the default.']],
@@ -292,7 +308,7 @@ const briefs = {
     example: ['「領先」是前四分之一，現在就是前 ' + s.top + ' 名。同一人最多被搶 20 分。', 'Leading means the top quarter, now the top ' + s.top + '. Nobody loses more than 20 to traps.'],
   }),
   side: (s) => ({
-    title: ['哪個答案最合理？', 'Which answer makes the most sense?'],
+    title: ['示範題：怎麼送出答案？', 'Example: How to submit an answer'],
     steps: [
       ['手機選一項，按「確認送出」。', 'Choose one answer on your phone and submit.'],
       ['看到「已收到」就不能改了。', '“Received” means your answer is final.'],
@@ -352,7 +368,7 @@ const briefs = {
       '</div>',
   }),
   offer: () => ({
-    title: ['每隊一張卡，猜名畫時用。', 'One card per team, for Art in Focus.'],
+    title: ['四種能力一覽，每隊拿一張。', 'One card per team, for Art in Focus.'],
     steps: [
       ['答對的隊，隊長從手機上的三張選一張，20 秒。沒選就拿第一張。', 'Captains who got it right pick one of three. 20 seconds. The first card is the default.'],
       ['沒答對的隊，已經隨機拿到一張。', 'Other teams already hold a random card.'],
@@ -364,13 +380,13 @@ const briefs = {
   stake: () => ({
     title: ['最後一押，你要押多少？', 'How many points will you risk?'],
     steps: [
-      ['自己選要押幾成分數。選「不押」，分數就不變。', 'Choose how much of your score to stake. Stake nothing and it stays the same.'],
-      ['系統替每個人抽一個結果，四種機會相同。', 'Everyone draws one result. All four are equally likely.'],
-      ['輸贏只算你押的部分。後半名次可以押更多。', 'Only your stake is at risk. The lower half may stake more.'],
+      ['手機選不押、10% 或 20%，後半名次也可押 30%。', 'Choose 0%, 10% or 20% on your phone. The lower half can also stake 30%.'],
+      ['下方是系統抽籤結果，每種機率 25%。', 'Everyone draws one result. All four are equally likely.'],
+      ['輸贏只算你押的部分，再結算密約。', 'The draw applies to your stake. Pacts are settled separately.'],
     ],
     example: [
-      '例：你有 200 分，押 20% 就是 40 分。結果是 −20、−10、+10 或 +20。',
-      'With 200 points, a 20% stake is 40. You end up −20, −10, +10 or +20.',
+      '例：你有 200 分，押 20% 就是 40 分。密約生效前會增減 10 或 20 分。',
+      'With 200 points, a 20% stake is 40. Gain or lose 10 or 20 before pacts apply.',
     ],
     visual: odds(),
   }),
@@ -452,6 +468,10 @@ const crew = (list) =>
     )
     .join('') +
   '</div>'
+export const receiptLabel = (s) => s.kind === 'port'
+  ? '已回覆 ' + s.received + ' 人，未回覆留在原區'
+  : '已收　' + s.received + ' / ' + s.total
+
 export function board(s, page = 0) {
   const k = s.kind,
     result = s.phase === 'result',
@@ -584,14 +604,15 @@ export function board(s, page = 0) {
   } else if (k === 'offer') body = s.scoringVersion >= 5 && !result ? body + guide : '<section><div>' + body + '</div>' + deck + '</section>'
   else if (k === 'stake')
     body +=
+      '<p>系統抽籤 · 以下四種結果各有 25% 機率</p>' +
       odds(s.scoringVersion === 1 ? [-100, -50, 50, 100] : undefined) +
       '<p>' +
       bi(
         s.scoringVersion === 1
           ? legacyStake
           : [
-              '押的分數會輸或贏 25% 或 50%，機會相同。',
-              'Equal odds of gaining or losing 25% or 50% of your stake.',
+              '只計算押下的分數，不是全部積分。',
+              'The draw applies only to your stake.',
             ],
       ) +
       '</p>'
@@ -618,7 +639,7 @@ export function board(s, page = 0) {
               ? '完場'
               : result
                 ? '結算'
-                : '已收　' + s.received + ' / ' + s.total
+                : receiptLabel(s)
   const names = (ids) => ids.map(teamName).join('、')
   const double = [
     s.doubled?.length ? names(s.doubled) + ' 隊加倍！' : '',
@@ -633,7 +654,7 @@ export function board(s, page = 0) {
     '<span>' +
     titles[k][0] +
     '</span><b>' +
-    (s.round || '') +
+    (s.brief ? '玩法說明' : s.round || '') +
     (s.unlock ? ' · 抽卡題' : '') +
     '</b><time class="timer"></time></header>' +
     body +
@@ -783,11 +804,13 @@ export function mobile(s, lang, d) {
     '<i class="named face"' + face(lookOf(profile)) + '></i>' +
     (profile.team >= 0 ? '<b class="team">' + esc(teamName(profile.team)) + '</b>' : '') +
     '<span class="who"><strong>' + esc(profile.name) + '</strong><small>' +
-    local(scenes[s.scene]?.title ?? titles[k]) + (s.round ? ' ' + esc(s.round) : '') +
+    local(scenes[s.scene]?.title ?? titles[k]) + (!s.brief && s.round ? ' ' + esc(s.round) : '') +
     '</small></span><span class="pts">' + Number(profile.score) + '<small> ' + t('分', 'pts') + '</small></span></div>'
   // Teammates act one at a time, so say plainly when this phone is the one that sends.
   if (turn && !s.brief && (k === 'draft' || k === 'offer' || s.rep || (k === 'paint' || k === 'guess')))
-    content += '<p class="yours">' + t('輪到你了', 'Your turn') + '</p>'
+    content += '<p class="yours">' + (k === 'draft' && s.justJoined != null
+      ? esc(namesById(s.justJoined)) + t(' 已加入，再選一位', ' joined. Pick again')
+      : t('輪到你了', 'Your turn')) + '</p>'
   function doubleAction() {
     if (s.armed) return text(['已宣告，下一題加倍。', 'Declared. The next question counts double.'])
     if (!s.arm) return ''
@@ -809,7 +832,14 @@ export function mobile(s, lang, d) {
     // Captains and teammates may look at their three cards early. There is nothing to press yet.
     if (s.offer?.length)
       content += '<ul class="mates hand">' + s.offer.map((key) => '<li>' + shortCards[key][+lang] + '</li>').join('') + '</ul>'
+    if (k === 'draft') {
+      const team = s.teams.find(t => t.ids[0] === profile.id)
+      content += '<p class="yours">' + (team
+        ? t('你是 ' + teamName(team.id) + ' 隊隊長', 'You captain Team ' + teamName(team.id))
+        : t('等候隊長選人', 'Wait for the captains to pick')) + '</p>'
+    }
     const lesson = {
+      draft: ['隊長輪流選人。', 'Team draft', '每手 8 秒，看到「輪到你了」就選人並確認。灰色名字受男女名額限制，超時自動代選。', 'Confirm a pick in 8 seconds.'],
       pact: ['三份密約，選一份。', 'Three pacts. Pick one.', '守護保住自己，加碼放大贏面，陷阱從領先的人身上搶分。', 'Shield protects you, Boost raises your winnings, Trap takes points from a leader.'],
       side: ['自己選一個答案。', 'Pick one answer.', '經文沒說的事，可以選「沒交代」。送出後不能改。', '“Not stated” can be correct. You cannot change a submitted answer.'],
       cube: ['從最底層開始數。', 'Count from the bottom.', '每根柱子都堆滿。看不見的方塊也算，最後填總數。', 'No gaps under a cube. Include hidden cubes and enter the total.'],
@@ -817,7 +847,7 @@ export function mobile(s, lang, d) {
       bible: ['有線索就念給隊友聽。', 'Got a clue? Read it aloud.', '全隊一起猜。只有看到「輪到你了」的人能送出。', 'Solve it together. Only the phone showing “Your turn” submits.'],
       offer: ['一隊只有一張卡。', 'One card per team.', '答對的隊由隊長選卡。其他隊隨機拿卡，猜畫時由代表使用。', 'Captains of correct teams choose. Others draw at random. Use the card before guessing a painting.'],
       art: ['越早答對，分數越高。', 'Score more by answering early.', '每兩秒變清楚一點。答錯就沒分。要用卡，先按卡再作答。', 'The image sharpens every two seconds. A miss scores zero. Play a card before submitting.'],
-      stake: ['最後一題，自己決定。', 'Your final call.', '不押就保留原分。押 40 分，會加或減 10 或 20 分。', 'Keep your score or take a risk. Stake 40 and you gain or lose 10 or 20.'],
+      stake: ['最後一題，自己決定。', 'Your final call.', '手機選押分比例，系統抽輸贏。沒押也會結算密約。', 'Choose a stake. Pacts still apply if you skip.'],
     }[k]
     if (lang && briefs[k] && s.scoringVersion >= 5) {
       // The projector speaks Chinese only, so an English phone carries the same rules in full.
@@ -873,7 +903,7 @@ export function mobile(s, lang, d) {
                 '押了 ' + f.amount + ' 分，' + (f.delta < 0 ? '輸 ' : '贏 ') + Math.abs(f.delta) + ' 分',
                 'Staked ' + f.amount + ', ' + (f.delta < 0 ? 'lost ' : 'won ') + Math.abs(f.delta),
               ]
-            : ['沒有押分，分數不變。', 'No stake. Score unchanged.'],
+            : ['沒有押分，押分輸贏為 0。', 'No stake. No wager gain or loss.'],
         ) +
         (profile.pact?.kind === 'trap'
           ? text(f.sprung ? ['🎯 陷阱成功：' + profile.pact.name + '，+20 分', '🎯 Trap worked: ' + profile.pact.name + ', +20'] : ['🎯 陷阱落空：' + profile.pact.name, '🎯 Trap missed: ' + profile.pact.name])
@@ -1159,12 +1189,15 @@ export function mobile(s, lang, d) {
       )
     })
   }
-  if (k === 'draft')
+  if (k === 'draft') {
+    const limit = s.blockedGender === 'm' ? t('男生名額已滿', 'Male slots full')
+      : s.blockedGender === 'f' ? t('女生名額已滿', 'Female slots full') : t('比例限制', 'Balance limit')
     items = s.free.map((i) => ({
-      ...plain(i, namesById(i), s.legal.includes(i) ? '' : t('比例限制', 'Balance limit')),
+      ...plain(i, namesById(i), s.legal.includes(i) ? '' : limit),
       off: !s.legal.includes(i),
       look: lookOf(s.players.find((p) => p.id === i)),
     }))
+  }
   if (k === 'offer') items = s.offer.map((key) => plain(key, shortCards[key][+lang], shortCards[key][2 + lang]))
   if (s.options) items = s.options.map((a, i) => ({ ...plain(i, a[+lang]), off: s.disabled?.includes(i) }))
   d.items = items

@@ -159,7 +159,7 @@ try {
         for (const [kind, phase, html] of rows) {
           app.innerHTML = desktop
             ? '<article id="stage" data-kind="' + kind + '">' + html + '</article><footer></footer>'
-            : '<aside id="player"><form>' + html + '</form></aside>'
+            : '<aside id="player"><form data-kind="' + kind + '">' + html + '</form></aside>'
           const root = app.firstChild
           // The board hides overflow, so a clipped status line has to be measured on the board itself.
           const inner = root.querySelector('.board')

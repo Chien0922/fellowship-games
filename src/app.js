@@ -33,7 +33,7 @@ import {
 import { privatePack, art as paintings } from './deck.js'
 import { sizes, teamName } from './draft.js'
 import { prepare, picture, pixel } from './graphics.js'
-import { $, esc, art, emblem, mark, titleBlock, board, mobile, cheerBar, stageGraphics, pageCount, icons, titles } from './views.js'
+import { $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, stageGraphics, pageCount, icons, titles } from './views.js'
 
 const app = $('#app'),
   prefix = 'chosen-night-v2-',
@@ -522,12 +522,14 @@ function hostView() {
   let main = ''
   let tools = ''
   if (s.brief)
-    main = ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →') : primary('open', '開放選擇 →')
+    main = k === 'draft' ? primary('open', '開始選秀 →')
+      : ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →') : primary('open', '開放選擇 →')
   else if (playing) {
     // While paused, Resume is the one thing the host needs. Closing early stays a quieter choice.
     const zh =
       k === 'intro' ? '略過片頭'
       : k === 'scene' ? (s.scene === 'podium' ? '略過頒獎' : '略過過場')
+      : k === 'draft' ? '替 ' + teamName(s.team) + ' 隊隨機選人'
       : '提前收題'
     if (s.paused) main = primary('pause', '繼續')
     else tools = button('pause', '暫停')
@@ -551,7 +553,7 @@ function hostView() {
     const same = k === next?.kind || (k === 'port' && next?.kind === 'first') || (k === 'memory' && next?.kind === 'watch')
     main =
       k === 'rank'
-        ? primary('next', '確認分隊')
+        ? primary('next', teamCount > 1 ? '鎖定名單，看選秀說明' : '確認分隊')
         : same
           ? k === 'port'
             ? primary('next', '下一輪 →')
@@ -629,6 +631,7 @@ function hostView() {
     publish()
   })
   click('close', () => {
+    if (k === 'draft') return ask('確定替 ' + teamName(s.team) + ' 隊隨機選一位符合名額的隊員？確認後立即結束這一手。', closeRound)
     ask(s.scene ? '確定略過這段演出？' : '確定立即收題？未送出的答案不計分。', closeRound)
   })
   click('void', () => {
@@ -879,8 +882,7 @@ function accept(c) {
         if (q.team !== p.team && game.used.get(q.team) === 'peek') send(channel, playerState(q))
     const strip = $('#stage .strip span')
     if (strip && game.phase === 'play') {
-      const total = screen(game).total
-      strip.textContent = '已收　' + game.answers.size + ' / ' + total
+      strip.textContent = receiptLabel(screen(game))
       for (const id of game.answers.keys()) $('#stage [data-who="' + id + '"]')?.classList.add('done')
     }
   })

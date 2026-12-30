@@ -5,7 +5,7 @@ import { drawHans } from '../src/deck.js'
 import { hans } from '../src/hans.js'
 import { sizes } from '../src/draft.js'
 import { encodeRoom, decodeRoom } from '../src/room.js'
-import { mobile } from '../src/views.js'
+import { mobile, board } from '../src/views.js'
 import { looks, validLook, lookOf } from '../src/looks.js'
 import { award } from '../src/report.js'
 
@@ -262,7 +262,7 @@ test('精簡房各關上限、能力可用、舊任務不加分，終榜復原�
       step(g)
     }
     assert.equal(g.r.kind, 'end')
-    assert.deepEqual(briefings, ['pact', 'cube', 'side', 'first', 'bible', 'offer', 'art', 'stake'])
+    assert.deepEqual(briefings, ['pact', 'cube', 'side', 'first', ...(n >= 8 ? ['draft'] : []), 'bible', 'offer', 'art', 'stake'])
     assert.equal(played.length, 4)
     assert.equal(g.players[0].personal, 300)
     assert.equal(g.players[0].score, 500)
@@ -358,7 +358,7 @@ test('戰況頁記住上一次名次，個人戰報的各關分數加總等於�
   assert.doesNotMatch(mobile({ ...screen(g, 0), final: older }, false, {}), /存成戰報圖片|undefined/)
 })
 
-test('新房八種說明頁雙語提示，手機不顯示送出按鈕', () => {
+test('八人新房九種說明頁雙語提示，手機不顯示送出按鈕', () => {
   const g = engine.createNight(Array.from({length: 8}, (_, i) => person(i)), [], () => 0)
   const seen = []
   while (g.phase !== 'end') {
@@ -380,7 +380,7 @@ test('新房八種說明頁雙語提示，手機不顯示送出按鈕', () => {
     }
     step(g)
   }
-  assert.deepEqual(seen, ['pact','cube','side','first','bible','offer','art','stake'])
+  assert.deepEqual(seen, ['pact','cube','side','first','draft','bible','offer','art','stake'])
 })
 
 for (const hidden of [false, true]) {
@@ -452,4 +452,62 @@ test('密約只有本人看得到，守護、加碼與陷阱照規則結算，�
   assert.equal(up.players[1].delta, 19)
   const late = join.call(null, engine.createNight([person(0), person(1)], [], () => 0))
   assert.equal(late, 2)
+})
+
+test('八人選秀先公布隊長，回座後才開始計時，連選顯示上一手及名額限制', () => {
+  let g = engine.createNight(Array.from({ length: 8 }, (_, i) => person(i)), [], () => 0)
+  while (g.r.kind !== 'draft') {
+    engine.openChoices(g)
+    step(g)
+  }
+  g = restore(g)
+  assert(g.brief)
+  assert.equal(g.paused, 8000)
+  assert.match(board(screen(g)), /A → B → B → A → A → B/)
+  for (const t of g.teams) assert(board(screen(g)).includes(g.players[t.ids[0]].name))
+  assert(!seal(g))
+  assert.equal(send(g, g.teams[0].ids[0], g.r.pick.ids[0]), 'WRONG_PHASE')
+  assert(engine.openChoices(g))
+  assert.equal(g.paused, null)
+  for (const i of [0, 1]) {
+    assert.equal(g.r.pick.index, i)
+    const captain = g.players[g.teams[i].ids[0]]
+    // Leave a blocked candidate for B’s second pick even when both captains are the same gender.
+    const b = g.players[g.teams[1].ids[0]]
+    const id = g.r.pick.ids.find(id => (g.players[id].gender === b.gender) === (i === 1))
+    assert.equal(send(g, captain.id, id), null)
+    step(g)
+  }
+  assert(!g.brief)
+  const [leader, picked] = g.teams[1].ids
+  const s = screen(g, leader)
+  const zh = mobile(s, false, { selection: [] })
+  assert(zh.includes(g.players[picked].name + ' 已加入'))
+  assert.match(zh, /再選一位/)
+  assert.match(zh, /3\/6/)
+  assert(zh.includes(g.players[leader].gender === 'm' ? '男生名額已滿' : '女生名額已滿'))
+  assert.match(mobile(s, true, { selection: [] }), /Pick again/)
+  assert(!('blockedGender' in screen(g)))
+})
+
+test('投影區分示範、改選回覆、能力總覽及系統抽籤', () => {
+  const g = engine.createNight([person(0), person(1)], [], () => 0)
+  const seen = new Set()
+  while (g.r.kind !== 'end') {
+    const k = g.r.kind
+    if (k === 'side' && g.brief) {
+      assert.match(board(screen(g)), /示範題/)
+      assert.doesNotMatch(board(screen(g)), /1\/5/)
+      seen.add(k)
+    }
+    engine.openChoices(g)
+    if (g.phase === 'play' && ['port', 'offer', 'stake'].includes(k)) {
+      assert.match(board(screen(g)), { port: /未回覆留在原區/, offer: /四種能力/, stake: /系統抽籤/ }[k])
+      seen.add(k)
+    }
+    if (['first', 'bible'].includes(k) && g.phase === 'play')
+      assert.equal(send(g, g.players.find(p => engine.eligible(g, p)).id, k === 'first' ? 0 : g.r.key), null)
+    step(g)
+  }
+  assert.equal(seen.size, 4)
 })

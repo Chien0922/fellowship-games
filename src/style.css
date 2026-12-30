@@ -1255,6 +1255,15 @@ footer .primary:disabled { opacity: .5; box-shadow: none; }
 #player .option[aria-pressed=true] b { color: var(--signal); background: #0a1630; }
 #player .option[aria-pressed=true] em { color: #3c2c0d; }
 #player .option[disabled] { opacity: .45; }
+#app #player form[data-kind=draft] .option:disabled {
+  opacity: 1;
+  text-decoration: none;
+  background: #15232e;
+  color: #a9b8c4;
+  border: 1px dashed #677987;
+  -webkit-text-fill-color: currentColor;
+}
+#app #player form[data-kind=draft] .option:disabled em { color: #e2e9ee; }
 #player .offers .option { min-height: 88px; border: 3px double #d8ae64; }
 #player .numpad .option { min-height: 66px; justify-content: center; text-align: center; }
 #player .numpad .option span { font-size: 20px; }

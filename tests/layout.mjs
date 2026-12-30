@@ -1,11 +1,11 @@
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { create, createNight, openChoices, screen, advance, submit, eligible, seal, reveal } from '../src/engine.js'
 import { hans } from '../src/hans.js'
 import { drawHans } from '../src/deck.js'
-import { mobile, board, pageCount } from '../src/views.js'
-const browser = await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
+import { mobile, board, pageCount, mark } from '../src/views.js'
+const browser = process.env.WEBKIT ? await webkit.launch({ executablePath: process.env.WEBKIT }) : await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
 const p = await browser.newPage({ reducedMotion: 'reduce' })
 const start = process.argv.includes('--short') ? createNight : create
 const g = start(
@@ -113,9 +113,30 @@ for (const row of hans) {
   }
 }
 try {
-  await p.setContent('<main id="app"></main>')
+  await p.setContent('<!doctype html><main id="app"></main>')
   for (const file of ['stage.css', 'style.css'])
     await p.addStyleTag({ content: await readFile('dist/' + file, 'utf8') })
+  const turn = { scoringVersion: 5, phase: 'play', can: true, mine: { name: '小禾', score: 0 } }
+  const cases = [
+    { ...turn, kind: 'port', original: 0, initial: [2, 2, 2, 1, 1], limits: [1, 1, 2, 3] },
+    { ...turn, kind: 'art', rep: '小禾', allowed: ['half'], q: ['這幅畫描繪哪個故事？'],
+      options: [['耶穌被釘十字架'], ['耶穌被安葬'], ['耶穌復活'], ['耶穌背十字架']] },
+  ]
+  for (const state of cases) {
+    const content = mobile(state, false, { selection: [] })
+    for (const height of [568, 620, 666, 714]) {
+      await p.setViewportSize({ width: 402, height })
+      await p.locator('#app').evaluate((app, html) => { app.innerHTML = html; window.scrollTo(0, 0) },
+        '<aside id="player"><header>' + mark + '<time>25s</time><button>玩法</button><button>English</button></header>' +
+        '<form data-kind="' + state.kind + '">' + content + '</form></aside>')
+      const last = p.locator('[data-i]').last()
+      assert(await last.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) &&
+          r.bottom <= document.querySelector('.dock').getBoundingClientRect().top
+      }), state.kind + ' 末項被遮住，高度 ' + height)
+    }
+  }
   for (const [width, height] of [
     [1280, 720],
     [1920, 1080],

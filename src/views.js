@@ -866,8 +866,13 @@ export function mobile(s, lang, d) {
     )
   if (s.phase === 'result') {
     if (profile.mission) content += text(profile.mission)
-    if (k === 'port' && Number.isInteger(s.value))
-      content += text(['最終選擇 · ' + letters[s.value] + ' 區', 'Final choice · Zone ' + letters[s.value]])
+    if (k === 'port' && Number.isInteger(s.value)) {
+      const zone = letters[s.value], n = s.counts?.[s.value], limit = s.limits?.[s.value]
+      content += limit != null && n > limit
+        ? text([zone + ' 區 ' + n + ' 人搶 ' + limit + ' 席，超額，全區 0 分。',
+            'Zone ' + zone + ' · ' + n + ' players for ' + limit + (limit === 1 ? ' seat' : ' seats') + '. Over capacity, everyone scores 0.'])
+        : text(['最終選擇 · ' + zone + ' 區', 'Final choice · Zone ' + zone])
+    }
     if (s.gain != null) {
       const earned = s.awarded ?? s.gain
       const mood = earned > 0 ? 'win' : earned < 0 ? 'loss' : 'none'
@@ -914,8 +919,10 @@ export function mobile(s, lang, d) {
             ? ['沒答對，隨機拿到一張：' + cards[s.gift][0], 'Missed. Your random card: ' + cards[s.gift][1]]
             : ['這題未取得卡片。', 'No card earned this time.'],
       )
-    if (profile.cards?.length)
-      content += text([0, 1].map((i) => profile.cards.map((key) => cards[key][i]).join(' · ')))
+    // The random gift was just appended to the hand and announced above.
+    const hand = s.unlock && s.gift && profile.cards?.at(-1) === s.gift ? profile.cards.slice(0, -1) : profile.cards
+    if (hand?.length)
+      content += text([0, 1].map((i) => hand.map((key) => cards[key][i]).join(' · ')))
     content += doubleAction()
     return content + line(['等待下一步', 'Waiting for host'], 'wait')
   }

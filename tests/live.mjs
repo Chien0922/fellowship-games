@@ -220,7 +220,7 @@ try {
           if (!report.cards.includes('double')) await p.screenshot({ path: out + '/double.png' })
           report.cards.push('double')
         }
-      await click(p, '#next')
+      await p.click('#next')
       continue
     }
     if (h.phase === 'sealed') {

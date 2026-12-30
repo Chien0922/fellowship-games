@@ -435,6 +435,7 @@ function start() {
   startAt = performance.now()
   publish()
 }
+let revealUntil = 0
 let page = 0,
   revision = 0,
   startAt = 0,
@@ -532,6 +533,8 @@ function hostView() {
     if (s.paused) tools = button('close', zh, true)
     else main = primary('close', zh, english, { quiet: true })
   }
+  if (playing && !s.scene && !s.online)
+    main = primary(s.brief ? 'open' : 'pause', '全員離線，等待回座', 'Waiting for players', { disabled: true })
   if (s.phase === 'sealed') {
     main = primary('reveal', '揭曉答案', 'Reveal')
     if (['cube', 'side', 'memory', 'port', 'bible', 'art', 'mix'].includes(k)) extras += button('void', '取消本題')
@@ -570,6 +573,18 @@ function hostView() {
   displayInvite()
   Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief) })
   if (changed && (!s.paused || s.brief)) $('#stage').classList.add('enter')
+  // A presence update can rebuild the footer during the same reveal.
+  if (changed) revealUntil = s.phase === 'result' && !s.void && ['side', 'cube', 'memory', 'port', 'bible', 'art', 'guess', 'mix'].includes(k)
+    ? performance.now() + (s.options ? 2600 : 1500) : 0
+  const forward = $('#next')
+  if (forward && revealUntil > performance.now()) {
+    forward.disabled = true
+    forward.setAttribute('aria-label', '揭曉中 · Revealing')
+    setTimeout(() => {
+      forward.disabled = false
+      forward.removeAttribute('aria-label')
+    }, Math.ceil(revealUntil - performance.now()))
+  }
   sound.sync(s)
   if ($('#delegate'))
     $('#delegate').onchange = (e) => {
@@ -739,6 +754,7 @@ function publish() {
     for (const c of peers.values()) send(c, { phase: 'lobby', count: connected().length })
     return
   }
+  if (game.phase === 'play' && !game.r.scene && game.paused === null && !connected().length) pause(game)
   revision++
   save()
   hostView()
@@ -761,7 +777,8 @@ function accept(c) {
     if (p && peers.get(p) === c) {
       peers.delete(p)
       p.online = false
-      presence()
+      if (game?.phase === 'play' && !game.r.scene && !connected().length) publish()
+      else presence()
     }
   }
   c.on('close', lost)

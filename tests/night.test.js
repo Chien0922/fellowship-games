@@ -1049,3 +1049,20 @@ test('題目作廢或最後一輪傳畫略過，下一題代表仍可在看題�
     assert.equal(screen(g, id).used, 'double')
   }
 })
+
+test('結算只顯示一次新卡，保留手上的其他卡', () => {
+  const s = { kind: 'bible', phase: 'result', unlock: true, gift: 'half',
+    mine: { name: 'A', score: 0, cards: ['clue', 'half'] } }
+  for (const en of [false, true]) {
+    const html = mobile(s, en, {})
+    for (const key of s.mine.cards) assert.equal(html.split(cards[key][+en]).length, 2)
+  }
+})
+
+test('換區結算說明超額原因，剛好滿席與不限額都不誤報', () => {
+  const s = { kind: 'port', phase: 'result', value: 0, gain: 0, counts: [2], limits: [1],
+    mine: { name: 'A', score: 0 } }
+  assert.match(mobile(s, false, {}), /2 人.*1 席.*超額/)
+  assert.match(mobile(s, true, {}), /2 players.*1 seat.*over/i)
+  for (const limit of [2, null]) assert.doesNotMatch(mobile({ ...s, limits: [limit] }, false, {}), /超額/)
+})

@@ -1920,3 +1920,19 @@ body { background:#020e15 }
   #stage.home .invitation .en { font-size:15px }
 }
 @media (forced-colors:active) { #app .poster h1 { -webkit-text-fill-color:currentColor } }
+
+/* Keep the last choice tappable even when long questions need scrolling. */
+#player .choices-live + .dock { position: static; padding-top: 0; }
+#player .choices-live .option { scroll-margin-top: 68px; }
+@media (max-height: 740px) {
+  #player form:has(.choices-live) { gap: 8px; padding-top: 8px; }
+  #player .choices-live { gap: 6px; }
+  #player form .choices-live:not(.offers,.numpad) .option { min-height: 48px; padding-block: 5px; }
+  #player .choices-live + .dock .cta { min-height: 52px; }
+}
+@media (max-height: 620px) {
+  #player form[data-kind=port] .option em { display: inline; margin-left: 10px; }
+  #player form[data-kind=port] h2 { font-size: 22px; }
+}
+#app footer #next:disabled { background: #243b48; color: #cedee5; box-shadow: none; cursor: wait; }
+#app footer :is(#open,#pause):disabled { background: #632819; color: #fff2d0; opacity: 1; }

@@ -242,3 +242,47 @@ test('單一過場檔失效時，其餘聲音仍可開關且不誤報靜音', as
   await fromMenu(host, '#sound')
   await audible(host)
 })
+
+test('全員斷線時停止作答倒數，回座後由主持人繼續', async (t) => {
+  const room = await show(t)
+  const { host, phones } = room
+  await skip(host)
+  await host.click('#next')
+  const invite = phones[0].url()
+  await Promise.all(phones.map((phone) => phone.goto('about:blank')))
+  await host.waitForSelector('#open:disabled')
+  assert.match(await host.innerText('footer'), /等待回座/)
+  async function returnToSeat() {
+    await phones[0].goto(invite)
+    await phones[0].click('form .cta')
+    await host.getByText('在線 / Online 1 / 2', { exact: true }).waitFor()
+  }
+  await returnToSeat()
+  await host.click('#open')
+  await phones[0].waitForSelector('#submit')
+  await phones[0].goto('about:blank')
+  await host.getByText('在線 / Online 0 / 2', { exact: true }).waitFor()
+  assert.equal(await host.isDisabled('#pause'), true)
+  assert.match(await host.innerText('footer'), /等待回座/)
+  await returnToSeat()
+  await host.waitForSelector('#pause:enabled')
+  await host.click('#pause')
+  await phones[0].waitForSelector('#submit')
+})
+
+test('答案音效與說明播完才接受下一題，空白鍵也遵守', async (t) => {
+  const room = await show(t)
+  const { host } = room
+  await skip(host)
+  await side(room)
+  await host.click('#close')
+  await host.click('#reveal')
+  const seq = await host.getAttribute('#stage', 'data-seq')
+  assert(await host.isDisabled('#next'))
+  await host.keyboard.press('Space')
+  await host.waitForTimeout(2000)
+  assert.equal(await host.getAttribute('#stage', 'data-seq'), seq)
+  assert(await host.isDisabled('#next'))
+  await host.click('#next')
+  assert.notEqual(await host.getAttribute('#stage', 'data-seq'), seq)
+})

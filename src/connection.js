@@ -1,4 +1,4 @@
-// Browsers can report a WebRTC channel as open long after a phone sleeps.
+// Browsers can report a WebSocket as open long after a phone sleeps.
 // Check only idle channels. Request a private refresh after returning to the app.
 export function watchChannel(sendProbe, retry) {
   let timer,

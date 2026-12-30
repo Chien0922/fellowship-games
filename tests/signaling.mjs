@@ -1,43 +1,46 @@
-// Local signaling only. The actual PeerJS data channels still use browser WebRTC.
-import assert from 'node:assert/strict'
-const sockets = new Map()
+// WebSocket fault fixture. The same route ownership rules run inside the Worker.
+import { Room, roomPath } from '../relay/room.js'
+const rooms = new Map(), sockets = new Set()
 let opened = 0
 export const socketCount = () => opened
 export const onlinePeers = () => sockets.size
 
 export async function simulateSignaling(page, failures = 0, offerFault) {
-  await page.routeWebSocket(
-    (url) => url.hostname === '0.peerjs.com',
-    (ws) => {
-      const src = new URL(ws.url()).searchParams.get('id')
-      assert(src)
-      opened++
-      if (failures > 0) {
-        failures--
-        return ws.close()
+  await page.routeWebSocket((url) => roomPath.test(url.pathname), (ws) => {
+    const code = new URL(ws.url()).pathname
+    opened++
+    if (failures-- > 0) return ws.close()
+    if (!rooms.has(code)) rooms.set(code, new Room())
+    const room = rooms.get(code)
+    const socket = { send: (v) => ws.send(v), close: () => ws.close() }
+    const release = () => {
+      sockets.delete(socket)
+      room.detach(socket)
+      page.off('close', release)
+    }
+    page.once('close', release)
+    ws.onClose(() => {
+      release()
+      return ws.close()
+    })
+    ws.onMessage((data) => {
+      const [type, key] = JSON.parse(data)
+      if (!sockets.has(socket)) {
+        if (type === 'host') {
+          if (room.owner && room.owner !== key) return ws.close()
+          room.owner = key
+        } else if (type !== 'guest') return ws.close()
+        sockets.add(socket)
+        return room.attach(socket, type === 'host')
       }
-      if (sockets.has(src)) return ws.send(JSON.stringify({ type: 'ID-TAKEN' }))
-      sockets.set(src, ws)
-      // A browser shutdown may close the page without dispatching a route close.
-      const release = () => {
-        if (sockets.get(src) === ws) sockets.delete(src)
-        page.off('close', release)
+      if (type === 'join') {
+        const fault = offerFault?.(page)
+        if (fault === 'drop') return
+        if (fault === 'expire') return ws.send(JSON.stringify(['away', key]))
       }
-      page.once('close', release)
-      ws.onClose(release)
-      ws.onMessage((data) => {
-        const packet = JSON.parse(data)
-        if (packet.type === 'OFFER') {
-          const fault = offerFault?.(page)
-          if (fault === 'drop') return
-          if (fault === 'expire' || !sockets.has(packet.dst))
-            return ws.send(JSON.stringify({ type: 'EXPIRE', src: packet.dst }))
-        }
-        if (packet.type !== 'HEARTBEAT') sockets.get(packet.dst)?.send(JSON.stringify({ ...packet, src }))
-      })
-      ws.send(JSON.stringify({ type: 'OPEN' }))
-    },
-  )
+      room.receive(socket, data)
+    })
+  })
 }
 
 // Accept every host prompt, native or in-page, unless a test sets window.holdAsk.

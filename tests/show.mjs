@@ -13,12 +13,6 @@ const playing = '#stage[data-kind=intro][data-phase=play]'
 const result = '#stage[data-kind=intro][data-phase=result]'
 
 function observePlayback(failAudio) {
-  // Keep the browser data channels, without contacting external STUN/TURN servers.
-  window.RTCPeerConnection = class extends RTCPeerConnection {
-    constructor(config) {
-      super({ ...config, iceServers: [] })
-    }
-  }
   const probe = (window.audioProbe = { attempts: 0, unlocked: false, starts: 0, peaks: 0 })
   const meters = new Map()
   const connect = AudioNode.prototype.connect
@@ -75,7 +69,7 @@ async function show(t, failAudio = false, missingTrack = false) {
       (route) => route.abort(),
     )
     await page.routeWebSocket(
-      (url) => url.hostname !== '0.peerjs.com',
+      (url) => !url.pathname.startsWith('/v1/'),
       (ws) => ws.close(),
     )
     await simulateSignaling(page)

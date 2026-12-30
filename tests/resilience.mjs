@@ -1,4 +1,4 @@
-// Exercise real WebRTC channels with the in-process signaling fixture, never a public room.
+// Exercise WebSocket routes with the in-process relay fixture, never a public room.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
@@ -25,16 +25,16 @@ async function room(t, offerFault) {
     await p.setViewportSize({ width, height: 780 })
     p.on('pageerror', (e) => errors.push(e.message))
     await acceptPrompts(p)
+    await simulateSignaling(p, 0, offerFault)
     await p.addInitScript(() => {
       window.links = []
-      window.RTCPeerConnection = class extends RTCPeerConnection {
+      window.WebSocket = class extends WebSocket {
         constructor(...options) {
           super(...options)
           window.links.push(this)
         }
       }
     })
-    await simulateSignaling(p, 0, offerFault)
     return p
   }
   const host = await open(1366)
@@ -47,11 +47,12 @@ async function room(t, offerFault) {
       },
       true,
     )
-    const send = RTCDataChannel.prototype.send
+    const send = WebSocket.prototype.send
     let first
-    RTCDataChannel.prototype.send = function (data) {
-      first ??= this
-      if (window.loseReplies && first === this) {
+    WebSocket.prototype.send = function (data) {
+      const [type, id] = JSON.parse(data)
+      if (type === 'data') first ??= id
+      if (window.loseReplies && type === 'data' && first === id) {
         window.dropped = true
         return
       }
@@ -612,4 +613,18 @@ test('排除離線確認中仍可入房，第八位到場時舊確認失效、�
   assert.equal(await host.locator('#join-code').count(), 0)
   const guest = await join('After', '#again')
   assert.match(await guest.innerText('#app'), /已確認分隊/)
+})
+
+test('主持人 WebSocket 斷線自動暫停，全員回座後主持繼續，同題保留草選', async (t) => {
+  const { host, play } = await room(t)
+  const phone = await play()
+  await phone.click('[data-i="0"]')
+  await host.evaluate(() => window.links.at(-1).close())
+  await host.waitForFunction(() => document.querySelector('#pause')?.textContent === '繼續')
+  await host.getByText('在線 / Online 2 / 2', { exact: true }).waitFor()
+  await phone.getByText('主持人暫停中').waitFor()
+  await host.click('#pause')
+  await phone.waitForSelector('[data-i="0"][aria-pressed=true]')
+  await phone.click('#submit')
+  await host.getByText('已收 / Received 1 / 2', { exact: true }).waitFor()
 })

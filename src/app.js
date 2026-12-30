@@ -7,7 +7,7 @@ import { showRules } from './rules.js'
 import { encodeRoom } from './room.js'
 import { checkpoints } from './checkpoints.js'
 import { watchChannel } from './connection.js'
-import { Peer } from 'peerjs'
+import { Relay } from './relay.js'
 import QRCode from 'qrcode'
 import {
   createNight,
@@ -352,7 +352,7 @@ function lobby() {
       titleBlock +
       '<div class="join"><a target="_blank" rel="noopener" href="' +
       esc(invitation) +
-      '"><small>掃碼加入 · Scan to join</small><br><code><strong>' +
+      '"><small>掃碼加入 · Scan to join</small><span class="network">4G　5G　Wi-Fi</span><br><code><strong>' +
       code +
       '</strong></code><br>' +
       n +
@@ -745,12 +745,7 @@ function publish() {
 }
 function accept(c) {
   let p,
-    disconnectTimer,
     retired = false
-  if (c.serialization !== 'binary') {
-    c.close()
-    return
-  }
   const timeout = setTimeout(() => {
     if (!p) c.close()
   }, 18000)
@@ -760,7 +755,6 @@ function accept(c) {
     setTimeout(() => c.close(), 400)
   }
   function lost() {
-    clearTimeout(disconnectTimer)
     retired = true
     clearTimeout(timeout)
     if (p && peers.get(p) === c) {
@@ -769,15 +763,6 @@ function accept(c) {
       presence()
     }
   }
-  // Match the phone's ICE grace period. A transient network switch can recover.
-  c.on('iceStateChanged', (status) => {
-    clearTimeout(disconnectTimer)
-    if (!retired && status === 'disconnected')
-      disconnectTimer = setTimeout(() => {
-        if (p && peers.get(p) === c && c.peerConnection?.iceConnectionState === 'disconnected') c.close()
-      }, 5000)
-  })
-  c.on('error', lost)
   c.on('close', lost)
   c.on('data', (msg) => {
     if (closing || retired || !msg || typeof msg !== 'object') return
@@ -882,29 +867,25 @@ function accept(c) {
   })
 }
 // Opening many new cloud sockets at once can hit the signaling service's rate limit.
-// Retry offers on a healthy socket sooner than opening a replacement socket.
-function retryDelay(attempt, reuse = false) {
-  const base = reuse ? Math.min(12000, 1000 * 2 ** attempt) : [5000, 15000, 35000][Math.min(2, attempt)]
-  return Math.round(base * (0.8 + Math.random() * 0.6))
+function retryDelay(attempt) {
+  return Math.round(Math.min(8000, 750 * 2 ** attempt) * (0.8 + Math.random() * 0.5))
 }
-// A lost signaling socket does not imply the WebRTC data channels are lost.
-function watchPeer(current) {
+function watchHost(current) {
   let attempts = 0
   current.on('disconnected', () => {
     if (current !== peer || closing || current.destroyed) return
+    if (game?.phase === 'play' && !game.brief && game.paused === null) {
+      pause(game)
+      publish()
+    }
+    warning('主持端離線，正在重連，請保留此頁 · Reconnecting. Keep this page open.')
     setTimeout(() => {
-      if (current !== peer || closing || current.destroyed || !current.disconnected) return
-      warning('配對暫時中斷，已連線者可繼續 · Reconnecting to signaling')
-      try {
-        current.reconnect()
-      } catch (e) {
-        console.warn(e.type)
-      }
+      if (current === peer && !closing && current.disconnected) current.reconnect()
     }, retryDelay(attempts++))
   })
   current.on('open', () => {
     attempts = 0
-    if (current === peer && (hosting || readyToSend)) warning()
+    if (current === peer && hosting) warning()
   })
 }
 async function host(source) {
@@ -973,7 +954,7 @@ async function startHost(source) {
   qr = await QRCode.toDataURL(invitation.href, { width: 320, margin: 3 })
   const until = Date.now() + 90000
   function openRoom(attempt) {
-    const current = (peer = new Peer(prefix + code, { secure: true, token }))
+    const current = (peer = new Relay(code, token))
     let ready = false,
       failed = false
     const retry = () => {
@@ -1001,13 +982,29 @@ async function startHost(source) {
       publish()
     })
     current.on('connection', (c) => (ready && !closing ? accept(c) : c.close()))
-    current.on('error', (e) => {
-      if (!ready) retry()
-      else if (!closing) warning('連線提醒 · ' + e.type)
+    current.on('retired', (reason) => {
+      clearTimeout(limit)
+      closing = true
+      sound.stop()
+      window.onpagehide = window.onbeforeunload = null
+      showError(reason === 4009
+        ? '長時間未操作，重新整理回房 · Idle. Reload to resume.'
+        : '房間已由另一個主持頁接手 · Room active elsewhere')
     })
-    watchPeer(current)
+    current.on('disconnected', retry)
+    watchHost(current)
   }
   openRoom(0)
+  // Actual interaction extends the idle lease. Automatic heartbeats never do.
+  let lastInput = 0
+  const activity = () => {
+    if (hosting && !closing && peer.open && Date.now() - lastInput > 30000) {
+      lastInput = Date.now()
+      peer.write(['active'])
+    }
+  }
+  document.addEventListener('pointerdown', activity)
+  document.addEventListener('keydown', activity)
   window.onbeforeunload = (e) => {
     if (hosting && game?.phase !== 'end') {
       e.preventDefault()
@@ -1145,7 +1142,7 @@ function connect() {
   app.innerHTML = '<h2>' + tr('連線中', 'Connecting') + ' · ' + code + '</h2>'
   // Notify the host before WebKit tears down the page. Never retire a background or cached tab.
   window.onpagehide = (event) => {
-    if (!event.persisted && link?.open) link.close({ flush: true })
+    if (!event.persisted && link?.open) peer.destroy()
   }
   const key = 'night-seat-' + code + '-' + nick.toLowerCase()
   let seat = recall(key) || uuid().replaceAll('-', '')
@@ -1159,26 +1156,23 @@ function connect() {
     until = Date.now() + 90000
   function dial() {
     if (finished) return
-    // A host refresh closes data channels, but the phones can still have healthy sockets.
+    // A host refresh closes routes, but the phones can still have healthy sockets.
     if (!peer?.open || peer.destroyed || peer.disconnected) {
       peer?.destroy()
-      peer = new Peer('guest-' + uuid(), { secure: true })
-      watchPeer(peer)
+      peer = new Relay(code)
     }
     const current = peer
     let dropped = false,
       joined = false,
-      stalled,
       health,
       first = true
     const stop = (reuse = false) => {
       dropped = true
       readyToSend = false
       health?.stop()
-      clearTimeout(stalled)
       clearTimeout(limit)
       clearTimeout(ackTimer)
-      current.off('error', onError)
+      current.off('disconnected', retry)
       if (reuse) link?.close()
       else current.destroy()
     }
@@ -1190,7 +1184,7 @@ function connect() {
     }
     const retry = (error) => {
       if (dropped || finished) return
-      // A closed seat is not a failed offer. EXPIRE means signaling replied
+      // A closed seat or an explicit away reply can happen
       // while the host was away. Neither counts against the current socket.
       if (joined || error?.type === 'peer-unavailable') failedOffers = 0
       else failedOffers++
@@ -1200,13 +1194,13 @@ function connect() {
       // Keep the first three rejoin offers staggered around one second.
       // Only a real socket replacement advances the cloud backoff.
       const delay = reuse
-        ? retryDelay(returning ? Math.max(0, attempt - 2) : attempt, true)
+        ? retryDelay(returning ? Math.max(0, attempt - 2) : attempt)
         : retryDelay(socketRetries++)
       if (!reuse) failedOffers = 0
       attempt++
       if (Date.now() + delay >= until)
         return quit(
-          tr('連線逾時，請核對房號或改用相同 Wi-Fi', 'Timeout. Check the code or try the same Wi-Fi.'),
+          tr('連線逾時。確認房間仍開放，再用行動網路或 Wi-Fi 重試。', 'Timed out. Check the room and retry on mobile data or Wi-Fi.'),
         )
       warning(
         tr('連線中斷，保留本頁自動重試', 'Connection lost. Retrying automatically') +
@@ -1221,13 +1215,10 @@ function connect() {
     // handshake for initial joins, slow networks and replacement sockets.
     const quick = returning && current.open && attempt <= 2
     let limit = setTimeout(retry, Math.min(quick ? 4000 : 15000, until - Date.now()))
-    function onError(error) {
-      if (!joined || current.destroyed) retry(error)
-    }
-    current.on('error', onError)
+    current.on('disconnected', retry)
     function offer() {
       if (dropped) return
-      const c = (link = current.connect(prefix + code, { reliable: true, serialization: 'binary' }))
+      const c = (link = current.connect())
       if (!c) return retry()
       c.on('open', () => {
         if (dropped) return
@@ -1239,10 +1230,6 @@ function connect() {
       })
       c.on('error', retry)
       c.on('close', retry)
-      c.on('iceStateChanged', (status) => {
-        clearTimeout(stalled)
-        if (status === 'disconnected') stalled = setTimeout(retry, 5000)
-      })
       c.on('data', (s) => {
         if (dropped || finished || !s || typeof s !== 'object') return
         if (s.phase === 'replaced') return quit(tr('已從另一個分頁回座', 'Seat moved to another tab'))
@@ -1341,7 +1328,7 @@ function connect() {
     else current.once('open', offer)
   }
   // Stagger QR joins even if thirty players tap at the same moment.
-  setTimeout(dial, Math.random() * 2400)
+  setTimeout(dial, Math.random() * 450)
 }
 function buzz(pattern) {
   // iPhones have no vibration API. Browsers may also refuse it.
@@ -1479,7 +1466,16 @@ function drawMobile() {
       el.setAttribute('aria-pressed', String(draft.selection.includes(draft.items[Number(el.dataset.i)].v)))
     if ($('#order')) $('#order').textContent = draft.selection.map((i) => icons[i][+en]).join(' → ')
     if (s.kind === 'offer') form.classList.toggle('picked', draft.selection.length > 0)
-    if (opt.length) $('#submit').disabled = draft.selection.length !== (multi ? 3 : 1)
+    if (opt.length) {
+      const submit = $('#submit')
+      submit.disabled = draft.selection.length !== (multi ? 3 : 1)
+      if (s.options || ['first', 'port'].includes(s.kind)) {
+        const chosen = opt.find((el) => el.getAttribute('aria-pressed') === 'true')
+        submit.textContent = chosen
+          ? tr('確認送出 ', 'Submit ') + chosen.querySelector('b').textContent
+          : tr('先點選一項', 'Choose an option')
+      }
+    }
   }
   for (const el of opt)
     el.onclick = () => {
@@ -1523,10 +1519,9 @@ function tick() {
   if (closing) return
   if (hosting && now >= nextClock) {
     nextClock = now + heartbeatMs
-    // Native state can move to closed before PeerJS gets its close event.
     for (const c of peers.values()) {
       const missed = unanswered.get(c)
-      if (c.dataChannel?.readyState === 'closed' || c.peerConnection?.connectionState === 'failed' || missed >= missedLimit) {
+      if (!c.open || missed >= missedLimit) {
         c.close()
       } else if (missed !== undefined) {
         // Count actual unanswered checks, not elapsed time across host sleep. Old phones never opt in.

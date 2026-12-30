@@ -372,7 +372,23 @@ function invitation(c, t) {
     const reach = sin(offer * PI)
     const x = 720 + camera + index * (52 * zoom + 206 * raised) + 180 * offer
     const y = 390 + raised * (-100 + Math.abs(index) * 36 + 6 * sin(t * 1.5 + index)) - 61 * offer - 69 * reach - blank * (1 - offer) * 74
-    const scale = 0.19 * zoom + raised * (index === 0 ? 0.73 : 0.56) + offer * 0.09
+    // Follow the narrator's three questions; the light lands on the card being named.
+    const at = [12.2, 15.9, 19.5][order]
+    const focus = ease(t, at - .32, at + .4) - ease(t, at + 2.27, at + 3)
+    const scale = 0.19 * zoom + raised * (index === 0 ? 0.73 : 0.56) + offer * 0.09 + .09 * focus
+    if (focus > 0) {
+      c.save()
+      c.globalAlpha *= focus
+      glow(c, x, y, 240, 276, '#f6c75baa')
+      const radius = 152 + 30 * focus
+      for (let j = 0; j < 18; j++) {
+        const angle = j / 18 * turn + (t - at) * .26
+        const px = x + radius * cos(angle)
+        const py = y + (radius + 48) * sin(angle)
+        star(c, px, py, 5 + 4 * sin(j * 2 + t * 4), ivory)
+      }
+      c.restore()
+    }
     const pitch = 0.22 + 0.78 * Math.min(1, raised + blank)
     if (index === 0) glow(c, x, y, scale * 299, scale * 314, '#ffdf9d87')
     glow(c, x, 396 + 136 * raised, scale * 197, 19, '#03040ec7')

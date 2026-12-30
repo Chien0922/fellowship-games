@@ -6,7 +6,9 @@
 
 ## 先試一場
 
-使用 Node.js 24、Python 3 及 Chrome，在專案根目錄執行以下指令。
+現場請用[正式網址](https://chien0922.github.io/fellowship-games/)主持開房。手機用 4G、5G 或 Wi-Fi 掃投影上的 QR，每人可以用自己的網路。雙方都需要能連上網路及 HTTPS/WSS 443。請保持主持頁開啟。
+
+本機開發用 Node.js 24、Python 3、Chrome 及 Wrangler 4。先在專案根目錄執行 `npx wrangler dev --local --ip 127.0.0.1 --port 8789`，再開另一個終端機執行以下指令。
 
 ~~~sh
 npm ci --ignore-scripts
@@ -16,8 +18,6 @@ npm start
 
 同機測試開 [主持頁](http://127.0.0.1:4173/)，按「主持開房」。點大廳房號會另開玩家頁，用兩個獨立分頁加入。**127.0.0.1 只能供本機測試，手機掃這個 QR 會連到手機自己。**
 
-現場預演要用大家都能連到的網址。若使用 Mac 的可信任區網，可先執行 `npm run build`，再用 `python3 -m http.server 4173 --bind 電腦的區網IPv4 --directory dist`，將「電腦的區網IPv4」換成該電腦的實際位址。用同一個區網位址的 http 網址及 4173 埠開主持頁才會產生正確 QR。這個測試伺服器只供區網預演，結束按 Ctrl+C。僅在信任的網路使用，不要對外開埠。
-
 1. 投影顯示房號及 QR。手機可掃碼或輸入六碼，選語言、暱稱、分隊性別。要更正性別，開局前在原分頁重整，保留暱稱再加入。主持人想玩也用手機加入。請保持主持電腦喚醒。
 2. **有人晚到時**，按投影底列的六碼房號展開 QR，再按一次收起，倒數照走。只要還沒完成「確認分隊」且未滿 40 人，都可加入。個人賽從下一個完整回合開始，不補分。席位從下一輪初選開始。個人榜才進房也能參加分隊。
 3. 投影看故事、題面與人數。空白鍵收題、揭曉或前進，P 暫停與繼續，也可按畫面下方按鈕。收題前要留意已收人數和在線人數。個人題的應收人數包含原本有資格但暫時離線的人，途中加入的人從下一個完整回合才算。改選只計本輪已初選者。已封存的一般題可以在揭曉前取消，會返還該題用掉的卡並重算比重。
@@ -25,7 +25,7 @@ npm start
 5. 隊長優先從個人賽至少兩關交卷的玩家中選出。答錯也算，作廢題不算，同一關只算一次。人數不足先補一關，再補零關。各組低分優先，同分抽籤。隊長每手 8 秒，逾時從合法人選補位。團隊輪流作答，投影下方可換代表。抽卡題答對後由隊長選一張。其餘隊隨機獲得一張。每隊僅一張卡，猜名畫時由當題代表使用。
 6. 最後每人自行決定投入積分。已收到的投入即使斷線仍有效，未收到按 0%。用左右翻頁鈕看榜與回放，手機看個人明細。結束房間前自行截圖。多人同時斷線，先按 P 暫停。手機留在原分頁等待自動回座。投影在線人數恢復後再按 P 繼續。不要分享仍在使用的房號。
 
-主機在瀏覽器記憶體判定與計分。PeerJS Cloud 負責配對，WebRTC 需允許直連，現場要能上網。未設自有 TURN 或雲端資料庫。預設只在主持分頁使用 sessionStorage 暫存本場。題庫隨前端公開，適合團契聚會。請用暱稱並避免在畫裡透露個資。
+主機在瀏覽器記憶體判定與計分。Cloudflare Worker 為每房分配獨立的 Durable Object，經加密 WebSocket 轉送訊息。中繼可處理傳輸中的資料，只持久保存主持驗證摘要，不寫入名單、題目、作答或成績。預設只在主持分頁使用 sessionStorage 暫存本場。題庫隨前端公開，適合團契聚會。請用暱稱並避免在畫裡透露個資。
 
 ## 現場帶法
 
@@ -74,6 +74,10 @@ src/app.js                開房、回座、主持控制與手機操作
 src/room.js               房間存檔格式、回復時鐘與畫作
 src/checkpoints.js        分頁暫存、本機備份、倒數與期限
 src/connection.js         手機連線檢查與前景更新
+src/relay.js              瀏覽器房間與座位通道
+relay/room.js             分隔玩家訊息、限流、斷線清理
+relay/worker.js           Cloudflare WebSocket 入口與房間身分核對
+wrangler.jsonc            獨立 Worker 的綁定與部署設定
 src/engine.js、draft.js    房間判定、分隊、計分、個人資料篩選
 questions.json、src/content.js   原稿與資料入口
 src/hans.js、deck.js、art/  雙語題庫、抽題、名畫與來源
@@ -96,9 +100,13 @@ src/game.js、island.svg    前版檔案，沿用洗牌與畫筆驗證
 
 ## 重跑瀏覽器測試
 
-保持 npm start 執行，另開終端機。連線測試會使用 PeerJS 配對及本機 Chrome。每次只跑一場，產物在 output/。30 人為同機多個隔離環境。遇到配對服務波動，可用 --local-signal 模擬配對並測試瀏覽器的真實 WebRTC 資料通道。resilience.mjs 一律使用本機模擬配對。
+保持本機 Worker 和 npm start 執行，另開終端機。30 人為同機多個隔離瀏覽器。連線測試預設使用本地的真實 WebSocket。指定 `--local-signal` 時改用同一份路由程式模擬異常。resilience.mjs 一律使用本機模擬。測試輸出在 output/。
+
+正式服務只允許 GitHub Pages 的來源。Worker 有改動時先驗證與部署 Worker，再發布相容的前端。正式服務不提供網頁，開房網址維持不變。部署前確認 Wrangler 的 Cloudflare 帳號、服務名稱與免費額度，不啟用付費。
 
 ~~~sh
+node tests/worker.mjs
+node tests/layout.mjs --short
 node tests/layout.mjs
 node tests/rules.mjs http://127.0.0.1:4173/
 node --test tests/late-entry.test.js

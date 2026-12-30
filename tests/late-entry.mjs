@@ -24,25 +24,25 @@ async function open(url, phone = false) {
   if (local) {
     await simulateSignaling(p)
     await p.addInitScript(() => {
-      window.RTCPeerConnection = class extends RTCPeerConnection {
-        constructor(config) {
-          super({ ...config, iceServers: [] })
-          // Simulate a remote transport that reports neither close nor ICE failure on navigation.
-          this.addEventListener('datachannel', ({ channel }) => {
-            window.inbound = channel
-            channel.addEventListener('message', (e) => {
-              if (channel === window.blocked) {
-                window.blockedCount++
-                e.stopImmediatePropagation()
-              }
-            }, true)
-            channel.addEventListener('close', (e) => {
-              if (window.deferClose) e.stopImmediatePropagation()
-            }, true)
-          }, true)
-          this.addEventListener('iceconnectionstatechange', (e) => {
-            if (window.deferClose) e.stopImmediatePropagation()
-          }, true)
+      window.WebSocket = class extends WebSocket {
+        constructor(...args) {
+          super(...args)
+          this.addEventListener('message', (e) => {
+            const [type, id] = JSON.parse(e.data)
+            if (type === 'joined') window.inbound = id
+            if (type === 'data' && id === window.blocked) {
+              window.blockedCount++
+              e.stopImmediatePropagation()
+            }
+            if (type === 'leave' && window.deferClose) {
+              e.stopImmediatePropagation()
+              // A lost pagehide can mean no notification at all. Otherwise delay the route close.
+              if (!window.noPagehide) setTimeout(() => {
+                window.deferClose = false
+                this.dispatchEvent(new MessageEvent('message', {data:e.data}))
+              }, 1000)
+            }
+          })
         }
       }
     })
@@ -94,7 +94,7 @@ try {
     await second.click('#submit')
     await received('1 / 2')
     await host.click('#pause')
-    // Suspend both event loops past the heartbeat limit, including queued WebRTC callbacks.
+    // Suspend both event loops past the heartbeat limit, including queued WebSocket callbacks.
     const pauses = [first, second].map((p) => p.evaluate(() => {
       const until = performance.now() + 10500
       while (performance.now() < until) {}
@@ -211,7 +211,7 @@ try {
     })
     await host.waitForTimeout(450)
     await online('4 / 4')
-    await host.evaluate(() => { window.deferClose = true })
+    await host.evaluate((v) => { window.deferClose = true; window.noPagehide = v }, process.argv.includes('--no-pagehide'))
     if (process.argv.includes('--no-pagehide')) await fourth.evaluate(() => { window.onpagehide = null })
   }
   const silent = local && process.argv.includes('--silent')

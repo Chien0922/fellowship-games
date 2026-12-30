@@ -71,7 +71,7 @@ export function soundDesk(muted, elapsed) {
     active.clear()
     track = null
   }
-  function play(name, offset, length, gain) {
+  function play(name, offset, length, gain, delay = 0) {
     const audio = buffers.get(name)
     if (muted || !audio || ctx.state !== 'running' || offset >= audio.duration) return
     const source = ctx.createBufferSource()
@@ -80,7 +80,7 @@ export function soundDesk(muted, elapsed) {
     volume.gain.value = gain
     source.connect(volume).connect(ctx.destination)
     source.onended = () => active.delete(source)
-    source.start(0, offset, length)
+    source.start(ctx.currentTime + delay, offset, length)
     active.add(source)
     return source
   }
@@ -90,8 +90,8 @@ export function soundDesk(muted, elapsed) {
       track = play(state.scene, offset, lengths[state.scene], 1)
     }
   }
-  function cue(name) {
-    play('cues', ...cues[name])
+  function cue(name, delay = 0) {
+    play('cues', ...cues[name], delay)
   }
   // Small interface sounds are synthesised, so they add nothing to download.
   function tone(freq, delay = 0, length = 0.16, gain = 0.09, type = 'sine') {
@@ -104,6 +104,8 @@ export function soundDesk(muted, elapsed) {
     volume.gain.exponentialRampToValueAtTime(gain, at + 0.015)
     volume.gain.exponentialRampToValueAtTime(0.0001, at + length)
     osc.connect(volume).connect(ctx.destination)
+    active.add(osc)
+    osc.onended = () => active.delete(osc)
     osc.start(at)
     osc.stop(at + length + 0.02)
   }
@@ -122,11 +124,17 @@ export function soundDesk(muted, elapsed) {
     const key = s.seq + ':' + s.phase + (s.brief ? ':brief' : '')
     if (moment !== key || s.paused) stop()
     if (moment && moment !== key && !s.paused) {
+      const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (s.kind === 'intro' && s.phase === 'result' && s.scoringVersion >= 5) cue('card')
+      if (s.phase === 'play' && !s.brief && state?.brief && state.seq === s.seq) {
+        tone(370, 0, .12, .055, 'triangle')
+        tone(740, .08, .22, .06)
+      }
       if (
         s.phase === 'result' &&
         ['cube', 'side', 'memory', 'port', 'bible', 'art', 'guess', 'mix'].includes(s.kind)
       )
-        cue(s.void ? 'lock' : 'answer')
+        cue(s.void ? 'lock' : 'answer', motion && !s.void && s.options && s.kind !== 'art' ? 1.1 : 0)
       if (s.kind === 'offer' && s.phase === 'play') cue('card')
       if (s.kind === 'draft' || s.kind === 'teams') cue('lock')
       // The scoreboard slides for about a second, then lands.
@@ -141,6 +149,14 @@ export function soundDesk(muted, elapsed) {
     if (state?.phase !== 'play' || state.paused) return
     if (state.scene) {
       const t = elapsed()
+      if (state.scene === 'intro') {
+        const beat = [12.2, 15.9, 19.5].findIndex(at => t >= at && t < at + .3)
+        if (beat >= 0 && lastSecond !== beat) {
+          lastSecond = beat
+          tone(960, 0, .22, .028)
+          tone(1920, .025, .26, .012)
+        }
+      }
       for (const row of state.podium || []) {
         if (t >= row.at && t < row.at + 0.35 && lastSecond !== row.rank) {
           lastSecond = row.rank

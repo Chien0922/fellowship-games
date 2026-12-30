@@ -17,6 +17,18 @@ export const emblem =
 export const mark = '<span class="brand">' + emblem + '天選之夜</span>'
 export const art = '<img class="art" src="./spotlight.svg" alt="">'
 export const titleBlock = '<section><h1>天選之夜</h1><div class="wordmark">THE CHOSEN NIGHT</div></section>'
+// The three cards seen in the film become the three acts of this game.
+const acts = [
+  ['M3 24Q24 -3 45 24Q24 51 3 24Z M31 24A7 7 0 1 1 17 24A7 7 0 1 1 31 24 M24 3V9 M24 39V45', '觀察', 'Notice', '讀經文、數方塊，再猜大家選哪區。', 'Read, count cubes and predict the crowd.'],
+  ['M6 25L17 10L29 17L40 10L46 23L28 40L21 40Z M6 25L17 22L26 29L46 23 M17 10V22 M26 29L28 40 M29 17L26 29', '信任', 'Trust', '和隊友交換線索，認出畫中的故事。', 'Share clues and identify the painting.'],
+  ['M24 3L29 18L44 24L29 30L24 45L19 30L4 24L19 18Z M8 8L13 13 M35 35L40 40 M8 40L13 35 M35 13L40 8', '抉擇', 'Decide', '自己決定押幾分，結算後最高分獲勝。', 'Choose your stake. Highest final score wins.'],
+]
+const playbill = '<div class="playbill"><h2>今晚，誰能拿下第一？<span class="en">Who will finish on top?</span></h2><div>' +
+  acts.map(([path, label, en, action, hint], i) => '<section><small>0' + (i + 1) +
+    '</small><svg viewBox="0 0 48 48" aria-hidden="true"><path d="' + path + '"/></svg><strong>' +
+    label + ' <i>' + en + '</i></strong><p>' + bi([action, hint]) + '</p></section>').join('') +
+  '</div><p>' + bi(['拿起手機。第一關，人人都能作答。', 'Phones ready. Everyone plays the first round.']) + '</p></div>'
+
 export const story = [
   ['燈光亮起，先選一個秘密任務。', 'Lights up. Choose your secret mission.'],
   [
@@ -129,7 +141,7 @@ const prompt = (s) => {
           : ['沒有超額，各區照分數得分。', 'No zone went over. Everyone scores.']
       if (s.pays)
         return [
-          '看看各區人數。可以談判、改選一次，沒改就留下。',
+          '先看初選人數。說服別人換區，或悄悄換一次。',
           'Bluff or negotiate. Switch once, or do nothing to stay.',
         ]
       return [
@@ -185,7 +197,7 @@ const bins = (s, counts) =>
   (s.pays ?? ports)
     .map(
       (pts, i) =>
-        '<div' + (s.counts && counts[i] > s.limits[i] ? ' class="over"' : '') +
+        '<div' + (counts && counts[i] > s.limits[i] ? ' class="over"' : '') +
         ' style="--fill:' + (counts ? Math.min(1, counts[i] / (s.limits[i] ?? Math.max(1, s.total))) : 0) + '"><b>' +
         letters[i] +
         '　' +
@@ -194,7 +206,7 @@ const bins = (s, counts) =>
         (counts ? counts[i] + ' / ' : '') +
         (s.limits[i] ?? '∞') +
         '</strong>' +
-        bi(counts ? ['人數 / 名額', 'Picks / limit'] : ['名額', 'Capacity']) +
+        bi(counts && counts[i] > s.limits[i] ? (s.counts ? ['超額 · 0 分', 'Over · 0 pts'] : ['初選超額', 'Over limit']) : counts ? ['人數 / 名額', 'Picks / limit'] : ['名額', 'Capacity']) +
         (s.zones ? '<p class="there">' + s.zones[i].map((p) => '<i class="named"' + face(p.look) + ' title="' + esc(p.name) + '"></i>').join('') + '</p>' : '') +
         '</div>',
     )
@@ -239,8 +251,8 @@ const guide =
 const rounds = (s) => s.round.split('/')[1]
 const demo = {
   phone:
-    '<div class="demo"><p>' + bi(['例題　一週有幾天？', 'Sample · Days in a week?']) + '</p><div><b>A</b>5</div><div class="pick"><b>B</b>7</div><div><b>C</b>9</div>' +
-    '<strong>' + bi(['確認送出', 'Submit']) + '</strong><em>✓ ' + bi(['已收到', 'Received']) + '</em></div>',
+    '<div class="demo"><p>' + bi(['誰離開了埃及？', 'Who left Egypt? · Ex 12:51']) + '</p><div><b>A</b>羅馬人 · Romans</div><div class="pick"><b>B</b>以色列人 · Israelites</div><div><b>C</b>希臘人 · Greeks</div>' +
+    '<strong>' + bi(['確認送出 B', 'Submit B']) + '</strong><em>✓ ' + bi(['已收到', 'Received']) + '</em></div>',
   cube: '<div class="demo-cube"><canvas width="680" height="680"></canvas><p>' + bi(['例：這堆有 5 顆。', 'Sample: 5 cubes.']) + '</p></div>',
   clues:
     '<div class="three">' +
@@ -252,12 +264,12 @@ const demo = {
 }
 const briefs = {
   side: (s) => ({
-    title: ['看題目，在手機選一個。', 'Read it, then pick on your phone.'],
+    title: ['哪個答案有經文根據？', 'Which answer does the passage support?'],
     steps: [
-      ['選答案，按「確認送出」。', 'Choose, then tap Submit.'],
+      ['自己選一個答案，再按「確認送出」。', 'Choose one answer on your phone and submit.'],
       ['看到「已收到」才算交卷，之後不能改。', 'It counts once you see “Received”. No changes after that.'],
-      ['共 ' + rounds(s) + ' 題。第一題 30 秒，之後每題 20 秒。', rounds(s) + ' questions. 30 seconds for the first, then 20 each.'],
-      ['題目說「本節」，就只看那節經文。「沒交代」也可能是對的。', 'Go by the named passage only. “Not stated” can be right.'],
+      ['共 ' + rounds(s) + ' 題共 100 分。首題 30 秒，其餘 20 秒。', rounds(s) + ' questions, 100 points total. 30 seconds first, then 20.'],
+      ['只看題目指定的經文。「沒交代」也可能對。', 'Go by the named passage only. “Not stated” can be right.'],
     ],
     visual: demo.phone,
     beside: true,
@@ -277,7 +289,7 @@ const briefs = {
   bible: () => ({
     title: ['全隊一起想，代表送出。', 'Think together. One player submits.'],
     steps: [
-      ['第一題每支手機的線索不同，輪流唸出來。', 'For question one, each phone holds different clues. Read them out.'],
+      ['第一題，有線索的隊員輪流念出來。', 'On the first question, read out any clues on your phone.'],
       ['每題換一位代表。輪到誰，手機會亮「輪到你了」。', 'The sender changes each time. Their phone says “Your turn”.'],
       ['最後一題答對的隊，可以自己挑能力卡。', 'Get the last one right and your captain picks a card.'],
     ],
@@ -295,11 +307,11 @@ const briefs = {
     beside: true,
   }),
   first: (s) => ({
-    title: ['名額越少的區，分數越高。', 'Fewer seats, more points.'],
+    title: ['想拿高分，還是避開人群？', 'Go for points or avoid the crowd?'],
     steps: [
       ['先在手機選一區，15 秒。共 ' + rounds(s) + ' 輪，最後一輪加倍。', 'Pick a zone in 15 seconds. ' + rounds(s) + ' rounds. The last pays double.'],
-      ['看到各區人數後，有 25 秒談判。可以換一次，也可以不動。', 'See the counts, then bargain for 25 seconds. Switch once or stay.'],
-      ['人數沒超過名額，整區都得分。超過了，整區 0 分。', 'Within the limit, everyone there scores. Over it, everyone gets zero.'],
+      ['公布人數後有 25 秒談判。可換一次，或留在原區。', 'Negotiate for 25 seconds. Switch once or stay.'],
+      ['名額內，人人得分。多一人，整區零分。', 'Within the limit, everyone there scores. Over it, everyone gets zero.'],
     ],
     example: [
       '例：A 區名額 ' + s.limits[0] + ' 人。來了 ' + (s.limits[0] + 1) + ' 人，這 ' + (s.limits[0] + 1) + ' 人都拿 0 分。',
@@ -417,6 +429,7 @@ export function board(s, page = 0) {
     result = s.phase === 'result',
     q = prompt(s)
   if (s.scene && (k === 'scene' || !result)) return cinema(s)
+  if (k === 'intro' && result && s.scoringVersion >= 5) return playbill
   if (k === 'intro' && result)
     return (
       '<div class="poster"><div>' +
@@ -535,7 +548,7 @@ export function board(s, page = 0) {
     body = result
       ? '<section class="verdict"><div>' + resultInfo(s) + '</div>' + votes(s) + '</section>'
       : body +
-        '<div class="list">' +
+        '<div class="list' + (s.options.length === 3 && s.options.every(([a,b]) => a.length <= 7 && b.length <= 17) ? ' trio' : '') + '">' +
         s.options.map((x, i) => '<div><b>' + letters[i] + '</b><span>' + bi(x) + '</span></div>').join('') +
         '</div>'
   } else if (k === 'offer') body = s.scoringVersion >= 5 && !result ? body + guide : '<section><div>' + body + '</div>' + deck + '</section>'
@@ -764,10 +777,24 @@ export function mobile(s, lang, d) {
     // Captains and teammates may look at their three cards early. There is nothing to press yet.
     if (s.offer?.length)
       content += '<ul class="mates hand">' + s.offer.map((key) => '<li>' + shortCards[key][+lang] + '</li>').join('') + '</ul>'
+    const lesson = {
+      side: ['自己選一個答案。', 'Pick one answer.', '經文沒說的事，可以選「沒交代」。送出後不能改。', '“Not stated” can be correct. You cannot change a submitted answer.'],
+      cube: ['從最底層開始數。', 'Count from the bottom.', '每根柱子都堆滿。看不見的方塊也算，最後填總數。', 'No gaps under a cube. Include hidden cubes and enter the total.'],
+      first: ['想辦法別跟人擠。', 'Avoid the crowd.', '先選一區。人數公布後，可以談判再換一次。最後超額，全區零分。', 'Pick a zone. When counts appear, talk and switch once. An overcrowded zone scores zero.'],
+      bible: ['有線索就念給隊友聽。', 'Got a clue? Read it aloud.', '全隊一起猜。只有看到「輪到你了」的人能送出。', 'Solve it together. Only the phone showing “Your turn” submits.'],
+      offer: ['一隊只有一張卡。', 'One card per team.', '答對的隊由隊長選卡。其他隊隨機拿卡，猜畫時由代表使用。', 'Captains of correct teams choose. Others draw at random. Use the card before guessing a painting.'],
+      art: ['越早答對，分數越高。', 'Score more by answering early.', '每兩秒變清楚一點。答錯就沒分。要用卡，先按卡再作答。', 'The image sharpens every two seconds. A miss scores zero. Play a card before submitting.'],
+      stake: ['最後一題，自己決定。', 'Your final call.', '不押就保留原分。押 40 分，會加或減 10 或 20 分。', 'Keep your score or take a risk. Stake 40 and you gain or lose 10 or 20.'],
+    }[k]
+    if (lesson) content += '<div class="lesson">' + h(lesson) + text(lesson.slice(2)) + '</div>'
     return content + line(['先看大螢幕聽說明，還不用選。', 'Listen first. Nothing to pick yet.'])
   }
   if (s.paused) return content + line(['主持人暫停中', 'Paused by host'], 'pause')
   if (s.waiting && s.phase !== 'result') return content
+  if (s.scene === 'intro' && s.scoringVersion >= 5)
+    return content + '<div class="lesson">' + h(['最後，總分最高的人獲勝。','Highest final score wins.']) +
+      text(['先自己答，再和隊友合作，最後自己決定要押幾分。', 'Start solo, pool clues with your team, then decide how much to risk.']) + '</div>' +
+      line(['請看大螢幕，等第一題開放。', 'Watch the big screen for the first question.'])
   if (s.scene) return content + line(['請看大螢幕', 'Watch the big screen'])
   if (s.skipped)
     return content + line(['本隊略過這輪傳畫，得 0 分。', 'Your team skipped this relay and scored 0.']) + doubleAction()
@@ -896,6 +923,7 @@ export function mobile(s, lang, d) {
   if (k === 'intro') return content + line(['請看大螢幕', 'Watch the big screen'])
   if (s.done && s.pts)
     return content + line(['已收到，答對可得 ' + s.pts + ' 原始分', 'Received. Worth ' + s.pts + ' raw points if right.'], 'check')
+  if (s.done && k === 'first') return content + line(['已收到。等人數公布後，你還能換一次。', 'Received. You may switch once when the counts appear.'], 'check')
   if (s.done) return content + line(['已收到，請等待揭曉', 'Received. Waiting for results.'], 'check')
   if (s.offer?.length === 0)
     return (
@@ -917,7 +945,7 @@ export function mobile(s, lang, d) {
         ? ['抽卡題。答對三選一，沒答對隨機一張。', 'Card question. Pick one of three if right, random if not.']
         : ['本題答對可選能力卡', 'Correct answer unlocks a card'],
     )
-  if (s.clues) for (const clue of s.clues) content += text(clue)
+  if (s.clues?.length) content += '<aside class="tip"><b>' + t('把線索念給隊友聽', 'Read this to your team') + '</b>' + s.clues.map(text).join('') + '</aside>'
   if (s.used)
     content += text(
       s.used === 'double' ? ['本題加倍，沒答對扣 ' + miss + ' 分。', 'Double. Lose ' + miss + ' on a miss.'] : cards[s.used],
@@ -926,7 +954,7 @@ export function mobile(s, lang, d) {
     const picks = s.peek.map((n, i) => letters[i] + ' ' + n).join('　')
     content += text(['他隊已選　' + picks, 'Other teams　' + picks])
   }
-  if (s.hint) content += text(s.hint)
+  if (s.hint) content += '<aside class="tip"><b>' + t('你的提示', 'Your hint') + '</b>' + text(s.hint) + '</aside>'
   if (s.ref) content += '<strong>' + esc(s.ref) + '</strong>'
   if (k === 'offer' && s.offer?.length && !s.can)
     content += text([0, 1].map((i) => s.offer.map((key) => shortCards[key][i]).join(' · ')))
@@ -1045,6 +1073,7 @@ export function mobile(s, lang, d) {
     )
   if (k === 'stake') {
     if (legacy) content += text(legacyStake)
+    else if (s.scoringVersion < 5) content += text(['下方分數未含秘密任務獎勵。', 'Totals exclude secret mission bonuses.'])
     items = s.stakes.map((n) => {
       const amount = Math.round((n * profile.score) / 100)
       return plain(
@@ -1054,8 +1083,9 @@ export function mobile(s, lang, d) {
           : n + '%',
         n === 0
           ? ''
-          : t(amount + ' 分，最多 ±', amount + ' pts, up to ±') +
-              (legacy ? amount : Math.round(amount / 2)),
+          : legacy ? t(amount + ' 分，最多 ±', amount + ' pts, up to ±') + amount
+          : t('押 ' + amount + ' 分 · ', 'Stake ' + amount + ' · ') +
+            (profile.score - Math.round(amount / 2)) + '–' + (profile.score + Math.round(amount / 2)) + t(' 分', ' pts'),
       )
     })
   }

@@ -57,7 +57,7 @@ async function open(url, i) {
   p.on('requestfailed', (req) => console.error(i, req.url().split('?')[0], req.failure()))
   if (localSignal) await simulateSignaling(p, recover && i % 5 === 0 ? 1 : 0)
   p.on('websocket', (ws) => {
-    if (new URL(ws.url()).hostname !== '0.peerjs.com') return
+    if (!new URL(ws.url()).pathname.startsWith('/v1/')) return
     report.connections++
     ws.on('socketerror', () => {
       report.socketErrors = (report.socketErrors ?? 0) + 1

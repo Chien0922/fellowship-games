@@ -355,3 +355,26 @@ test('戰況頁記住上一次名次，個人戰報的各關分數加總等於�
   const { chapters, ...older } = screen(g, 0).final
   assert.doesNotMatch(mobile({ ...screen(g, 0), final: older }, false, {}), /存成戰報圖片|undefined/)
 })
+
+test('新房七種說明頁雙語提示，手機不顯示送出按鈕', () => {
+  const g = engine.createNight(Array.from({length: 8}, (_, i) => person(i)), [], () => 0)
+  const seen = []
+  while (g.phase !== 'end') {
+    if (g.brief) {
+      seen.push(g.r.kind)
+      for (const lang of [false, true]) {
+        const html = mobile(screen(g, 0), lang, {})
+        assert.match(html, /class="lesson"/)
+        assert.match(html, lang ? /Listen first/ : /先看大螢幕/)
+        assert.doesNotMatch(html, /id="submit"|undefined/)
+      }
+      assert(engine.openChoices(g))
+    }
+    if (g.r.kind === 'bible' && g.phase === 'play') {
+      const representative = g.players.find(p => engine.eligible(g, p))
+      assert.equal(send(g, representative.id, g.r.key), null)
+    }
+    step(g)
+  }
+  assert.deepEqual(seen, ['side','cube','first','bible','offer','art','stake'])
+})

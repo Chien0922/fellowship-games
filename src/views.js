@@ -10,7 +10,7 @@ import { teamName } from './draft.js'
 import { face, lookOf, cheers } from './looks.js'
 import { riskDelta, cubeMaskAt, roundScore } from './engine.js'
 import { award } from './report.js'
-import { drawingTools, peel, picture, cubes, pixel } from './graphics.js'
+import { images, drawingTools, peel, picture, cubes, pixel } from './graphics.js'
 import { esc } from './html.js'
 export { esc }
 export const $ = (s) => document.querySelector(s)
@@ -853,7 +853,7 @@ export function stageGraphics(s, ms, page) {
       }
     })
   }
-  if (s.kind === 'art' && $('#art')) {
+  if (s.kind === 'art' && images.has(s.art) && $('#art')) {
     const tier = result ? 7 : Math.min(7, Math.floor(ms / 2000))
     if ($('#art').dataset.level === String(tier)) return
     const c = pixel(s.art, tier),

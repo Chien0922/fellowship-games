@@ -195,26 +195,17 @@ export function cubes(canvas, heights, elapsed, split = 0, reveal, orbit = false
   }
 }
 export const images = new Map()
-export function prepare(ids) {
-  return Promise.all(
-    ids.map(
-      (id) =>
-        new Promise((resolve, reject) => {
-          const img = new Image()
-          const guard = setTimeout(() => reject(Error('image timeout')), 12000)
-          img.onload = () => {
-            clearTimeout(guard)
-            images.set(id, img)
-            resolve()
-          }
-          img.onerror = () => {
-            clearTimeout(guard)
-            reject(Error('art ' + id))
-          }
-          img.src = './art/' + id + '.jpg'
-        }),
-    ),
-  )
+export async function loadScene(id, signal) {
+  const response = await fetch('./art/' + id + '.jpg?v=0.24.0', { signal })
+  if (!response.ok) throw Error('Scene unavailable')
+  const img = new Image()
+  img.src = URL.createObjectURL(await response.blob())
+  try {
+    await img.decode()
+    images.set(id, img)
+  } finally {
+    URL.revokeObjectURL(img.src)
+  }
 }
 export function pixel(id, tier) {
   const img = images.get(id),

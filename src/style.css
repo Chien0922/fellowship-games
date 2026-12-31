@@ -925,8 +925,8 @@ footer .primary:disabled { opacity: .5; box-shadow: none; }
 #options small { margin: 2px 0 0; font-size: 12px; letter-spacing: 0; font-weight: 500; }
 #options[aria-expanded=true] { background: var(--signal); color: var(--ink); }
 #options[aria-expanded=true] small { color: inherit; }
-#options[data-alert] { position: relative; }
-#options[data-alert]::after {
+#options:is([data-alert],[data-media-error]) { position: relative; }
+#options:is([data-alert],[data-media-error])::after {
   content: '!';
   position: absolute;
   top: -7px;

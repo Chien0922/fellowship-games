@@ -30,7 +30,7 @@ function soundtrack(s) {
 }
 
 // Only created after a host gesture. The room clock drives both sound and picture.
-export function soundDesk(muted, elapsed, embedded) {
+export function soundDesk(muted, elapsed, embedded, queue) {
   let ctx,
     failed = false,
     state,
@@ -84,6 +84,7 @@ export function soundDesk(muted, elapsed, embedded) {
     }
   }
   function request(name) {
+    if (queue) return queue.add(name, signal => load(name, signal))
     if (!pending.has(name)) pending.set(name, load(name))
     return pending.get(name)
   }
@@ -102,18 +103,19 @@ export function soundDesk(muted, elapsed, embedded) {
     failed = true
     label()
   }
-  async function load(name) {
+  async function load(name, signal) {
     const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), 20000)
+    const timer = signal ? null : setTimeout(() => ctrl.abort(), 20000)
     try {
       // Pages may still cache the previous performance under the same audio URL.
-      const r = await fetch(embedded?.[name] ?? './audio/' + name + '.mp3', { signal: ctrl.signal, cache: 'no-cache' })
+      const r = await fetch(embedded?.[name] ?? './audio/' + name + '.mp3', { signal: signal ?? ctrl.signal, cache: 'no-cache' })
       if (!r.ok) throw Error('Audio unavailable')
       buffers.set(name, await ctx.decodeAudioData(await r.arrayBuffer()))
       if (state?.orderAudio && name.startsWith('zh')) start()
       if (name === state?.scene || name === 'zh' + clips[greetings[state?.scene]]?.[0]) start()
       if (name.startsWith('music-')) music()
     } catch (e) {
+      if (signal) throw e
       warn(e)
     } finally {
       clearTimeout(timer)
@@ -129,7 +131,10 @@ export function soundDesk(muted, elapsed, embedded) {
         if (embedded) {
           for (const name of Object.keys(embedded)) request(name)
         } else {
+          request('music-lobby')
+          request('zh6')
           request('cues')
+          request('zh5')
           for (const name of musicNames) request('music-' + name)
           for (const [bank] of Object.values(clips)) request('zh' + bank)
         }
@@ -181,7 +186,7 @@ export function soundDesk(muted, elapsed, embedded) {
   function narrate(lines, ms) {
     if (muted || !ctx) return true
     if (suspended) { suspended = false; music() }
-    if (!failed && lines.some(({clip}) => !buffers.has('zh' + clip[0]))) return false
+    if (!failed && lines.some(({clip}) => !buffers.has('zh' + clip[0]) && !queue?.failed('zh' + clip[0]))) return false
     const text = lines[0]?.localText
     if (!spoken && text && window.speechSynthesis) {
       const voices = speechSynthesis.getVoices().filter(v => v.localService && /^zh[-_]/i.test(v.lang))

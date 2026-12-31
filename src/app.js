@@ -38,7 +38,8 @@ import {
 } from './engine.js'
 import { privatePack, art as paintings } from './deck.js'
 import { sizes, teamName } from './draft.js'
-import { prepare, picture, pixel } from './graphics.js'
+import { downloads } from './media.js'
+import { loadScene, images, picture, pixel } from './graphics.js'
 import { animateRanks, $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, exampleCubes, stageGraphics, cubeClock, pageCount, icons, titles } from './views.js'
 
 const app = $('#app'),
@@ -146,7 +147,25 @@ function remember(key, v) {
     warning()
   }
 }
-let sound
+let sound, pictures, audio
+const mediaStatus = '<span id="mediaStatus" role="status"></span><button type="button" id="retryMedia" hidden>重試素材</button>'
+const waitingArt = () => game?.r.kind === 'art' && !game.explain && !game.void && !images.has(game.r.id)
+function updateMedia() {
+  const status = $('#mediaStatus')
+  if (!status) return
+  status.textContent = '圖片 ' + pictures.progress() + ' · 音訊 ' + audio.progress()
+  const retry = $('#retryMedia')
+  retry.hidden = !(pictures.failed() || audio.failed())
+  $('#options').toggleAttribute('data-media-error', !retry.hidden)
+  retry.onclick = () => { pictures.retry(); audio.retry() }
+  const waiting = $('#waitingArt')
+  if (waiting) {
+    if (!waitingArt()) return publish()
+    waiting.disabled = !pictures.failed(game.r.id)
+    waiting.textContent = waiting.disabled ? '圖片載入中' : '重試圖片'
+    waiting.onclick = () => pictures.retry()
+  }
+}
 const secondsPlayed = () => (game.duration - time(game)) / 1000
 // The projector is Traditional Chinese only. A phone shows English once its player picks it.
 let en = recall('night-lang') === 'en'
@@ -306,6 +325,7 @@ function shell(body, { left = '', tools = '', main = '', menu = '', note = '' })
     $('#react').textContent = cheersOn ? '玩家表情 開' : '玩家表情 關'
   })
   showMenu(menuOpen)
+  updateMedia()
 }
 // Capture runs before the item redraws the bar, so the new menu starts closed.
 document.addEventListener(
@@ -382,6 +402,7 @@ function lobby() {
     {
       left: '<span>' + (n < 2 ? '至少 2 人才能開始' : n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
         (extra.length ? '　✓ 已載入私人題 ' + extra.length + ' 題' : '') + '</span>',
+      tools: mediaStatus,
       main: primary('start', '開始遊戲', { disabled: n < 2 || loading }),
       note: '全程約 70–90 分鐘 · 同分頁可重整',
       menu:
@@ -451,7 +472,7 @@ function runAuto(now) {
   if (!auto) return false
   const elapsed = Math.max(0, now - auto.last)
   auto.last = now
-  const blocked = auto.held || !connected().length || !!$('dialog[open]') || menuOpen || showInvite ||
+  const blocked = waitingArt() || auto.held || !connected().length || !!$('dialog[open]') || menuOpen || showInvite ||
     (game.r.kind === 'rank' && (drop || absent().length > 0))
   if (blocked) {
     if (!auto.blocked) sound.stop()
@@ -629,8 +650,8 @@ function hostView() {
   shell(board(s, page), {
     left: entryOpen(game) ? button('join-code', 'QR · ' + code) : '',
     tools: options + tools,
-    main,
-    menu: extras,
+    main: waitingArt() ? primary('waitingArt', '圖片載入中', {disabled:true}) : main,
+    menu: mediaStatus + extras,
     note: '<span id="elapsed"></span>',
   })
   click('holdAuto', () => {
@@ -841,7 +862,7 @@ function closeRound() {
 }
 function playerState(p) {
   const s = screen(game, p.id, save)
-  if (s.kind === 'art' && s.used === 'focus' && !s.pts && s.phase === 'play') {
+  if (s.kind === 'art' && images.has(game.r.id) && s.used === 'focus' && !s.pts && s.phase === 'play') {
     s.focus = pixel(game.r.id, Math.min(7, 1 + Math.floor((game.duration - time(game)) / 2000))).toDataURL(
       'image/jpeg',
       0.82,
@@ -1021,13 +1042,10 @@ function watchHost(current) {
   })
 }
 async function host(source) {
-  sound = soundDesk(recall('night-muted') === '1', secondsPlayed)
-  app.innerHTML = '<h2>準備中</h2>'
-  try {
-    await prepare((source ? [...sceneBank, ...paintings] : sceneBank).map((a) => a[0]))
-  } catch (e) {
-    return showError('圖片載入失敗')
-  }
+  pictures = downloads(1, updateMedia)
+  audio = downloads(2, updateMedia)
+  sound = soundDesk(recall('night-muted') === '1', secondsPlayed, undefined, audio)
+  app.innerHTML = '<h2>連線開房中</h2>'
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   code =
     source?.code ||
@@ -1111,7 +1129,11 @@ async function startHost(source) {
         players.forEach((p, i) => seats.set(p, saved.seats[i]))
         startAt = performance.now() - saved.elapsed
       }
+      const scenes = game && game.scoringVersion < 6 ? paintings : sceneBank
+      for (const [id] of scenes) pictures.add(id, signal => loadScene(id, signal))
       publish()
+      pictures.start()
+      audio.start()
     })
     current.on('connection', (c) => (ready && !closing ? accept(c) : c.close()))
     current.on('retired', (reason) => {

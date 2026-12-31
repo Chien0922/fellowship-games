@@ -111,6 +111,7 @@ src/rules.js              投影和手機的分關玩法說明
 src/looks.js、report.js    頭像、表情與手機端戰報圖片
 src/story.js、cinema.js、stage-art.js  雙語字幕、頒獎順序與投影動畫
 src/sound.js、audio/      主持端播放、預錄旁白、原創配樂和音效
+src/media.js              主持端背景下載排程與重試
 src/views.js、graphics.js  投影與手機畫面、方塊、繪圖、馬賽克
 src/index.html、style.css  網站入口與響應式排版
 prototypes/v2/            主圖、共用舞台樣式與 17 幕離線樣機
@@ -141,6 +142,7 @@ python3 -c 'import http.server as h, functools; h.ThreadingHTTPServer.request_qu
 export CHANNEL=chromium BASE_URL=http://127.0.0.1:4248/
 node tests/layout.mjs --party
 node tests/rules.mjs "$BASE_URL"
+node tests/lobby-assets.mjs
 node tests/party-night.mjs 2 --real
 node tests/party-night.mjs 8
 node tests/party-night.mjs 40

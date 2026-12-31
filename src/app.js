@@ -273,7 +273,7 @@ function hostRules() {
       ? (scenes[upcoming?.scene]?.chapter ?? upcoming?.kind)
       : null
   showRules(kind === 'board' ? 'board' : next === 'relay' ? 'paint' : (next ?? kind),
-    null, playing, game ? game.scoringVersion || 1 : 6, kind === 'board' ? titles[next] : null)
+    null, playing, game ? game.scoringVersion || 1 : 7, kind === 'board' ? titles[next === 'relay' ? 'paint' : next] : null, game?.r.midway)
 }
 // The bar keeps one large action. Everything the audience does not need sits in the options menu.
 const primary = (id, zh, { quiet = false, disabled = false } = {}) =>
@@ -380,7 +380,7 @@ function lobby() {
       left: '<span>' + (n < 2 ? '至少 2 人才能開始' : n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
         (extra.length ? '　✓ 已載入私人題 ' + extra.length + ' 題' : '') + '</span>',
       main: primary('start', '開始遊戲', { disabled: n < 2 || loading }),
-      note: '同分頁可重整',
+      note: '全程約 70–90 分鐘 · 同分頁可重整',
       menu:
         button('backup', roomKey === saves.tab ? '本機備份：關' : '本機備份：開 ✓') +
         button('pack', '私人題包 ' + extra.length) +
@@ -1177,7 +1177,7 @@ function frame(inner, entrance = false) {
     '</aside>'
   click('rules', () => {
     const kind = state?.scoringVersion >= 6 && state.scene === 'podium' ? 'end' : state?.nextChapter ? 'board' : scenes[state?.scene]?.chapter ?? state?.kind
-    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 6, titles[state?.nextChapter])
+    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 7, titles[state?.nextChapter], state?.midway)
   })
   click('language', setLang)
 }
@@ -1708,13 +1708,16 @@ function tick() {
     const left = time(game),
       ms = game.duration - left,
       locking = game.r.kind === 'art' && !(game.scoringVersion >= 3)
-    if ($('#elapsed'))
+    if (menuOpen && $('#elapsed')) {
+      const timed = game.scoringVersion >= 7
+      const seconds = remainingSeconds(game, pickSize, drop, page) - (timed && auto ? auto.elapsed / 1000 : 0)
       $('#elapsed').textContent =
         '已用 ' +
         Math.floor((now - startAt) / 60000) +
         ' 分 · 餘約 ' +
-        Math.ceil(remainingSeconds(game, pickSize, drop) / 60) +
-        ' 分（不含講解）'
+        Math.max(0, Math.ceil(seconds / 60)) +
+        (timed ? ' 分（含講解與回放）' : ' 分（不含講解）')
+    }
     if ($('#stage time')) {
       const seconds = locking && left > 5000 ? left - 5000 : left
       $('#stage time').classList.toggle('urgent', game.phase === 'play' && seconds <= 5000)

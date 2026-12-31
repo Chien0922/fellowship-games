@@ -1,4 +1,5 @@
 import { chapterFor, sceneValue } from './party.js'
+import { scorePages } from './conductor.js'
 import { cinema } from './cinema.js'
 import { scenes } from './story.js'
 import { cards as cardText, shortCards, scriptureLinks } from './deck.js'
@@ -494,7 +495,7 @@ function moves(s, page) {
     climb.top > 0
       ? [0, 1].map((i) => [call(climb)[0] + ' 往上衝 ' + climb.top + ' 名！', call(climb)[1] + ' up ' + climb.top + '!'][i])
       : haul.top > 0
-        ? [call(haul)[0] + ' 這關拿最多，+' + haul.top, call(haul)[1] + ' scored the most, +' + haul.top]
+        ? [call(haul)[0] + ' 進帳最多，+' + haul.top, call(haul)[1] + ' scored the most, +' + haul.top]
         : ['名次沒有變動。', 'No change this time.']
   const old = [...s.players].sort((a, b) => (a.was?.[0] ?? 99) - (b.was?.[0] ?? 99))
   return (
@@ -756,7 +757,7 @@ export function board(s, page = 0) {
     mark +
     '<span>' +
     (chapter(s) ? chapter(s) + ' · ' : '') + titles[k][0] +
-    (s.nextChapter ? ' · 下一關 ' + titles[s.nextChapter][0] : '') +
+    (s.nextChapter ? (s.midway ? ' · 繼續 ' : ' · 下一關 ') + titles[s.nextChapter][0] : '') +
     '</span><b>' +
     (s.brief && (!s.worth || s.explain) ? '玩法說明' : s.round || '') +
     (s.worth && !s.explain ? '<span class="worth">' + (s.currentValue ?? s.worth) + ' 分</span>' : '') +
@@ -852,7 +853,7 @@ export function stageGraphics(s, ms, page) {
 }
 export function pageCount(s) {
   if (s.chains) return s.chains.length
-  if (s.kind === 'board' || rankKinds.includes(s.kind)) return Math.ceil(s.players.length / 10)
+  if (s.kind === 'board' || rankKinds.includes(s.kind)) return scorePages(s.players.length)
   return 1
 }
 // One short question per choice. The rules were already explained on the projector.
@@ -1079,7 +1080,8 @@ export function mobile(s, lang, d) {
         )) +
         (s.scoringVersion >= 5 ? '' : text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus]))
     if (s.nextChapter)
-      content += text(['下一關 · ' + titles[s.nextChapter][0], 'Up next · ' + titles[s.nextChapter][1]])
+      content += text([(s.midway ? '繼續' : '下一關') + ' · ' + titles[s.nextChapter][0],
+        (s.midway ? 'Continue' : 'Up next') + ' · ' + titles[s.nextChapter][1]])
     const me = s.players.find((p) => p.id === profile.id)
     if (!f && me)
       content += '<div class="earned place"><strong>' + Number(me.rank) + '</strong><span>' +

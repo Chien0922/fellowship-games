@@ -1,6 +1,9 @@
 import clips from './audio/zh.json' with { type: 'json' }
 import { announcement, cubeTotal, fallbackLine } from './commentary.js'
 
+export const readAloud = ['cube','side','first','port','bible','art','paint','guess']
+export const scorePages = n => Math.ceil(n / 10)
+
 // The projector alone runs the show. Only published stage changes travel to phones.
 export function timeline(s, round, page, count) {
   if (!(s.scoringVersion >= 6) || s.phase === 'end' || (s.phase === 'play' && !s.brief)) return
@@ -20,9 +23,40 @@ export function timeline(s, round, page, count) {
   if (!s.void && page === 0) add(announcement(round, mode), s.options && s.phase === 'result' ? 1.2 : .2)
   if (mode === 'result') {
     if (s.kind === 'rank') ms = action === 'next' ? 15000 : 6000
-    if (s.kind === 'teams') ms = Math.max(ms, 15000)
+    if (s.kind === 'teams') ms = Math.max(ms, s.scoringVersion >= 7 && s.teams.length > 1 ? 75000 : 15000)
     if (s.kind === 'guess') ms = Math.max(ms, 7000)
     if (s.kind === 'cube' && !s.void) add(cubeTotal(round.key), 1.6 + Math.max(...round.heights))
   }
   return { key, action, ms, voice }
+}
+
+// Reuse the projector's real clip lengths and page timers. The game clock
+// already accounts for answering, drafting, the opening and the podium.
+export function presentationSeconds(g, future, players, teams, page, briefed) {
+  const seen = new Set(g.plan.slice(0, g.pos).map(r => r.kind))
+  const rounds = [g.r, ...future]
+  if (!g.teams.length && teams.length > 1) rounds.push({ kind: 'draft' })
+  if (!g.teams.length || g.r.kind === 'draft') rounds.push({ kind: 'teams' })
+  let ms = 0
+  for (const r of rounds) {
+    const { kind } = r
+    if (kind === 'scene' || kind === 'end') continue
+    const now = r === g.r
+    function add(phase, count = 1) {
+      const brief = phase === 'explain' || phase === 'read'
+      const state = { scoringVersion: g.scoringVersion, kind, teams, options: r.options,
+        phase: brief ? 'play' : phase, brief, explain: phase === 'explain', void: r.void }
+      for (let i = now && phase === 'result' ? page : 0; i < count; i++)
+        ms += timeline(state, r, i, count).ms
+    }
+    if (now ? g.explain : kind === 'draft' || (briefed.includes(kind) && !seen.has(kind))) add('explain')
+    seen.add(kind)
+    if (readAloud.includes(kind) && (!now || g.brief)) add('read')
+    if (now && g.phase === 'retry') add('retry')
+    if (['draft','paint','first'].includes(kind)) continue
+    if (r.seconds && kind !== 'intro' && (!now || g.phase !== 'result')) add('sealed')
+    const count = kind === 'guess' ? teams.length : ['rank','board'].includes(kind) ? scorePages(players) : 1
+    add('result', count)
+  }
+  return ms / 1000
 }

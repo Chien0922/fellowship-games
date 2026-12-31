@@ -366,7 +366,7 @@ export function drawHans(row) {
   return { ...row, options, key: options.indexOf(row.options[0]) }
 }
 
-export function roundDeck(extra) {
+export function roundDeck(extra, extended = false) {
   const [age, twins, silent, testament, wedding] = sides()
   const [prison, ...old] = scripture()
   const mixedPool = mixed()
@@ -391,6 +391,8 @@ export function roundDeck(extra) {
   // Different clues on different phones. Two stories rotate through this slot.
   const usePrison = Math.random() < 0.5
   excluded.add(usePrison ? 7 : 46)
+  // The full team set includes both clue stories. Keep their answers out of the solo round.
+  if (extended) for (const id of [1, 3, 4, 6, 7, 8, 17, 23, 28, 40, 46, 48, 53]) excluded.add(id)
   const brook = {
     ...drawHans(hans.find((row) => row.id === 46)),
     q: ['交換線索，哪種鳥送來食物？', 'Share your clues. Which birds delivered food?'],
@@ -444,6 +446,10 @@ export function roundDeck(extra) {
         )
       : silent
   const side = shuffle([verse, ...comparisons, take(true), take(true)])
+  if (extended) {
+    const more = [take(true), take(false), take(true), take(false), take(true), take(false), take(false)]
+    return { side: shuffle([...side.slice(extra.length), ...extra, ...more]) }
+  }
   const bible = [usePrison ? prison : brook, classic, take(false), take(true)]
   const other = alternates()
   const general = shuffle(mixedPool.filter((q) => !q.ref).map((q, i) => (Math.random() < 0.5 ? q : other[i])))

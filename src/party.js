@@ -34,6 +34,9 @@ export const chapterFor = kind => chapters.find(([kinds]) => kinds.includes(kind
 export const nouns = [
   ['方舟|ark|挪亞方舟|諾亞方舟|noah’s ark|noahs ark','彩虹|rainbow','綿羊|sheep|羊','獅子|lion','葡萄|grapes|grape','駱駝|camel','橄欖樹|olive tree','鴿子|dove|鴿|pigeon','魚網|fishing net|漁網|net','王冠|crown|皇冠','石版|tablets|石板|stone tablets','號角|horn|角號|trumpet'],
   ['雨傘|umbrella|傘','長頸鹿|giraffe','珍珠奶茶|bubble tea|珍奶|波霸奶茶|boba|milk tea','冰淇淋|ice cream|冰激凌|霜淇淋','紅綠燈|traffic light|交通號誌|traffic lights','腳踏車|bicycle|單車|自行車|bike','直升機|helicopter|直昇機','西瓜|watermelon','消防車|fire engine|fire truck','向日葵|sunflower|太陽花','摩天輪|Ferris wheel','電風扇|fan|風扇|electric fan'],
+  ['太陽眼鏡|sunglasses|墨鏡','鬧鐘|alarm clock','望遠鏡|telescope|binoculars','手電筒|flashlight|torch','背包|backpack|書包|後背包','牙刷|toothbrush','安全帽|helmet','剪刀|scissors','鑰匙|key','吉他|guitar','手錶|watch|腕錶','相機|camera|照相機'],
+  ['章魚|octopus','蝸牛|snail','蝴蝶|butterfly','袋鼠|kangaroo','大象|elephant|象','企鵝|penguin','烏龜|turtle|tortoise|海龜','螃蟹|crab','恐龍|dinosaur','蜜蜂|bee','兔子|rabbit|兔|bunny','鯨魚|whale|鯨'],
+  ['漢堡|hamburger|burger|漢堡包','甜甜圈|donut|doughnut','鳳梨|pineapple|菠蘿','玉米|corn|玉米棒','披薩|pizza|比薩','蛋糕|cake|生日蛋糕','草莓|strawberry','香蕉|banana','蘑菇|mushroom|香菇','蘋果|apple','胡蘿蔔|carrot|紅蘿蔔','荷包蛋|fried egg|煎蛋'],
 ].map(group => group.map(pair))
 const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[\s’'\-]/gu, '')
 export const matches = (word, answer) => typeof answer === 'string' && word.some(s => normalize(s) === normalize(answer))
@@ -86,7 +89,11 @@ export function assignValues(plan, only) {
   for (const kind of ['cube','side','port','bible','art','guess']) {
     if (only && only !== kind) continue
     const rounds = plan.filter(r => (r.kind === 'relay' ? 'guess' : r.kind) === kind && !r.void)
-    const weights = shuffle(({ 1:[100], 2:[45,55], 3:[28,33,39], 4:[18,22,28,32], 5:[14,17,20,23,26] })[rounds.length] ?? [])
+    const n = rounds.length
+    // Give each question a distinct integer, then split the remaining points evenly.
+    const spare = 100 - n * (n - 1) / 2
+    const weights = shuffle(({ 1:[100], 2:[45,55], 3:[28,33,39], 4:[18,22,28,32], 5:[14,17,20,23,26] })[n]
+      ?? rounds.map((_, i) => i + Math.floor((spare + i) / n)))
     rounds.forEach((r, i) => {
       r.worth = weights[i]
       if (kind === 'port') {

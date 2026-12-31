@@ -320,12 +320,12 @@ const shortChapters = ['intro', 'pact', 'cube', 'side', 'first', 'rank', 'bible'
   return [kinds, title, ...(quickRules[key] ?? lines)]
 })
 
-export function showRules(kind, lang, paused, version = 5, nextTitle) {
+export function showRules(kind, lang, paused, version = 5, nextTitle, midway) {
   const chapters = version >= 6 ? [...partyChapters] : version >= 5 ? [...shortChapters] : [...fullChapters]
   if (kind === 'board' && nextTitle) chapters.unshift([
     ['board'], ['目前個人排名', 'Current standings'],
-    ['按個人累計分數排名，同分並列。這一頁不用作答。', 'Ranked by total solo points. Ties share a rank. No action needed.'],
-    ['下一關 · ' + nextTitle[0], 'Up next · ' + nextTitle[1]],
+    ['按個人累計分數排名，同分並列。這一頁不用作答。', 'Ranked by total points. Ties share a rank. No action needed.'],
+    [(midway ? '繼續' : '下一關') + ' · ' + nextTitle[0], (midway ? 'Continue' : 'Up next') + ' · ' + nextTitle[1]],
   ])
   const legacy = version === 1
   const dialog = document.createElement('dialog')

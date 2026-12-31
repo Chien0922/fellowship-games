@@ -1,4 +1,5 @@
 import { assignValues, matches, nouns, puzzles, stills, stageOf, clueValue, sceneValue } from './party.js'
+import { presentationSeconds, readAloud } from './conductor.js'
 import { lengths, winners } from './story.js'
 import { shuffle, validDrawing } from './game.js'
 import { roundDeck, paintings, words, cards, refs } from './deck.js'
@@ -58,10 +59,9 @@ export function addLatePlayer(g, p) {
   g.players.push(p)
   return null
 }
-// New rooms use the shorter running order. Saved rooms resume the plan in their snapshot.
-// Retain v5 creation for replaying the original fixtures and saved rooms.
+// Saved rooms resume the plan and relay timing in their snapshot.
 export function createParty(players, extra = [], clock = () => performance.now()) {
-  return create(players, extra, clock, 6)
+  return create(players, extra, clock, 7)
 }
 
 export function createNight(players, extra = [], clock = () => performance.now()) {
@@ -76,23 +76,29 @@ export function create(players, extra = [], clock = () => performance.now(), sco
   }
   const show = (scene) => add(scene === 'intro' ? 'intro' : 'scene', lengths[scene], { scene })
   const party = scoringVersion >= 6
+  const extended = scoringVersion >= 7
   if (party) add('intro', 12, { scene: 'intro' })
   else show('intro')
   const short = scoringVersion >= 5
-  const deck = roundDeck(extra)
+  const deck = roundDeck(extra, extended)
   // The film's first card asks what you see, so the cubes open the contest and the quiz follows.
   if (!party) {
     add(short ? 'pact' : 'mission', 30)
     show('solo')
   }
-  ;[20, 25, 30, 30].forEach((sec, i) => {
+  const cubeTimes = extended ? [20, 25, 30, 35, 40, 45, 45, 50, 50, 55] : [20, 25, 30, 30]
+  cubeTimes.forEach((sec, i) => {
     const side = i < 2 ? 3 : 4
-    const heights = range(side ** 2).map(() => Math.floor(Math.random() * (2 + i)) + (i < 2 ? 1 : 0))
-    heights[Math.floor(heights.length / 2)] = i + 2
+    // Keep every model within five layers and the voiced totals (up to 65).
+    const height = Math.min(5, i + 2)
+    const floor = i < 2 || i >= 6 ? 1 : 0
+    const max = Math.min(4, height - (i < 2 ? 0 : 1))
+    const heights = range(side ** 2).map(() => floor + Math.floor(Math.random() * (max - floor + 1)))
+    heights[Math.floor(heights.length / 2)] = height
     add('cube', sec, { heights, key: sum(heights), hide: !party && i === 3 })
   })
   if (short) add('board', 0)
-  deck.side.forEach((q, i) => add('side', short && i === 0 ? 30 : 20, q))
+  deck.side.forEach((q, i) => add('side', extended || (short && i === 0) ? 30 : 20, q))
   if (short) add('board', 0)
   for (let i = 0; !short && i < 4; i++) {
     const grid = shuffle(range(12)).slice(0, 9)
@@ -110,20 +116,27 @@ export function create(players, extra = [], clock = () => performance.now(), sco
     })
   }
   // Harbor values are final points. The last round pays double, 100 at most in total.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < (extended ? 10 : 4); i++) {
     const double = !party && i === 3
     const pays = [20, 15, 10, 8, 4].map((n) => (double ? n * 2 : n))
-    add('first', 15, { pays, double })
-    add('port', 25, { pays, double })
+    add('first', extended ? 20 : 15, { pays, double })
+    add('port', extended ? 45 : 25, { pays, double })
   }
   if (!party) show('draft')
   add('rank', 0)
   if (party) {
-    for (const q of shuffle(puzzles()).slice(0, 4)) add('bible', 25, q)
+    for (const q of shuffle(puzzles()).slice(0, extended ? 8 : 4)) add('bible', extended ? 30 : 25, q)
     add('board', 0)
-    for (const q of shuffle(stills()).slice(0, 4)) add('art', 20, q)
+    for (const q of shuffle(stills()).slice(0, extended ? 10 : 4)) add('art', extended ? 25 : 20, q)
     add('board', 0)
-    for (let batch = 0; batch < 2; batch++) add('relay', 0, { batch })
+    if (extended) {
+      for (const kind of ['cube', 'side', 'port', 'bible', 'art']) {
+        const rounds = plan.filter(r => r.kind === kind)
+        const midway = rounds[Math.ceil(rounds.length / 2) - 1]
+        plan.splice(plan.indexOf(midway) + 1, 0, { kind: 'board', seconds: 0, midway: true })
+      }
+    }
+    for (let batch = 0; batch < (extended ? relayCount(players.length) : 2); batch++) add('relay', 0, { batch })
     add('scene', 20, { scene: 'podium' })
     assignValues(plan)
   } else {
@@ -152,6 +165,7 @@ export function create(players, extra = [], clock = () => performance.now(), sco
   // v0.4.0 and v0.5.0 are 3.
   const g = {
     scoringVersion,
+    ...(extended ? { wordDeck: shuffle(nouns.flat()) } : {}),
     players,
     teams: [],
     plan,
@@ -184,6 +198,8 @@ function relayLine(t, ids, count) {
   }
   return line
 }
+// Give a short table the same 24 active relay turns as six four-person relays.
+const relayCount = n => 24 / Math.max(2, Math.min(n, 4))
 function paintPlan(g, batch, skipShort) {
   const sizes = g.teams.map((t) => online(g, t).length)
   const count = Math.min(4, ...sizes.filter((n) => !skipShort || n >= 2))
@@ -191,31 +207,35 @@ function paintPlan(g, batch, skipShort) {
   for (const t of g.teams) {
     const ids = online(g, t)
     t.skipped = ids.length < 2
-    t.line = t.skipped ? [] : relayLine(t, ids, count)
+    const offset = batch % Math.max(1, ids.length)
+    t.line = t.skipped ? [] : g.scoringVersion >= 7
+      ? ids.slice(offset).concat(ids.slice(0, offset)).slice(0, count)
+      : relayLine(t, ids, count)
     if (batch === 0) t.firstRelaySenders = []
     t.substitutes = new Map()
     t.images = []
     t.artists = []
     if (g.scoringVersion >= 6) {
-      t.word = random(nouns[batch])
+      t.word = g.wordDeck ? g.wordDeck[batch * g.teams.length + t.id] : random(nouns[batch])
       continue
     }
     t.word = random(words[batch])
     t.options = shuffle([t.word, ...shuffle(words[batch].filter((v) => v !== t.word)).slice(0, 3)])
   }
-  const stages = relayRounds(batch, count)
+  const stages = relayRounds(g, batch, count)
   if (g.scoringVersion >= 6) {
-    for (const stage of stages) stage.worth = g.plan[g.pos].worth
-    stages.at(-1).seconds = 30
+    for (const stage of stages) if (stage.kind !== 'board') stage.worth = g.plan[g.pos].worth
   }
   return stages
 }
 // Relays still to come are placeholders. Together with the finished ones they share the chapter's 100 points.
 const turns = (g) => g.plan.filter((r) => r.kind === 'relay' || r.kind === 'guess').length
-function relayRounds(batch, count) {
-  const plan = [{ kind: 'paint', seconds: 45, leg: 0, batch }]
-  for (let i = 1; i < count - 1; i++) plan.push({ kind: 'paint', seconds: 41, leg: i, batch })
-  plan.push({ kind: 'guess', seconds: 20, leg: count - 1, batch })
+function relayRounds(g, batch, count, batches = turns(g)) {
+  const extended = g.scoringVersion >= 7
+  const plan = [{ kind: 'paint', seconds: extended ? 60 : 45, leg: 0, batch }]
+  for (let i = 1; i < count - 1; i++) plan.push({ kind: 'paint', seconds: extended ? 56 : 41, leg: i, batch })
+  plan.push({ kind: 'guess', seconds: extended ? 40 : g.scoringVersion >= 6 ? 30 : 20, leg: count - 1, batch })
+  if (extended && batch % 2 === 1 && batch + 1 < batches) plan.push({ kind: 'board', seconds: 0, midway: true })
   return plan
 }
 const current = (g) => g.scoringVersion >= 3
@@ -288,7 +308,7 @@ function begin(g, r) {
   g.brief = needsBrief(g, r) || (r.kind === 'draft' && g.scoringVersion >= 5 && g.turn === 0)
   if (g.scoringVersion >= 6) {
     g.explain = g.brief
-    g.brief ||= ['cube','side','first','port','bible','art','paint','guess'].includes(r.kind)
+    g.brief ||= readAloud.includes(r.kind)
   }
   if (g.brief) g.paused = g.duration
   g.answers = new Map()
@@ -336,7 +356,7 @@ export function nextIndex(g) {
   const skip = g.phase === 'result' && g.plan[at]?.kind === 'offer' && !g.teams.some((t) => t.canDraw)
   return skip ? at + 1 : at
 }
-export function remainingSeconds(g, k, drop = false) {
+export function remainingSeconds(g, k, drop = false, page = 0) {
   const players = g.r.kind === 'rank' && drop ? active(g) : members(g)
   const n = players.length
   let seconds = g.phase === 'play' ? time(g) / 1000 : 0
@@ -350,18 +370,22 @@ export function remainingSeconds(g, k, drop = false) {
     seconds += (free - Number(g.phase !== 'result')) * pickSeconds
   }
   const future = g.plan.slice(nextIndex(g))
-  seconds += sum(future.map((r) => r.seconds))
   // Unopened relays are zero-second placeholders. Expanded legs already have their own times.
   const relays = future.filter((r) => r.kind === 'relay')
   if (relays.length) {
     const counts = g.teams.length && g.r.kind !== 'draft' ? g.teams.map((t) => online(g, t).length) : [n]
     const available = counts.filter((count) => count >= 2)
     if (available.length) {
-      const legs = relayRounds(relays[0].batch, Math.min(4, ...available))
-      seconds += relays.length * sum(legs.map((leg) => leg.seconds))
+      const count = Math.min(4, ...available)
+      const batches = g.scoringVersion >= 7 && !g.teams.length ? relayCount(n) : turns(g)
+      const pending = range(batches - relays[0].batch).flatMap(i => relayRounds(g, relays[0].batch + i, count, batches))
+      future.splice(future.indexOf(relays[0]), relays.length, ...pending)
     }
   }
-  return seconds
+  if (g.scoringVersion >= 7) {
+    seconds += presentationSeconds(g, future, n, g.teams.length ? g.teams : range(k), page, briefed)
+  }
+  return seconds + sum(future.map(r => r.seconds))
 }
 export function advance(g, k, drop = false, skipShort = false) {
   if (g.phase && g.phase !== 'result') return false
@@ -369,6 +393,12 @@ export function advance(g, k, drop = false, skipShort = false) {
     const players = drop ? active(g) : members(g)
     if (players.length < 2 || !sizes(players.length).includes(k)) return false
     if (drop) for (const p of g.players) if (!p.online) p.left = true
+    // Late entries and confirmed exclusions can change the size of a trial room.
+    if (g.scoringVersion >= 7 && relayCount(players.length) !== turns(g)) {
+      const relays = range(relayCount(players.length)).map(batch => ({ kind: 'relay', seconds: 0, batch }))
+      g.plan.splice(g.plan.findIndex(r => r.kind === 'relay'), turns(g), ...relays)
+      assignValues(g.plan, 'guess')
+    }
     captains(g, k)
   }
   if (g.r?.kind === 'rank' || g.r?.kind === 'draft') {
@@ -417,7 +447,7 @@ export function trimTarget(g) {
     const first = g.plan.findIndex((r) => r.kind === 'relay')
     const count = g.plan.filter((r) => r.kind === 'relay').length
     if (g.scoringVersion < 5 || count < 2 || g.plan.some((r) => r.kind === 'guess')) return null
-    return { kind: 'paint', index: first + 1, count, paired: false }
+    return { kind: 'paint', index: first + count - 1, count, paired: false }
   }
   if (!['cube', 'side', 'watch', 'first', 'bible', 'art', 'mix'].includes(next)) return null
   const kind = { watch: 'memory', first: 'port' }[next] ?? next
@@ -443,7 +473,9 @@ export function trimRound(g) {
   const target = trimTarget(g)
   if (!target) return false
   const { index, paired } = target
-  g.plan.splice(index - Number(paired), paired ? 2 : 1)
+  const start = index - Number(paired)
+  g.plan.splice(start, paired ? 2 : 1)
+  if (g.plan[start - 1]?.midway) g.plan.splice(start - 1, 1)
   if (g.scoringVersion >= 6) assignValues(g.plan, target.kind === 'paint' ? 'guess' : target.kind)
   return true
 }
@@ -901,6 +933,7 @@ export function screen(g, id = null, saveReserve) {
   if (k === 'board') {
     const next = g.plan[nextIndex(g)]?.kind
     out.nextChapter = next === 'relay' ? 'paint' : next
+    if (r.midway) out.midway = true
   }
   if (k === 'scene' || k === 'board') out.round = ''
   if (host && r.scene === 'podium') {

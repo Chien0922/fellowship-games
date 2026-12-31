@@ -77,6 +77,14 @@ try {
   assert.equal(await host.evaluate(()=>JSON.stringify(sessionStorage).includes('data:image/jpeg')),false)
   await host.click('#start')
   console.log('seats',n)
+  await host.click('#options')
+  await host.waitForFunction(() => document.querySelector('#elapsed')?.textContent.includes('含講解與回放'))
+  const estimate = await host.innerText('#elapsed')
+  console.log('host',estimate)
+  const minutes = Number(estimate.match(/餘約 (\d+) 分/)[1])
+  assert.ok(minutes >= 70 && minutes <= 90)
+  await snap(host,'duration')
+  await host.click('#options')
   if (real) {
     await rest(1400)
     await snap(host,'opening')
@@ -109,7 +117,7 @@ async function fullGame(host) {
   const seen = new Set(), steps = []
   let sent = 0, rises = 0, savedDrawing = false
   const stage = () => host.evaluate(()=>({...document.querySelector('#stage').dataset}))
-  for (let i=0;i<225;i++) {
+  for (let i=0;i<460;i++) {
     const h=await stage()
     const tag = h.kind + '-' + (h.explain==='true' ? 'explain' : h.brief==='true' ? 'read' : h.phase)
     if (problems.length) throw Error(problems[0])
@@ -210,7 +218,7 @@ async function fullGame(host) {
         const remaining = await active[0].locator('#player time').innerText()
         // Work on a real phone countdown for the auto-save gesture, to exercise heartbeats.
         assert.ok(Number(remaining)>0)
-        await active[0].waitForSelector('#submit',{state:'detached',timeout:50000})
+        await active[0].waitForSelector('#submit',{state:'detached',timeout:65000})
         savedDrawing = true
       }
       sent+=active.length
@@ -227,7 +235,7 @@ async function fullGame(host) {
     // Never apply the next clock jump to an already-open question.
     const latest = await stage()
     if (['seq','phase','page','brief','explain'].some(k=>latest[k]!==h[k])) continue
-    const jump = h.phase==='play' && h.brief==='false' ? 65000 : 35000
+    const jump = h.kind==='teams' ? 80000 : h.phase==='play' && h.brief==='false' ? 65000 : 35000
     await host.clock.fastForward(jump)
     await rest(100)
     const after = await stage()
@@ -245,11 +253,12 @@ async function fullGame(host) {
     await p.waitForSelector('#keep')
     return p.evaluate(()=>Array.from(document.querySelectorAll('.ranks b'),x=>x.textContent))
   }))
-  for (const [name,expected] of Object.entries({cube:4,side:5,first:4,port:4,bible:4,art:4,guess:2})) {
+  const relays = n===2 ? 12 : n===3 ? 8 : 6
+  for (const [name,expected] of Object.entries({cube:10,side:12,first:10,port:10,bible:8,art:10,paint:24-relays,guess:relays})) {
     assert.equal(steps.filter(([tag])=>tag===name+'-play').length, expected, name)
   }
-  if (n===8) assert.equal(sent,174)
-  if (n===40) assert.equal(sent,840)
+  const teams = sizes(n)[0]
+  assert.equal(sent,42*n + (teams>1 ? n-teams : 0) + 42*teams)
   const scores=await host.evaluate(()=>JSON.parse(sessionStorage.getItem('chosen-night-host-v1')).players
     .map(p=>p.score).sort((a,b)=>b-a).map(String))
   assert.deepEqual(final[0],scores)

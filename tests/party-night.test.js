@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createParty, createNight, advance, time, openChoices, pause, receive, reveal, screen, seal, trimRound, retryPaint } from '../src/engine.js'
+import { create, createParty, createNight, advance, time, openChoices, pause, receive, reveal, screen, seal, trimRound, retryPaint, remainingSeconds, addLatePlayer } from '../src/engine.js'
 import { sizes } from '../src/draft.js'
 import { encodeRoom, decodeRoom } from '../src/room.js'
 import { timeline } from '../src/conductor.js'
 import { announcement, script, fallbackLine } from '../src/commentary.js'
 import { nouns, matches, puzzles, stills, sceneBank } from '../src/party.js'
-import { mobile, board } from '../src/views.js'
-import { sides, drawHans } from '../src/deck.js'
+import { mobile, board, pageCount } from '../src/views.js'
+import { sides, drawHans, privatePack } from '../src/deck.js'
 import { hans } from '../src/hans.js'
 import clips from '../src/audio/zh.json' with { type: 'json' }
 
@@ -55,7 +55,17 @@ test('六關各一百分，題值洗牌後固定，重連、舊房、縮題不�
   assert.equal(time(restored),12000)
   assert.equal(time(restore(room(2,createNight))),25000)
   close(g)
-  assert.ok(trimRound(g))
+  for (let count=9;count>=3;count--) {
+    const before=remainingSeconds(g)
+    assert.ok(trimRound(g))
+    assert.ok(remainingSeconds(g)<before)
+    const cubes=g.plan.filter(r=>r.kind==='cube')
+    assert.equal(cubes.length,count)
+    assert.equal(cubes.reduce((s,r)=>s+r.worth,0),100)
+    assert.equal(new Set(cubes.map(r=>r.worth)).size,count)
+  }
+  assert.equal(trimRound(g),false)
+  assert.ok(!g.plan.some((r,i)=>r.kind==='board' && g.plan[i+1]?.kind==='board'))
   assert.deepEqual(g.plan.filter(r=>r.kind==='cube').map(r=>r.worth).sort(),[28,33,39])
   assert.ok(advance(g))
   assert.equal(screen(g).explain,true)
@@ -142,14 +152,134 @@ test('完整八人場，內建讀題與解說都有語音，總分最高 600，�
     }
     assert.ok(advance(g,2))
   }
-  assert.equal(paints,6)
-  assert.equal(guesses,2)
+  assert.equal(paints,18)
+  assert.equal(guesses,6)
   assert.equal(chosen.score,600)
   const end=screen(g,0)
   assert.equal(end.final.chapters.length,6)
   assert.equal(end.final.rank,1)
   assert.doesNotMatch(mobile(end,false,{selection:[]}),/押分|密約|抽卡/)
   assert.equal(timeline(screen(g),g.r,0,1),undefined)
+})
+
+test('2–40 人每種合法隊數皆排在 70–90 分鐘，六關配分完整，同場名詞不重複',()=>{
+  for (let n=2;n<=40;n++) {
+    const g=room(n)
+    for(const k of sizes(n)) {
+      const minutes=remainingSeconds(g,k)/60
+      const instantPicks=minutes-(k===1 ? 0 : 8*(n-k)/60)
+      assert.ok(instantPicks>=70 && minutes<=90, n+' 人 '+k+' 隊 '+minutes)
+    }
+    for(const [kind,count] of Object.entries({cube:10,side:12,first:10,port:10,bible:8,art:10,relay:n===2?12:n===3?8:6})) {
+      const rows=g.plan.filter(r=>r.kind===kind)
+      assert.equal(rows.length,count)
+      assert.equal(rows.reduce((sum,r)=>sum+r.worth,0),100)
+      assert.ok(rows.every(r=>Number.isInteger(r.worth)&&r.worth>0))
+      if(kind==='side') assert.equal(new Set(rows.map(r=>r.q[0])).size,count)
+      if(kind==='bible') assert.equal(new Set(rows.map(r=>r.clues[0][0])).size,count)
+      if(kind==='art') assert.equal(new Set(rows.map(r=>r.id)).size,count)
+      if(kind==='cube') assert.ok(rows.every(r=>r.key<=65 && !r.hide && Math.max(...r.heights)<=5))
+    }
+    assert.equal(new Set(g.wordDeck.map(word=>word[0])).size,60)
+    assert.equal(g.plan.filter(r=>r.kind==='side' && r.id).length,9)
+  }
+})
+
+test('按投影實際順序逐頁累計，開局、每次換題與回放估時均算到頒獎結束',()=>{
+  for(const [n,k] of [[2,1],[3,1],[8,2],[30,6],[40,10]]) {
+    const g=room(n)
+    const expected=remainingSeconds(g,k)
+    let elapsed=0
+    const check=(page=0)=>assert.ok(Math.abs(elapsed+remainingSeconds(g,k,false,page)-expected)<.001,
+      [n,k,g.seq,g.r.kind,g.phase,page].join('/'))
+    const slides=()=>{
+      const state=screen(g), count=pageCount(state)
+      for(let page=0;page<count;page++) {
+        check(page)
+        elapsed+=timeline(state,g.r,page,count).ms/1000
+      }
+    }
+    const prompts=new Set(), artists=new Set(), guessers=new Set()
+    while(g.phase!=='end') {
+      const r=g.r
+      while(g.brief) { slides(); assert.ok(openChoices(g)) }
+      if(g.phase==='play') {
+        check()
+        elapsed+=time(g)/1000
+        if (r.kind==='paint') {
+          if(r.leg) g.deadline-=6100
+          for(const p of seats(g)) {
+            if(!r.leg) {
+              const noun=screen(g,p.id).prompt[0]
+              assert.ok(!prompts.has(noun))
+              prompts.add(noun)
+              artists.add(p.id)
+            }
+            assert.equal(submit(g,p,strokes),null)
+          }
+        }
+        if (r.kind==='guess') for(const p of seats(g)) guessers.add(p.id)
+        assert.ok(seal(g))
+        if(!['intro','scene','first','draft','paint'].includes(r.kind)) slides()
+        assert.ok(reveal(g))
+      }
+      if(!['scene','first','draft','paint'].includes(r.kind)) slides()
+      assert.ok(advance(g,k))
+    }
+    assert.equal(artists.size,n)
+    assert.equal(guessers.size,n)
+    assert.equal(remainingSeconds(g,k),0)
+    check()
+  }
+})
+
+test('分隊時按實到人數決定傳畫輪次，縮題保留連續棒次，舊房保留原賽程',()=>{
+  const g=room(2)
+  for (const name of ['阿三','阿四']) assert.equal(addLatePlayer(g,{name,online:true,gender:'f'}),null)
+  go(g,'rank')
+  assert.ok(advance(g,1))
+  assert.equal(g.plan.filter(r=>r.kind==='relay').length,6)
+  go(g,'art')
+  while(g.r.kind==='art') { start(g); close(g); assert.ok(advance(g)) }
+  // The first board is halfway through the scenes.
+  assert.ok(advance(g))
+  while(g.r.kind==='art') { start(g); close(g); assert.ok(advance(g)) }
+  assert.ok(trimRound(g))
+  assert.ok(trimRound(g))
+  const saved=restore(g)
+  const relays=saved.plan.filter(r=>r.kind==='relay')
+  assert.deepEqual(relays.map(r=>r.batch),[0,1,2,3])
+  assert.equal(relays.reduce((sum,r)=>sum+r.worth,0),100)
+  assert.equal(remainingSeconds(saved),remainingSeconds(g))
+  assert.deepEqual(saved.wordDeck,g.wordDeck)
+  const old=restore(room(8,(players,extra,clock)=>create(players,extra,clock,6)))
+  assert.equal(old.plan.filter(r=>r.kind==='relay').length,2)
+  assert.equal(old.plan.filter(r=>r.kind==='side').length,5)
+  assert.ok(pause(old))
+  go(old,'paint')
+  assert.deepEqual(old.plan.slice(old.pos,old.pos+4).map(r=>r.seconds),[45,41,41,30])
+})
+
+test('五題私人題包只替換選邊站內建題，縮題時完整保留',()=>{
+  const extra=privatePack(Array.from({length:5},(_,i)=>({
+    question:['私人題目'+i,'Question '+i], choices:[['是','Yes'],['否','No']],
+    explanation:['範例','Example'], source:['私人題包','Private pack'],
+  })))
+  const g=room(8,(players,_,clock)=>createParty(players,extra,clock))
+  go(g,'board')
+  assert.equal(screen(g).midway,true)
+  assert.equal(screen(g,0).nextChapter,'cube')
+  assert.ok(advance(g))
+  go(g,'board')
+  assert.equal(screen(g,0).nextChapter,'side')
+  const sides=()=>g.plan.filter(r=>r.kind==='side')
+  assert.equal(sides().length,12)
+  assert.equal(sides().filter(r=>r.source).length,5)
+  for(let i=0;i<7;i++) assert.ok(trimRound(g))
+  assert.equal(trimRound(g),false)
+  assert.equal(sides().length,5)
+  assert.ok(sides().every(r=>r.source))
+  assert.equal(sides().reduce((total,r)=>total+r.worth,0),100)
 })
 
 test('彩色畫作、畫家順序與名詞在主持頁重整後仍保留，答案只揭給該隊',()=>{

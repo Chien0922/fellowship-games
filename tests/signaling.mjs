@@ -61,10 +61,10 @@ export async function fromMenu(page, selector) {
 
 // Walk the host to a chapter and open it. Prompts must be auto-accepted.
 export async function openAt(host, kind) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 260; i++) {
     if (await host.isVisible('#stage[data-kind=' + kind + ']')) {
-      // A chapter tutorial and the first question each precede the active timer.
-      for (let step=0; step<2 && await host.isVisible('#open'); step++) await host.click('#open')
+      // The tutorial, each practice step and the read-in all precede the active timer.
+      for (let step = 0; step < 12 && await host.isVisible('#stage[data-brief=true]'); step++) await host.click('#open')
       return
     }
     await host.locator('#open, #close, #reveal, #next').click()

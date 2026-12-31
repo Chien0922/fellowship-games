@@ -35,7 +35,7 @@ export function announcement(r, phase, version) {
   if (r.kind === 'order') {
     if (!r.voiced) return ''
     if (phase === 'explain') return orderVoice.explain
-    if (phase === 'result' || phase === 'play') return orderVoice[r.puzzle.theme][+(phase === 'result')]
+    if (phase === 'result' || phase === 'play') return orderVoice[r.puzzle.theme]?.[+(phase === 'result')]
     return ''
   }
   if (phase === 'explain') return tutorial(r.kind, version)

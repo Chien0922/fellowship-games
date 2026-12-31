@@ -33,46 +33,37 @@
 .ord-demo strong { font-size:3.6cqw }
 .ord-demo div { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:93%; gap:1.6cqw }
 .ord-demo b { background:#234164; border-radius:.45em; padding:.8em 0; white-space:nowrap }
-.ord-demo div:last-of-type b { color:var(--ink); background:var(--signal) }
 .ord-ticket strong.long-name { font-size:1.62cqw; overflow-wrap:anywhere; line-height:1.12 }
 .order-stage[data-theme=ticket] .ord-ticket small { font-variant-numeric:tabular-nums; font-size:1.48cqw }
 .ord-ticket { display:flex; flex-direction:column }
 .ord-ticket small { flex:1 }
 .ord-ticket strong,.ord-option span { overflow-wrap:anywhere }
 .ord-line { position:relative }
-.ord-net {
-  position:absolute; inset:0; display:grid; grid-template-columns:1.15fr 1fr; align-items:center;
-  gap:4cqw; padding:.5cqw 3cqw; border:1px solid #426783; border-radius:1.2cqw;
-  background:radial-gradient(ellipse at 17% 15%,#15495c,#0a1933 72%); z-index:1;
+.ord-demo > div b { color:var(--ink); background:var(--foil); font-weight:850 }
+.ord-demo span { color:var(--blue) }
+.ord-ticket .ord-price i:not(:empty) {
+  color:var(--signal); background:var(--ink); border-radius:50%;
+  width:2.75cqw; line-height:2.75cqw; text-align:center;
 }
-.ord-net span { display:flex; align-items:center; gap:1cqw; font-size:2.2cqw; line-height:1.45 }
-.ord-net span b { display:grid; place-items:center; width:3cqw; line-height:3cqw; background:var(--foil); border-radius:50%; color:var(--ink); font-size:1.8cqw }
-.ord-net span strong { margin-left:auto; color:var(--foil); font-size:2.5cqw }
-.ord-net span:last-child { color:#91e3d0 }
-.ord-net span:last-child strong { font-size:3cqw; line-height:1.3 }
-
-.ord-catch { color:#91e3d0 }
-.ord-catch div { display:grid; grid-template-columns:repeat(17,1fr); gap:.44cqw; margin:.18cqw 0 }
-.ord-catch i { display:block; aspect-ratio:1.5; background:currentColor;
-  clip-path:polygon(0 18%,28% 43%,48% 15%,76% 18%,100% 50%,76% 82%,48% 85%,28% 56%,0 82%) }
-#player .ord-catch { width:150px; margin:auto }
-#player .ord-catch div { gap:1px; margin:1px 0 }
 @media (prefers-reduced-motion:no-preference) {
-  .revealed .ord-ticket { animation:ord-slide .74s cubic-bezier(.4,.05,.16,1) both }
-  .revealed .ord-price,.revealed .ord-option { animation:ord-stamp .38s calc(.8s + .55s * var(--slot)) both }
-  .revealed .ord-fact,.revealed .ord-note,.revealed .ord-yours,.revealed .ord-progress { animation:ord-land .35s 2.9s both }
-  .ord-net { animation:ord-land .45s 3.7s both }
-  .ord-catch div { animation:ord-swim .48s ease-out calc(3.8s + .105s * var(--wave)) both }
-  .ord-demo div:last-of-type b { animation:ord-land .4s calc(4.3s + 1.1s * var(--slot)) both }
+  .revealed .ord-ticket { animation:ord-slide .74s cubic-bezier(.4,.05,.16,1) both,ord-lift .65s var(--at) }
+  .revealed .ord-price,.revealed .ord-option strong,.revealed .ord-option i { animation:ord-stamp .38s var(--at) both }
+  .revealed .ord-option { animation:ord-select .8s var(--at) }
+  .revealed .ord-fact,.revealed .ord-note,.revealed .ord-yours,.revealed .ord-progress,.revealed .ord-head span { animation:ord-land .35s var(--finish) both }
+  .ord-demo div b { animation:ord-demo-slide .8s ease-in-out 4.8s both,ord-lift .72s calc(5.6s + 1s * var(--slot)) }
+  #player .ord-demo div b { animation-name:ord-demo-phone,ord-select }
   .order-stage.frozen *,.ord-demo.frozen * { animation-play-state:paused }
 }
+@keyframes ord-demo-slide { from { transform:translateX(calc(var(--from) * (100% + 1.6cqw))) } to { transform:none } }
+@keyframes ord-demo-phone { from { transform:translate(calc(var(--x) * (100% + 6px)),calc(var(--y) * (100% + 6px))) } to { transform:none } }
+@keyframes ord-select { 45% { box-shadow:inset 0 0 0 3px var(--foil); filter:brightness(1.3) } }
+@keyframes ord-lift { 45% { translate:0 -1.1cqw; filter:brightness(1.17) } }
 @keyframes ord-slide {
   from { transform:translateX(calc(var(--from) * (100% + 1.4cqw))) }
   45% { transform:translate(calc(var(--from) * (57% + .8cqw)),calc((var(--slot) - 1.5) * 2cqw)) scale(.78) rotateY(68deg) }
   to { transform:none }
 }
 @keyframes ord-stamp { from { opacity:0; transform:perspective(400px) rotateX(-80deg) } 70% { transform:scale(1.05) } to { opacity:1; transform:none } }
-@keyframes ord-swim { from { opacity:0; transform:translateX(-40%) } to { opacity:1; transform:none } }
 @keyframes ord-land { from { opacity:0; transform:translateY(.8em) scale(.94) } to { opacity:1; transform:none } }
 
 #player form[data-kind=order] { gap:10px; padding:12px 15px 0 }

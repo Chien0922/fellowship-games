@@ -1,13 +1,13 @@
 // Each set is authored from low to high. Only the shuffled labels travel before reveal.
 export const orderRules = [
-  ['order'], ['誰排第一？', 'Line them up!'],
+  ['order'], ['黃金估價師', 'Golden Appraiser'],
   ['看好方向，從第一名開始依序點四張牌。再點一次可以取消，排好才送出。', 'Check the direction. Tap four cards in order. Tap again to undo, then submit.'],
   ['和旁邊的人商量也可以。破冰不計分，時間到一起看答案。', 'Compare guesses with a neighbour. No points. The answer appears when time runs out.'],
 ]
 
 export const orderSets = [
   {
-    theme:'join', title:['誰最早加入房間？','Who joined the room first?'],
+    theme:'join', title:['把四位玩家按入房時間排序','Sort the four players by join time'],
     basis:['範例名單 · 第一次加入遊戲的順序','Sample names · First time joining the game'],
     direction:['最早 → 最晚','Earliest → latest'],
     cards:[
@@ -19,7 +19,7 @@ export const orderSets = [
     fact:['只比這四人第一次加入的先後，重新連線不改變順序。','Only the first join counts for these four. Reconnecting changes nothing.'],
   },
   {
-    theme:'ticket', title:['同一區看台，哪場票最貴？','Which concert ticket cost most?'],
+    theme:'ticket', title:['把四場演唱會按票價排序','Sort the four concerts by ticket price'],
     basis:['台北大巨蛋 B1 看台 113 區 · 全票票面價','Taipei Dome · B1, section 113 · Face value'],
     direction:['便宜 → 貴','Low → high'],
     cards:[
@@ -31,7 +31,7 @@ export const orderSets = [
     fact:['同一區看台，最高和最低票價差了 2,765 元！','Same section, NT$2,765 apart!'],
   },
   {
-    theme:'gear', title:['一副耳機比平板還貴？','Headphones pricier than a tablet?'],
+    theme:'gear', title:['把四款產品按起價排序','Sort the four devices by launch price'],
     basis:['Apple 於 2024 年公布的台灣起價','Taiwan launch prices announced in 2024'],
     direction:['便宜 → 貴','Low → high'],
     cards:[
@@ -43,7 +43,7 @@ export const orderSets = [
     fact:['耳罩式耳機比 iPad mini 貴了 1,090 元。','The headphones cost NT$1,090 more than the iPad mini.'],
   },
   {
-    theme:'burger', title:['哪個漢堡熱量最高？','Which burger has the most calories?'],
+    theme:'burger', title:['把四個漢堡按熱量排序','Sort the four burgers by calories'],
     basis:['台灣摩斯漢堡 · 單點一份，不含配餐','MOS Taiwan · One burger without sides'],
     direction:['低 → 高','Low → high'],
     cards:[
@@ -55,7 +55,7 @@ export const orderSets = [
     fact:['一份鱈魚堡比蜜汁烤雞堡多了 124.6 大卡。','The fish burger has 124.6 kcal more than the chicken burger.'],
   },
   {
-    theme:'books', title:['四卷書，怎麼排回去？','Put these books back in order'],
+    theme:'books', title:['把四卷書按目錄順序排列','Put these books back in order'],
     basis:['依《和合本》舊約目錄排列','Old Testament contents in the CUV'],
     direction:['前面 → 後面','First → last'],
     cards:[
@@ -67,16 +67,16 @@ export const orderSets = [
     fact:['這四卷剛好相連，路得記就藏在士師記與撒母耳記上中間。','All four are neighbours. Ruth sits between Judges and 1 Samuel.'],
   },
   {
-    theme:'fish', title:['這一網，撈起多少條魚？','How many fish were in the net?'],
+    theme:'counts', title:['把四張牌按經文中的數量排序','Sort all four cards by quantity'],
     basis:['比較四段經文提到的數量','Compare the counts in these four verses'],
     direction:['少 → 多','Fewest → most'],
     cards:[
       ['大衛的石頭','David’s stones','撒上 17:40','1 Sam 17:40','5 顆','5 stones'],
       ['迦拿的石缸','Stone jars','約 2:6','John 2:6','6 口','6 jars'],
       ['剩下的碎餅','Leftover bread','約 6:13','John 6:13','12 籃','12 baskets'],
-      ['網裡的大魚','The catch','約 21:11','John 21:11','153 條','153 fish'],
+      ['基甸的勇士','Gideon’s men','士 7:7','Judges 7:7','300 人','300 men'],
     ],
-    fact:['每排 17 條，共 9 排，正好是 153 條大魚！','17 fish in each of 9 rows make 153 fish!'],
+    fact:['基甸帶領的三百人，都是用手捧水舔的人。','Gideon’s 300 men lapped water from their hands.'],
   },
 ]
 
@@ -118,13 +118,24 @@ export function orderState(g, id) {
   return state
 }
 
+// Seconds from the cut to the answer. The label, value and chime share one cue.
+const beats = {
+  join: [.8, 1.45, 2.1, 2.75],
+  ticket: [.8, 1.4, 2.18, 2.95],
+  gear: [.85, 2.1, 3.05, 4.35],
+  burger: [.8, 1.9, 3.2, 5.15],
+  books: [.8, 1.95, 2.85, 3.85],
+  counts: [.8, 1.9, 3, 4.45],
+}
+export const orderBeats = theme => beats[theme] ?? beats.join
+
 // Only these fixed lines are recorded. Never interpolate names from the room.
 export const orderVoice = {
-  explain: '誰排第一？先看方向，再依序點四張牌。像這題，十元、二十元、五十元、一百元。排好就送出！',
-  join: ['這四位，誰最早加入遊戲房間？從最早排到最晚。', '第一位就是最早加入的人！斷線再回來，順序也不會變。'],
-  ticket: ['同一座大巨蛋，同一區看台。這四場演唱會的票價，從便宜排到貴。', '五月天、張惠妹、周杰倫、蔡依林。最貴和最便宜，差了兩千七百六十五元！'],
-  gear: ['一副耳機，會比平板還貴嗎？把這四款蘋果產品，從便宜排到貴。', '耳罩式耳機排在最後，比迷你平板還貴一千零九十元！'],
-  burger: ['到摩斯漢堡點餐，這四款漢堡的熱量，從低排到高。', '蜜汁烤雞堡最低。鱈魚堡最高，一個就有五百零八大卡！'],
-  books: ['翻開舊約目錄，這四卷書，從前到後怎麼排？', '約書亞記、士師記、路得記、撒母耳記上。這四卷剛好連在一起！'],
-  fish: ['石頭、石缸、籃子，還有魚。照經文裡的數量，從少排到多。', '五顆石頭、六口石缸、十二籃碎餅。最後這一網，一百五十三條大魚！'],
+  explain: '歡迎來到黃金估價師！看清楚方向，把四張牌從便宜排到貴。十元、二十元、五十元、一百元。排好後，按送出！',
+  join: ['第一題，請把這四位玩家，按照第一次加入遊戲房間的時間，從早排到晚。', '看牌上的順序，從第一位到第四位。就算斷線再回來，也算第一次加入的時間。'],
+  ticket: ['第二題，台北大巨蛋，同一區看台。請把這四場演唱會的票價，從便宜排到貴。', '五月天、張惠妹、周杰倫、蔡依林。最貴和最便宜，差了兩千七百六十五元！'],
+  gear: ['第三題，看這四款蘋果產品在台灣發表時的起價，從便宜排到貴。', '先是無線耳機，再來是手錶、迷你平板，最後是耳罩式耳機！'],
+  burger: ['第四題，摩斯漢堡，單點一份，不加配餐。把這四張牌，按照熱量從低排到高。', '蜜汁烤雞堡、海洋珍珠堡、原味牛肉摩斯漢堡，最後是摩斯鱈魚堡！'],
+  books: ['第五題，照舊約聖經的目錄，把這四卷書從前排到後。', '約書亞記、士師記、路得記、撒母耳記上。這四卷剛好連在一起！'],
+  counts: ['最後一題，請比較四段經文裡提到的數量。依照數量，從少排到多。', '五顆石頭、六口石缸、十二籃碎餅，最後是基甸的三百名勇士！'],
 }

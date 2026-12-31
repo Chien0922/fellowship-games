@@ -106,7 +106,7 @@ const page = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>天選之夜｜誰排第一？</title>
+<title>天選之夜｜黃金估價師</title>
 <style>
 ${css.join('\n')}
 body { background:#040a15; color:var(--paper); margin:0; overflow:auto; font-family:var(--live) }
@@ -156,7 +156,7 @@ body { background:#040a15; color:var(--paper); margin:0; overflow:auto; font-fam
 .review button[data-go] { min-height:36px; padding:6px 9px }
 @media(max-width:575px) {
   .review .preview-head strong { font-size:0 }
-  .review .preview-head strong:after { content:'誰排第一？'; font-size:15px }
+  .review .preview-head strong:after { content:'黃金估價師'; font-size:15px }
   .review #listen { font-size:13px; min-height:32px; padding:5px 7px }
   .review #topics { justify-content:space-between; padding-bottom:0; gap:2px }
   .review button[data-go] { padding:5px; font-size:13px; min-height:32px; flex:1 }
@@ -166,9 +166,9 @@ body { background:#040a15; color:var(--paper); margin:0; overflow:auto; font-fam
 </style>
 <div class="review">
   <div>
-    <div class="preview-head"><strong>天選之夜　✦　誰排第一？</strong><span><span id="clock">有聲預覽</span>　<button id="listen">▶ 播放全六題</button></span></div>
+    <div class="preview-head"><strong>天選之夜　✦　黃金估價師</strong><span><span id="clock">有聲預覽</span>　<button id="listen">▶ 播放全六題</button></span></div>
     <div id="stage"><div class="board">
-      <header><span>天選之夜　／　開場破冰</span><b id="number">示範題</b></header>
+      <header><span>黃金估價師　／　四張牌排順序</span><b id="number">示範題</b></header>
       <div id="stage-body"></div>
       <div class="preview-foot"><span>暖身不計分</span><span id="round">按播放聽示範，或直接選題</span></div>
     </div></div>
@@ -183,4 +183,4 @@ body { background:#040a15; color:var(--paper); margin:0; overflow:auto; font-fam
 </div>
 <script>${js.outputFiles[0].text}</script></html>`
 await mkdir('output/playwright/order',{recursive:true})
-await writeFile('output/playwright/order/誰排第一－有聲版.html',page)
+await writeFile('output/playwright/order/黃金估價師－有聲版.html',page)

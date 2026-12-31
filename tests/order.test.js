@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import clips from '../src/audio/zh.json' with {type:'json'}
 import { announcement } from '../src/commentary.js'
-import { openingOrder, orderVoice, orderSets, orderRound, orderState } from '../src/order.js'
+import { openingOrder, orderBeats, orderVoice, orderSets, orderRound, orderState } from '../src/order.js'
 import { createParty, create, screen, openChoices, receive, seal, reveal, remainingSeconds } from '../src/engine.js'
 import { board, mobile, pageCount } from '../src/views.js'
 import { timeline } from '../src/conductor.js'
@@ -67,7 +67,10 @@ test('六題放在片頭前，說明不收件，舊房維持原賽程，示範�
   assert.equal(create(g.players.map(p=>({...p})),[],()=>0,9).r.kind,'intro')
   assert.ok(screen(g).explain)
   assert.equal(screen(g).puzzle,undefined)
-  assert.match(board(screen(g)),/破冰示範/)
+  const demoHtml=board(screen(g))
+  assert.match(demoHtml,/黃金估價師/)
+  assert.match(demoHtml,/破冰示範/)
+  assert.equal(demoHtml.match(/data-card=/g).length,4)
   assert.doesNotMatch(mobile(screen(g,0),false,{}),/id="submit"/)
   const initial=remainingSeconds(g)
   const demo=timeline(screen(g),g.r,0,1)
@@ -77,7 +80,7 @@ test('六題放在片頭前，說明不收件，舊房維持原賽程，示範�
   assert.ok(Math.abs(initial-remainingSeconds(g)-demo.ms/1000)<.000001)
   assert.equal(timeline(screen(g),g.r,0,1),undefined)
   assert.equal(g.duration,16000)
-  for(const [phase,ms,action] of [['sealed',1000,'reveal'],['result',7000,'next']]){
+  for(const [phase,ms,action] of [['sealed',1000,'reveal'],['result',Math.max(7000,Math.ceil((clips[orderVoice.join[1]][2]+1.55)*1000)),'next']]){
     const s={...screen(g),phase}
     assert.equal(pageCount(s),1)
     const slide=timeline(s,g.r,0,1)
@@ -112,9 +115,9 @@ test('開局抽四人，首次入房排序不帶時間、原位或私有欄位�
   assert.equal(announcement(g.r,'play'),orderVoice.join[0])
 })
 
-test('十三段錄音都有片段，解答播完再換題，末題只在揭曉後展開 17 × 9 條魚',()=>{
+test('黃金估價師十三段錄音、六題四張牌，依序揭曉後保留原牌',()=>{
   const {plan}=fixture()
-  assert.deepEqual(orderSets.map(x=>x.theme),['join','ticket','gear','burger','books','fish'])
+  assert.deepEqual(orderSets.map(x=>x.theme),['join','ticket','gear','burger','books','counts'])
   const lines=Object.values(orderVoice).flat()
   assert.equal(new Set(lines.map(text=>clips[text]?.join('/'))).size,13)
   for(const r of plan.slice(0,6)){
@@ -125,9 +128,18 @@ test('十三段錄音都有片段，解答播完再換題，末題只在揭曉�
     const slide=timeline(state,r,0,1)
     assert.deepEqual(slide.voice,[{clip:clips[answer],delay:.55}])
     assert.ok(slide.ms>=1000*(clips[answer][2]+.55))
-    if(r.puzzle.theme==='fish'){
-      assert.doesNotMatch(board({...state,phase:'play',solution:undefined}),/ord-catch/)
-      for(const html of [board(state),mobile(state,false,{})]) assert.equal(html.match(/<i><\/i>/g).length,153)
+    const beats=orderBeats(r.puzzle.theme)
+    assert.equal(beats.length,4)
+    assert.ok(beats.every((at,i)=>at>=.74 && (!i || at>beats[i-1])))
+    assert.ok(slide.ms>(beats[3]+1)*1000)
+    for(const html of [board(state),mobile(state,false,{}),mobile(state,true,{})]){
+      assert.doesNotMatch(html,/ord-catch|ord-net|魚群|網裡的大魚/)
+      assert.deepEqual([...html.matchAll(/data-card="(\d)"/g)].map(m=>Number(m[1])),r.key)
+      for(const at of beats) assert.ok(html.includes('--at:'+at+'s'))
+    }
+    if(r.puzzle.theme==='counts'){
+      assert.deepEqual(r.values.map(v=>v[0]),['5 顆','6 口','12 籃','300 人'])
+      assert.doesNotMatch(ask+answer,/魚/)
     }
     if(r.puzzle.theme==='ticket'){
       for(const html of [board(state),mobile(state,false,{}),mobile(state,true,{})]){

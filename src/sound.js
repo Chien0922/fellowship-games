@@ -1,5 +1,5 @@
 import clips from './audio/zh.json' with { type: 'json' }
-import { orderVoice } from './order.js'
+import { orderBeats, orderVoice } from './order.js'
 import { greetings } from './commentary.js'
 import { cubeMaskAt } from './engine.js'
 import { lengths, turns } from './story.js'
@@ -215,9 +215,9 @@ export function soundDesk(muted, elapsed, embedded) {
   function start() {
     music()
     if (state?.orderAudio && !state.paused && state.phase === 'play' && !state.brief && !spoken) {
-      const clip = clips[orderVoice[state.puzzle.theme][0]]
+      const clip = clips[orderVoice[state.puzzle.theme]?.[0]]
       const t = elapsed() - .25
-      if (t < clip[2]) speak(clip, Math.max(0,t), Math.max(0,-t))
+      if (clip && t < clip[2]) speak(clip, Math.max(0,t), Math.max(0,-t))
     }
     if (state?.scoringVersion >= 8 && state.scene && !spoken && !state.paused && state.phase === 'play') {
       const clip = clips[greetings[state.scene]]
@@ -300,8 +300,7 @@ export function soundDesk(muted, elapsed, embedded) {
       if (s.orderAudio && s.phase === 'result') {
         cue('card')
         const notes = [523, 659, 784, 1047]
-        notes.forEach((hz,i) => glass(hz, .8 + .55 * i, .55))
-        if (s.puzzle.theme === 'fish') glass(1318, 4.65, .5)
+        orderBeats(s.puzzle.theme).forEach((at,i) => glass(notes[i], at, .55))
       }
       if (s.phase === 'sealed') cue('lock')
       if (s.brief) glass(675, 0, .36)

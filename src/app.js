@@ -1,4 +1,5 @@
 import { rememberPhoto, clearPhotos, pickPhoto, showPhotos, portrait } from './photos.js'
+import { exampleCount } from './examples.js'
 import { sceneBank, stageOf } from './party.js'
 import { timeline } from './conductor.js'
 import { chart } from './observatory.js'
@@ -37,7 +38,7 @@ import {
 import { privatePack, art as paintings } from './deck.js'
 import { sizes, teamName } from './draft.js'
 import { prepare, picture, pixel } from './graphics.js'
-import { animateRanks, $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, stageGraphics, cubeClock, pageCount, icons, titles } from './views.js'
+import { animateRanks, $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, exampleCubes, stageGraphics, cubeClock, pageCount, icons, titles } from './views.js'
 
 const app = $('#app'),
   prefix = 'chosen-night-v2-',
@@ -456,12 +457,14 @@ function runAuto(now) {
   } else if (sound.narrate(auto.voice, auto.elapsed)) {
     auto.elapsed += elapsed
   }
+  if (game.example && auto.blocked !== blocked)
+    $('#stage .walkthrough')?.classList.toggle('frozen', blocked)
   auto.blocked = blocked
   const label = $('#autoLeft')
   if (label) {
     const remaining = Math.ceil((auto.ms - auto.elapsed) / 1000)
     label.textContent = blocked ? '自動暫停' : remaining <= 0 ? '講解中' :
-      remaining + ' 秒後' + ({ open:'開始', more:'翻頁', reveal:'揭曉', next:'前進', skip:'略過' })[auto.action]
+      remaining + ' 秒後' + ({ open:game.explain && game.r.kind !== 'draft' ? '繼續' : '開始', more:'翻頁', reveal:'揭曉', next:'前進', skip:'略過' })[auto.action]
   }
   if (auto.elapsed < auto.ms || blocked || sound.speaking(auto.voice,auto.elapsed)) return false
   if (auto.action === 'skip') {
@@ -561,9 +564,10 @@ function hostView() {
       '</select>'
   let main = ''
   let tools = ''
+  const practice = exampleCount(k, s.scoringVersion)
   if (s.brief)
-    main = s.explain && k === 'bible' && s.scoringVersion >= 8 && s.example !== 4
-      ? primary('open', !s.example ? '示範題 →' : s.example === 3 ? '示範解答 →' : '下一條提示 →')
+    main = s.explain && practice && s.example !== practice
+      ? primary('open', !s.example ? '示範題 →' : s.example === practice - 1 ? '示範解答 →' : '繼續示範 →')
       : s.explain && k !== 'draft' ? primary('open', '讀題 →') : k === 'draft' ? primary('open', '開始選秀 →')
       : s.scoringVersion >= 6 || ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →') : primary('open', '開放選擇 →')
   else if (playing) {
@@ -1584,6 +1588,12 @@ function drawMobile() {
       '</p>' + (canCheer && !s.paused && !pending && !answering(content) ? cheerBar : '') + '</form>',
   )
   showPhotos(app, s.mine?.name)
+  // Examples are view-only. A cube canvas must never become a drawing pad.
+  if (s.example) {
+    const sample = $('#player .walkthrough canvas')
+    if (sample) exampleCubes(sample, s.example, 3200)
+    return
+  }
   bindCheers()
   const form = $('form')
   const fresh = was?.seq !== String(s.seq) || was?.phase !== s.phase || was?.brief !== String(!!s.brief)
@@ -1729,7 +1739,7 @@ function tick() {
     }
     if (locking && left <= 5000 && $('#pts')) $('#pts').textContent = '鎖定截止'
     // The sample pile keeps turning while the host explains.
-    if (game.brief && game.r.kind === 'cube') stageGraphics({ kind: 'cube', brief: true, phase: 'play' }, now)
+    if (game.brief && game.r.kind === 'cube') stageGraphics({ kind: 'cube', brief: true, phase: 'play', example: game.example, revealMs: auto?.elapsed }, now)
     if (game.paused !== null) return
     if (game.scoringVersion >= 6 && game.phase === 'play' && game.r.kind === 'bible' &&
         lastClue !== game.seq + ':' + (stageOf(ms) + 1)) return publish()

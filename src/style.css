@@ -2196,3 +2196,60 @@ body { background:#020e15 }
   #player form:has(.paintbox) canvas { width: min(100%, max(188px, 100svh - 354px)) }
   #player form:has(.type-answer) .hud { display:none }
 }
+
+/* Non-scoring, synchronized walkthroughs. All labels live in the page, not in the illustration. */
+.walkthrough { display:grid; align-items:center; color:var(--paper); gap:1.1em; font-weight:700; line-height:1.4 }
+#stage .walkthrough { grid-template-columns:1fr 1fr; font-size:2.15cqw; align-self:stretch }
+#player .walkthrough { width:100%; font-size:17px; gap:.8em; margin-block:auto }
+.walkthrough .sample-visual { min-width:0; display:grid; place-items:center }
+.walkthrough .sample-copy { min-width:0; display:grid; gap:.58em }
+.walkthrough .sample-copy small { color:var(--blue); font-size:.85em; letter-spacing:.035em }
+.walkthrough .sample-copy strong { color:var(--signal); font-size:1.08em }
+.walkthrough .sample-prompt { font-size:1.26em; text-wrap:balance }
+.walkthrough[data-answer=true] .sample-prompt { color:#ffe39e }
+#stage .walkthrough canvas { display:block; width:100%; height:33cqw; object-fit:contain }
+#player .walkthrough canvas { background:none; width:100%; height:min(61vw,30svh); object-fit:contain }
+.walkthrough .sample-options, .walkthrough .sample-hints { display:grid; gap:.5em; width:100% }
+.walkthrough .sample-options { grid-template-columns:repeat(2, minmax(0, 1fr)) }
+.walkthrough[data-demo-kind=side] .sample-options { grid-template-columns:1fr; font-size:1.2em }
+.walkthrough .sample-options div, .walkthrough .sample-hints div { display:flex; align-items:center; gap:.55em; padding:.62em; border:1px solid #577195; background:#122540; border-radius:.45em }
+.walkthrough .sample-options b, .walkthrough .sample-hints b { flex:none; color:var(--signal) }
+.walkthrough .sample-options .chosen { color:#052b32; background:var(--signal); border-color:var(--signal) }
+.walkthrough .chosen b { color:inherit }
+.walkthrough .seat-demo { display:grid; width:100%; gap:.65em }
+.walkthrough .seat-demo > div { display:flex; align-items:center; gap:.75em; padding:.85em; border-radius:.45em; border:1px solid #526680; background:#112643 }
+.walkthrough .seat-demo > div > div { display:flex; gap:.22em; align-items:center }
+.walkthrough .seat-demo i { display:grid; place-items:center; font-size:.8em; border-radius:50%; color:#091327; width:2.2em; aspect-ratio:1; background:#acd5ff; font-style:normal }
+.walkthrough .seat-demo .you { background:#ffd471 }
+.walkthrough .old-count { display:none }
+.walkthrough .typed { display:inline-block; overflow:hidden; vertical-align:bottom; white-space:nowrap }
+.walkthrough .seat-demo strong { margin-left:auto; font-size:.85em; color:var(--signal) }
+.walkthrough .seat-demo > div:first-child strong { color:#ffaaa7 }
+.walkthrough .focusing { overflow:hidden; width:100%; border-radius:.65em; background:#142348 }
+.walkthrough .focusing img { display:block; width:100%; aspect-ratio:3/2; object-fit:cover }
+.walkthrough[data-step="1"] .focusing img { filter:blur(.7em) }
+.walkthrough[data-step="2"] .focusing img { filter:blur(.23em) }
+.walkthrough .sketch { width:min(100%, 13.6em); background:#fffcf0; border-radius:.6em }
+#player .walkthrough .sketch { width:min(100%, 30svh) }
+#player .walkthrough .sample-prompt { font-size:1.1em }
+#player .walkthrough .sample-options div { padding:.5em; gap:.35em; font-size:.92em }
+@media (prefers-reduced-motion:no-preference) {
+  @keyframes demo-enter { from { opacity:0; transform:translateY(.55em) } }
+  @keyframes demo-select { from { transform:scale(.87); opacity:.4 } }
+  @keyframes demo-count { from { opacity:1 } to { opacity:0 } }
+  @keyframes demo-type { from { clip-path:inset(0 100% 0 0) } to { clip-path:inset(0) } }
+  @keyframes demo-switch { from { transform:translate(2.4em,-5em) } 55% { transform:translate(3em,-2.6em) } }
+  @keyframes demo-ink { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
+  @keyframes demo-focus { 0% { filter:blur(1em) } 29% { filter:blur(.78em) } 58% { filter:blur(.62em) } 86%,100% { filter:blur(.47em) } }
+  @keyframes demo-sharpen { 0% { filter:blur(.47em) } 15% { filter:blur(.33em) } 43% { filter:blur(.21em) } 72%,100% { filter:blur(.09em) } }
+  .walkthrough .sample-copy, .walkthrough .sample-hints div:last-child { animation:demo-enter .45s ease-out both }
+  .walkthrough .chosen, .walkthrough[data-answer=true] strong { animation:demo-select .5s .3s ease-out both }
+  .walkthrough[data-step="2"] .seat-demo .you { animation:demo-switch 1s 3.15s ease-in-out both }
+  .walkthrough .old-count { display:inline; position:absolute; animation:demo-count 4s step-end both }
+  .walkthrough .new-count { animation:demo-count 4s step-start reverse both }
+  .walkthrough .typed { animation:demo-type .7s steps(2) .4s both }
+  .walkthrough .drawing path { stroke-dasharray:1; animation:demo-ink .93s calc(.25s + var(--i)*.95s) ease-in-out both }
+  .walkthrough[data-step="1"] .focusing img { animation:demo-focus 7s step-end both }
+  .walkthrough[data-step="2"] .focusing img { animation:demo-sharpen 7s step-end both }
+  .walkthrough.frozen * { animation-play-state:paused !important }
+}

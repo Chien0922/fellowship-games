@@ -3,6 +3,8 @@ import { chromium, webkit } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { simulateSignaling } from './signaling.mjs'
+import { examples } from '../src/examples.js'
+import clips from '../src/audio/zh.json' with { type: 'json' }
 import { sizes } from '../src/draft.js'
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:4248/'
@@ -114,7 +116,7 @@ try {
 } finally { await browser.close() }
 
 async function fullGame(host) {
-  const seen = new Set(), steps = []
+  const seen = new Set(), steps = [], practice = []
   let sent = 0, rises = 0, savedDrawing = false
   const stage = () => host.evaluate(()=>({...document.querySelector('#stage').dataset}))
   for (let i=0;i<460;i++) {
@@ -123,6 +125,28 @@ async function fullGame(host) {
     if (problems.length) throw Error(problems[0])
     if (i % 10 === 0 || !seen.has(tag)) console.log(i,tag,h.seq,h.page)
     steps.push([tag,h.seq,h.page])
+    if (+h.example) {
+      const step = +h.example
+      const name = 'practice-' + h.kind + '-' + step
+      const selector = '.walkthrough[data-demo-kind="' + h.kind + '"][data-step="' + step + '"]'
+      await Promise.all(phones.map(p => p.waitForSelector(selector)))
+      const [,offset] = clips[examples[h.kind][step-1][0]]
+      await host.waitForFunction(offset => window.heard.some(([duration,at,value]) =>
+        duration > 25 && Math.abs(value-offset)<.001),offset,{timeout:4000})
+      const sample = host.locator(selector)
+      await phones[0].locator(selector).click()
+      assert.equal(await phones[0].locator('canvas').evaluateAll(nodes => nodes.some(node => node.onpointerdown !== null)), false)
+      assert.equal(await sample.getAttribute('data-answer'),String(step === examples[h.kind].length))
+      assert.equal(await sample.evaluate(el => el.closest('.board').scrollHeight <= el.closest('.board').clientHeight + 1),true,name)
+      if (h.kind === 'side') assert.equal(await sample.locator('[data-choice]').count(),2)
+      assert.ok((await Promise.all(phones.map(p => p.locator('#submit').count()))).every(count => !count))
+      practice.push(name)
+      console.log(name,'OK')
+      if(n<=8) {
+        await rest(600)
+        await Promise.all([snap(host,name),snap(phones[0],name+'-phone')])
+      }
+    }
     if (!seen.has(tag)) {
       seen.add(tag)
       if (n<=8 && h.phase!=='sealed') {
@@ -253,6 +277,8 @@ async function fullGame(host) {
     await p.waitForSelector('#keep')
     return p.evaluate(()=>Array.from(document.querySelectorAll('.ranks b'),x=>x.textContent))
   }))
+  assert.deepEqual(practice,Object.entries(examples).flatMap(([kind,steps]) =>
+    steps.map((_,i) => 'practice-' + kind + '-' + (i+1))))
   const relays = 6
   for (const [name,expected] of Object.entries({cube:6,side:10,first:3,port:3,bible:8,art:10,paint:(Math.min(n,4)-1)*relays,guess:relays})) {
     assert.equal(steps.filter(([tag])=>tag===name+'-play').length, expected, name)
@@ -272,7 +298,7 @@ async function fullGame(host) {
   assert.deepEqual(problems,[])
   await snap(phones[0],'scorecard')
   const heard = await host.evaluate(()=>window.heard)
-  await writeFile(dir+'/results.json',JSON.stringify({seats:n,steps,sent,rises,savedDrawing,worker,heard,problems},null,2))
+  await writeFile(dir+'/results.json',JSON.stringify({seats:n,steps,practice,sent,rises,savedDrawing,worker,heard,problems},null,2))
   await host.click('#finish')
   await host.click('#askYes')
   await host.waitForSelector('#host')

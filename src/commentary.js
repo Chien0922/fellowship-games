@@ -1,4 +1,5 @@
-import { chapterFor, chapters, puzzles, stills, example } from './party.js'
+import { examples } from './examples.js'
+import { chapterFor, chapters, puzzles, stills } from './party.js'
 import { refs, sides } from './deck.js'
 import { hans } from './hans.js'
 
@@ -43,7 +44,7 @@ export function announcement(r, phase, version) {
 export const cubeTotal = n => '一共是' + n + '顆。'
 export const greetings = { intro: '歡迎來到，天選之夜。', podium: '現在，揭曉今晚的名次。' }
 export function script() {
-  const lines = new Set([...Object.values(prompts), ...example.map(x => x[0]), ...chapters.map(([keys]) => tutorial(keys[0]))])
+  const lines = new Set([...Object.values(prompts), ...examples.bible.map(x => x[0]), ...chapters.map(([keys]) => tutorial(keys[0]))])
   const jacob = { q:['創世記 25:26 提到雅各抓住哪裡？'], ref:'GEN.25.26', options:[['腳跟']], why:['雅各出生時抓住以掃的腳跟。'] }
   for (const r of [...sides(), jacob, ...hans, ...puzzles(), ...stills()]) {
     lines.add(tidy(r.q[0]))
@@ -51,6 +52,9 @@ export function script() {
     for (const clue of r.clues ?? []) lines.add(clue[0])
   }
   for (let n = 1; n <= 65; n++) lines.add(cubeTotal(n))
-  return [...lines, ...Object.values(greetings), tutorial('first', 7), tutorial('side', 7)]
+  // Append new takes to keep the bank offsets of the existing recordings.
+  for (const text of [...Object.values(greetings), tutorial('first', 7), tutorial('side', 7)]) lines.add(text)
+  for (const [text] of Object.values(examples).flat()) lines.add(text)
+  return [...lines]
 }
 export const fallbackLine = result => result ? prompts.fallbackEnd : prompts.fallback

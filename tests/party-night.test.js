@@ -371,7 +371,7 @@ test('本機私人題包以裝置朗讀，缺少中文語音時保留通用預�
 test('新房各區一到四席，E 不限。公布人數後可換一次，按最後人數結算',()=>{
   for (const n of [2,8,40]) {
     const g=room(n)
-    assert.equal(g.scoringVersion,8)
+    assert.equal(g.scoringVersion,9)
     assert.ok(g.plan.filter(r=>r.kind==='side').every(r=>r.options.length===2 && r.options[r.key]))
     go(g,'first')
     start(g)
@@ -434,4 +434,70 @@ test('舊房重連仍使用原本的席位比例、說明與語音',()=>{
     assert.match(text,/看看各區有幾個位子/)
     assert.deepEqual(timeline(s,g.r,0,1).voice[0].clip,clips[text])
   }
+})
+
+test('六關示範各播一次，逐頁配音、自動解答，不收件、不換題、不改分',()=>{
+  let g=room()
+  const stages={cube:3,side:3,first:3,bible:4,art:3,paint:5}
+  for(const [kind,n] of Object.entries(stages)) {
+    go(g,kind)
+    const seq=g.seq
+    const scores=()=>[...g.players,...g.teams].map(p=>p.score)
+    const before=scores()
+    const keys=new Set()
+    for(let i=1;i<=n;i++) {
+      assert.ok(openChoices(g))
+      if(i===2) g=restore(g)
+      const s=screen(g)
+      assert.equal(s.example,i,kind)
+      assert.equal(s.seq,seq)
+      const projection=board(s)
+      assert.match(projection,/示範題 · 不計分/)
+      assert.equal(projection.includes('data-answer="true"'),i===n)
+      if(kind==='side') {
+        assert.equal((projection.match(/data-choice=/g)??[]).length,2)
+        assert.doesNotMatch(projection,/希臘人/)
+      }
+      const slide=timeline(s,g.r,0,1)
+      assert.equal(slide.action,'open')
+      keys.add(slide.key)
+      assert.equal(slide.voice.length,1)
+      assert.notDeepEqual(slide.voice[0].clip,clips[fallbackLine(false)])
+      assert.ok(slide.ms>slide.voice[0].clip[2]*1000)
+      for(const p of g.players) {
+        const state=screen(g,p.id)
+        assert.equal(state.can,false)
+        assert.equal(state.example,i)
+        assert.equal(state.key,undefined)
+        assert.equal(state.prompt,undefined)
+        assert.equal(state.q,undefined)
+        assert.equal(state.options,undefined)
+        assert.equal(submit(g,p,0),'WRONG_PHASE')
+        const phone=mobile(state,p.id%2===0,{})
+        assert.match(phone,p.id%2===0?/Practice/:/示範題/)
+        assert.doesNotMatch(phone,/id="submit"/)
+        if(kind==='side') assert.equal((phone.match(/data-choice=/g)??[]).length,2)
+      }
+      assert.deepEqual(scores(),before)
+      assert.equal(g.answers.size,0)
+    }
+    assert.equal(keys.size,n)
+    assert.ok(openChoices(g))
+    assert.equal(screen(g).example,undefined)
+    assert.ok(g.brief && !g.explain)
+    assert.ok(openChoices(g))
+    assert.equal(g.seq,seq)
+    assert.equal(g.brief,false)
+    assert.deepEqual(scores(),before)
+  }
+})
+
+test('舊版八號賽程只示範猜謎，回座時不插入新的示範',()=>{
+  const g=room(8,(players,extra,clock)=>create(players,extra,clock,8))
+  go(g,'cube')
+  assert.ok(openChoices(g))
+  assert.equal(screen(g).example,undefined)
+  go(g,'bible')
+  assert.ok(openChoices(g))
+  assert.equal(screen(g).example,1)
 })

@@ -119,7 +119,8 @@ export function cubes(canvas, heights, elapsed, split = 0, reveal, orbit = false
   let layer = 0
   const rows = Math.ceil((reveal?.count ?? 1) / 2)
   const height = 670 / rows
-  const scale = Math.min(.68, height / 352)
+  const compact = heights.length === 4
+  const scale = compact ? 1.25 : Math.min(.68, height / 352)
   const project = ([u, v, h]) => {
     const dx = 100 * (u * x - v * y), dy = 38 * (u * y + v * x)
     const px = canvas.width / 2 + dx
@@ -178,7 +179,7 @@ export function cubes(canvas, heights, elapsed, split = 0, reveal, orbit = false
     if (reveal && progress === 1 && h <= reveal.step) {
       const [tx,ty] = project([u+.5,v+.5,h+1])
       c.fillStyle = '#102342'
-      c.font = '900 20px "Noto Sans TC Variable", sans-serif'
+      c.font = '900 ' + (compact ? 36 : 20) + 'px "Noto Sans TC Variable", sans-serif'
       c.textAlign = 'center'
       c.fillText(++serial, tx, ty+6)
     }
@@ -189,7 +190,7 @@ export function cubes(canvas, heights, elapsed, split = 0, reveal, orbit = false
     c.font = '800 30px "Noto Sans TC Variable", sans-serif'
     for (let i = 0; i < reveal.count; i++) {
       c.fillStyle = i === reveal.step ? '#ffd971' : '#bdcde5'
-      c.fillText('0' + (i + 1), 24 + (i % 2) * 430, 56 + Math.floor(i / 2) * height)
+      c.fillText('0' + (i + 1), 24 + (i % 2) * 430, (compact ? 205 : 56) + Math.floor(i / 2) * height)
     }
   }
 }

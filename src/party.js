@@ -89,13 +89,6 @@ export function stills() {
   })
 }
 
-// Demonstrate the same three clue intervals without drawing from the scored deck.
-export const example = [
-  ['示範題，猜一個人。上帝吩咐他造一艘大船。', 'Practice • Who am I? God told him to build a huge boat.'],
-  ['他帶著家人和動物上船。', 'He took his family and animals aboard.'],
-  ['洪水退去之前，他放出一隻鴿子。', 'He sent out a dove before the floodwaters receded.'],
-  ['答案是挪亞。第二條提示時答對，十分就能拿到八分。', 'Noah! On the second clue you would earn 8 of 10 points.'],
-]
 export const clueStep = 7000
 export const stageOf = ms => Math.max(0, Math.min(2, Math.floor(ms / clueStep)))
 export const clueValue = (max, step) => Math.round(max * [1, .8, .6][step])

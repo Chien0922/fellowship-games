@@ -1,3 +1,4 @@
+import { exampleCount } from './examples.js'
 import { assignValues, matches, nouns, puzzles, stills, stageOf, clueValue, sceneValue } from './party.js'
 import { presentationSeconds, readAloud } from './conductor.js'
 import { lengths, winners } from './story.js'
@@ -61,7 +62,7 @@ export function addLatePlayer(g, p) {
 }
 // Saved rooms resume the plan and relay timing in their snapshot.
 export function createParty(players, extra = [], clock = () => performance.now()) {
-  return create(players, extra, clock, 8)
+  return create(players, extra, clock, 9)
 }
 
 export function createNight(players, extra = [], clock = () => performance.now()) {
@@ -277,7 +278,7 @@ const setLimits = (g) => {
 export function openChoices(g) {
   if (!g.brief) return false
   if (g.explain && g.r.kind !== 'draft') {
-    if (g.scoringVersion >= 8 && g.r.kind === 'bible' && (g.example ?? 0) < 4) {
+    if ((g.example ?? 0) < exampleCount(g.r.kind, g.scoringVersion)) {
       g.example = (g.example ?? 0) + 1
       return true
     }
@@ -1108,7 +1109,7 @@ export function screen(g, id = null, saveReserve) {
     if (p) out.original = g.initial.get(p.id)
     if (result) out.counts = count(g.answers)
   }
-  if (r.q) {
+  if (r.q && !g.explain) {
     out.q = r.q
     if (k === 'side' && !g.brief && !result && !r.hideReference) out.reading = r.citation ?? refs[r.ref]
     out.unlock = g.plan[g.pos + 1]?.kind === 'offer'
@@ -1122,7 +1123,7 @@ export function screen(g, id = null, saveReserve) {
     }
   }
   if (k === 'art') {
-    if (host || result) out.art = r.id
+    if (!g.explain && (host || result)) out.art = r.id
     if (g.plan[nextIndex(g)]?.kind !== 'art') out.lastArt = true
     // Rounding happens once on the cumulative score, so the same tier can pay different teams differently.
     if (g.scoringVersion >= 5 && t && g.phase === 'play' && !g.brief) {

@@ -1,4 +1,5 @@
-import { example, clueStep } from './party.js'
+import { examples, exampleCount } from './examples.js'
+import { clueStep } from './party.js'
 import clips from './audio/zh.json' with { type: 'json' }
 import { announcement, cubeTotal, fallbackLine } from './commentary.js'
 
@@ -22,8 +23,8 @@ export function timeline(s, round, page, count) {
     ms = Math.max(ms, (delay + clip[2]) * 1000 + 1000)
   }
   if (s.example) {
-    ms = clueStep
-    add(example[s.example - 1][0], .2)
+    ms = ['bible','art'].includes(s.kind) ? clueStep : 6000
+    add(examples[s.kind][s.example - 1][0], .2)
   } else if (!s.void && page === 0) add(announcement(round, mode, s.scoringVersion), s.options && s.phase === 'result' ? 1.2 : .2)
   if (mode === 'result') {
     if (s.kind === 'rank') ms = action === 'next' ? 15000 : 6000
@@ -55,8 +56,8 @@ export function presentationSeconds(g, future, players, teams, page, briefed) {
     }
     if (now ? g.explain : kind === 'draft' || (briefed.includes(kind) && !seen.has(kind))) {
       if (!now || !g.example) add('explain')
-      if (g.scoringVersion >= 8 && kind === 'bible')
-        for (let i = (now && g.example) || 1; i <= example.length; i++) add('explain', 1, i)
+      const steps = exampleCount(kind, g.scoringVersion)
+      for (let i = (now && g.example) || 1; i <= steps; i++) add('explain', 1, i)
     }
     seen.add(kind)
     if (readAloud.includes(kind) && (!now || g.brief)) add('read')

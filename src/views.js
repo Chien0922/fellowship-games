@@ -1,4 +1,5 @@
-import { chapterFor, sceneValue, example } from './party.js'
+import { exampleView } from './examples.js'
+import { chapterFor, sceneValue } from './party.js'
 import { scorePages } from './conductor.js'
 import { cinema } from './cinema.js'
 import { scenes } from './story.js'
@@ -296,7 +297,7 @@ const pactCards = (counts) =>
   '</div>'
 const demo = {
   phone:
-    '<div class="demo"><p>' + bi(['誰離開了埃及？', 'Who left Egypt? · Ex 12:51']) + '</p><div><b>A</b>羅馬人</div><div class="pick"><b>B</b>以色列人</div><div><b>C</b>希臘人</div>' +
+    '<div class="demo"><p>' + bi(['誰離開了埃及？', 'Who left Egypt? · Ex 12:51']) + '</p><div><b>A</b>羅馬人</div><div class="pick"><b>B</b>以色列人</div>' +
     '<strong>' + bi(['確認送出 B', 'Submit B']) + '</strong><em>✓ ' + bi(['已收到', 'Received']) + '</em></div>',
   cube: '<div class="demo-cube"><canvas width="680" height="680"></canvas><p>' + bi(['例：這堆有 5 顆。', 'Sample: 5 cubes.']) + '</p></div>',
   clues:
@@ -431,24 +432,15 @@ const briefs = {
     visual: odds(),
   }),
 }
-const sampleChoices = [['摩西','Moses'], ['挪亞','Noah'], ['大衛','David'], ['彼得','Peter']]
-const sampleTitle = ['示範題 · 猜人物 · 不計分', 'Practice • Guess who • No points']
 const briefing = (s) => {
-  if (s.example) {
-    const hints = example.slice(0, Math.min(s.example, 3))
-    return '<div class="shared practice"><div><h2>' + bi(sampleTitle) + '</h2>' +
-      hints.map((x,i) => '<p><b>' + (10 - 2*i) + ' 分</b>' + bi(x).replace('示範題，猜一個人。','') + '</p>').join('') +
-      '</div><div class="list">' + (s.example === 4 ? '<p><b>✓ B　挪亞</b></p><p>第二條提示時答對，這隊就拿 8 分。</p>' :
-        sampleChoices.map((x,i) => '<div><b>' + letters[i] + '</b><span>' + bi(x) + '</span></div>').join('')) +
-      '</div></div>'
-  }
+  if (s.example) return exampleView(s)
   if (s.scoringVersion >= 6) {
     if (!s.explain) return '<div class="read-in"><small>準備作答</small>' +
       heading(s.readPrompt ?? prompt(s)) + '<p>提示音響起後開始</p></div>'
     const [, title, ...steps] = chapterFor(s.kind, s.scoringVersion)
     const visual = s.kind === 'draft' ? table(s, s.team) : s.lineup ? lineup(s)
-      : s.kind === 'cube' ? demo.cube : s.kind === 'side' ? demo.phone : ''
-    const beside = ['cube','side'].includes(s.kind)
+      : s.scoringVersion >= 9 ? '' : s.kind === 'cube' ? demo.cube : s.kind === 'side' ? demo.phone : ''
+    const beside = s.scoringVersion < 9 && ['cube','side'].includes(s.kind)
     return '<div class="brief' + (beside ? ' beside' : '') + '">' + heading(title) +
       '<ol>' + steps.map(pair => '<li><span>' + bi(pair) + '</span></li>').join('') + '</ol>' + visual + '</div>'
   }
@@ -769,7 +761,7 @@ export function board(s, page = 0) {
     (chapter(s) ? chapter(s) + ' · ' : '') + titles[k][0] +
     (s.nextChapter ? (s.midway ? ' · 繼續 ' : ' · 下一關 ') + titles[s.nextChapter][0] : '') +
     '</span><b>' +
-    (s.brief && (!s.worth || s.explain) ? '玩法說明' : s.round || '') +
+    (s.example ? '跟著看就好' : s.brief && (!s.worth || s.explain) ? '玩法說明' : s.round || '') +
     (s.worth && !s.explain ? '<span class="worth">' + (s.currentValue ?? s.worth) + ' 分</span>' : '') +
     (s.unlock ? ' · 抽卡題' : '') +
     '</b><time class="timer"></time></header>' +
@@ -793,7 +785,18 @@ export function cubeClock(ms, en = false) {
   if (seconds <= 0) return en ? 'Hidden · Answer from memory' : '圖已遮住，憑記憶作答'
   return en ? 'Picture hides in ' + seconds + 's' : '再 ' + seconds + ' 秒遮圖'
 }
+export function exampleCubes(canvas, step, ms) {
+  const reveal = step > 1
+  const progress = step === 3 || matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : Math.min(1, ms / 1100)
+  cubes(canvas, [2,1,1,1], step === 1 ? ms / 1000 : 6, 0,
+    reveal ? { progress, step: step === 3 ? 2 : Number(ms >= 2800), count: 2 } : undefined, true)
+}
 export function stageGraphics(s, ms, page) {
+  if (s.example && s.kind === 'cube') {
+    const sample = $('#stage .walkthrough canvas')
+    if (sample) exampleCubes(sample, s.example, s.revealMs ?? 0)
+    return
+  }
   const result = s.phase === 'result'
   if (s.brief) {
     const c = $('#stage .demo-cube canvas')
@@ -976,10 +979,7 @@ export function mobile(s, lang, d) {
     (s.currentValue || s.artGains ? t('現在答對 ', 'Worth ') : t('本題最高 ', 'Up to ')) +
     '<b>' + (s.currentValue ?? s.worth) + '</b>' + t(' 分', ' pts') + '</p>'
   if (s.brief && s.scoringVersion >= 6) {
-    if (s.example) return content + '<div class="lesson">' + h(sampleTitle) +
-      example.slice(0,Math.min(3,s.example)).map((x,i) => text(x.map(v => (10-2*i) + t(' 分 · ', ' pts · ') + v))).join('') +
-      (s.example === 4 ? text(example[3]) : text(['不用送出，一起猜猜看。','Guess along, no submission needed.']) +
-        '<p>' + sampleChoices.map((x,i) => letters[i] + ' ' + x[+lang]).join('　') + '</p>') + '</div>'
+    if (s.example) return content + exampleView(s, lang)
     const [,title,...steps] = chapterFor(k, s.scoringVersion)
     if (s.role) content += '<p class="yours">' + roleText() + '</p>'
     if (k === 'draft' && s.teams.some(t => t.ids[0] === profile.id))

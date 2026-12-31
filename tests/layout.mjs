@@ -121,7 +121,7 @@ for (const row of hans) {
 }
 try {
   await p.setContent('<!doctype html><main id="app"></main>')
-  for (const file of ['stage.css', 'style.css'])
+  for (const file of ['stage.css', 'style.css', 'order.css'])
     await p.addStyleTag({ content: await readFile('dist/' + file, 'utf8') })
   const turn = { scoringVersion: 5, phase: 'play', can: true, mine: { name: '小禾', score: 0 } }
   const cases = [
@@ -191,6 +191,26 @@ try {
     )
     console.log(width, rows.length, bad.length, bad.slice(0, 4))
     assert.equal(bad.length, 0)
+  }
+  // On a short phone the send button must be on screen as soon as an answer is picked.
+  if (party) for (const [width, height] of [[320, 568], [375, 553], [390, 664]]) {
+    await p.setViewportSize({ width, height })
+    const lost = await p.evaluate((rows) => {
+      const app = document.querySelector('#app'), lost = new Set()
+      for (const [kind, , html] of rows) {
+        app.innerHTML = '<aside id="player"><form data-kind="' + kind + '">' + html + '</form></aside>'
+        const send = app.querySelector('.choices-live + .dock #submit')
+        if (!send) continue
+        for (const option of app.querySelectorAll('.option:not(:disabled)')) {
+          option.setAttribute('aria-pressed', 'true')
+          window.scrollTo(0, 0)
+          if (send.getBoundingClientRect().bottom > innerHeight + 1) lost.add(kind)
+          option.setAttribute('aria-pressed', 'false')
+        }
+      }
+      return [...lost]
+    }, phones)
+    assert.deepEqual(lost, [], 'send button below the fold at ' + width + '×' + height)
   }
 } finally {
   await browser.close()

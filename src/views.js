@@ -70,6 +70,8 @@ export const titles = {
   reveal: ['風險揭曉', 'Returns'],
   end: ['今夜揭榜', 'Final results'],
 }
+// From v8 every Bible question has two choices, and the walkthrough calls the chapter by that name.
+export const titleOf = (kind, version) => (kind === 'side' && version >= 8 ? ['聖經二選一', 'Take a side'] : titles[kind])
 export const icons = [
   '書|Book',
   '日|Sun',
@@ -759,13 +761,13 @@ export function board(s, page = 0) {
   ].filter(Boolean)
   return (
     (s.phase === 'play' && !s.brief && k !== 'order' && !briefs[k] && /^1\//.test(s.round || '') && !['port', 'memory', 'offer'].includes(k)
-      ? '<div class="stinger" aria-hidden="true"><b>' + titles[k][0] + '</b></div>'
+      ? '<div class="stinger" aria-hidden="true"><b>' + titleOf(k, s.scoringVersion)[0] + '</b></div>'
       : '') +
     '<div class="board"><header>' +
     mark +
     '<span>' +
-    (chapter(s) ? chapter(s) + ' · ' : '') + titles[k][0] +
-    (s.nextChapter ? (s.midway ? ' · 繼續 ' : ' · 下一關 ') + titles[s.nextChapter][0] : '') +
+    (chapter(s) ? chapter(s) + ' · ' : '') + titleOf(k, s.scoringVersion)[0] +
+    (s.nextChapter ? (s.midway ? ' · 繼續 ' : ' · 下一關 ') + titleOf(s.nextChapter, s.scoringVersion)[0] : '') +
     '</span><b>' +
     (s.example ? '跟著看就好' : s.brief && (!s.worth || s.explain) ? '玩法說明' : s.round || '') +
     (s.worth && !s.explain ? '<span class="worth">' + (s.scoringVersion >= 10 ? '最高 ' : '') + (s.currentValue ?? s.worth) + ' 分</span>' : '') +
@@ -948,7 +950,7 @@ export function mobile(s, lang, d) {
     (profile.team >= 0 ? '<b class="team">' + esc(teamName(profile.team)) + '</b>' : '') +
     '<span class="who"><strong>' + esc(profile.name) + '</strong><small>' +
     (chapter(s, lang) ? '<span class="chapter-count">' + chapter(s, lang) + '</span>' : '') +
-    local(s.scoringVersion >= 6 && s.scene === 'podium' ? titles.end : scenes[s.scene]?.title ?? titles[k]) + (!s.brief && s.round ? ' ' + esc(s.round) : '') +
+    local(s.scoringVersion >= 6 && s.scene === 'podium' ? titles.end : scenes[s.scene]?.title ?? titleOf(k, s.scoringVersion)) + (!s.brief && s.round ? ' ' + esc(s.round) : '') +
     '</small></span><span class="pts">' + Number(profile.score) + '<small> ' + t('分', 'pts') + '</small></span></div>'
   if (k === 'order') return content + orderPhone(s, lang)
   // Teammates act one at a time, so say plainly when this phone is the one that sends.
@@ -1089,7 +1091,7 @@ export function mobile(s, lang, d) {
         t('第 ' + f.rank + ' 名', 'No. ' + f.rank) + '</strong><span>' + profile.score + t(' 分', ' pts') + '</span><em>' +
         (f.chapters?.length ? t('「', '“') + award(f.chapters)[+lang] + t('」', '”') : '') + '</em>' +
         (f.chapters ?? [])
-          .map(([key, n, max]) => '<div style="--fill:' + n / max + '"><small>' + local(titles[{ port: 'first', guess: 'paint' }[key] ?? key]) + '</small><b>' + n + '</b></div>')
+          .map(([key, n, max]) => '<div style="--fill:' + n / max + '"><small>' + local(titleOf({ port: 'first', guess: 'paint' }[key] ?? key, s.scoringVersion)) + '</small><b>' + n + '</b></div>')
           .join('') +
         // A host on an older release sends no chapter scores to draw.
         (f.chapters?.length ? '<button type="button" id="keep">' + t('存成戰報圖片', 'Save my card') + '</button>' : '') + '</div>' +
@@ -1104,8 +1106,8 @@ export function mobile(s, lang, d) {
         )) +
         (s.scoringVersion >= 5 ? '' : text(['秘密任務 +' + f.bonus, 'Secret mission +' + f.bonus]))
     if (s.nextChapter)
-      content += text([(s.midway ? '繼續' : '下一關') + ' · ' + titles[s.nextChapter][0],
-        (s.midway ? 'Continue' : 'Up next') + ' · ' + titles[s.nextChapter][1]])
+      content += text([(s.midway ? '繼續' : '下一關') + ' · ' + titleOf(s.nextChapter, s.scoringVersion)[0],
+        (s.midway ? 'Continue' : 'Up next') + ' · ' + titleOf(s.nextChapter, s.scoringVersion)[1]])
     const me = s.players.find((p) => p.id === profile.id)
     if (!f && me)
       content += '<div class="earned place"><strong>' + Number(me.rank) + '</strong><span>' +
@@ -1296,6 +1298,9 @@ export function mobile(s, lang, d) {
       line(
         s.role.leg > s.leg
           ? ['還沒輪到你。別看隊友的手機！', 'Not yet. No peeking at your teammate!']
+          : !s.rep
+            // Nobody can stand in, so the team needs this player back before time runs out.
+            ? ['這一棒的隊友斷線了，請他打開遊戲頁重新連線。', 'The teammate on this leg is offline. Ask them to reopen the game page.']
           : ['現在是 ' + s.rep + (k === 'guess' ? ' 在猜' : ' 在畫') + '，別說出答案！', s.rep + (k === 'guess' ? ' is guessing' : ' is drawing') + '. Say nothing!'],
         'wait',
       )

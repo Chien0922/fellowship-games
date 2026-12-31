@@ -628,3 +628,44 @@ test('線索與場景的時間上限和名次一起生效，收題前不洩漏�
     assert.ok(awards.every((v,i)=>v>0 && (!i || v<awards[i-1])))
   }
 })
+
+test('當棒的人斷線且無人遞補，隊友手機提示請他重連，不顯示空白名字', () => {
+  const g = createParty(Array.from({ length: 4 }, (_, i) => ({ name: 'P' + i, gender: i % 2 ? 'm' : 'f', online: true })), [], () => 0)
+  while (g.r.kind !== 'paint' || g.brief) {
+    if (g.brief) assert(openChoices(g))
+    else {
+      if (g.phase === 'play') seal(g)
+      if (g.phase === 'sealed') reveal(g)
+      assert(advance(g, 1))
+    }
+  }
+  const [team] = g.teams
+  const waiting = team.line[1]
+  assert.match(mobile(screen(g, waiting), false, {}), /還沒輪到你/)
+  g.players[team.line[0]].online = false
+  g.players[waiting].online = true
+  // The first artist has gone and every teammate already has a leg of their own.
+  const done = team.line[0]
+  for (const lang of [false, true])
+    for (const id of team.line.filter((i) => i !== done))
+      assert.doesNotMatch(mobile(screen(g, id), lang, {}), /undefined/)
+  while (g.r.leg === 0) { g.players[done].online = true; receive(g, done, { type: 'submit', uid: 'a', seq: g.seq, value: [[[2, 9], [1, 2], [3, 4]]] }); seal(g); reveal(g); advance(g, 1); openChoices(g) }
+  g.players[waiting].online = false
+  assert.match(mobile(screen(g, done), false, {}), /這一棒的隊友斷線了/)
+  assert.match(mobile(screen(g, done), true, {}), /offline/)
+})
+
+test('二選一的新房在投影、手機與下一關提示都用同一個關卡名稱', () => {
+  const g = createParty(Array.from({ length: 4 }, (_, i) => ({ name: 'P' + i, gender: i % 2 ? 'm' : 'f', online: true })), [], () => 0)
+  while (g.r.kind !== 'side') {
+    if (g.brief) openChoices(g)
+    else {
+      if (g.phase === 'play') seal(g)
+      if (g.phase === 'sealed') reveal(g)
+      if (g.r.kind === 'board' && !g.r.midway) assert.match(mobile(screen(g, 0), false, {}), /下一關 · 聖經二選一/)
+      assert(advance(g, 1))
+    }
+  }
+  assert.match(board(screen(g)), /個人戰 2\/3 · 聖經二選一/)
+  assert.doesNotMatch(board(screen(g)) + mobile(screen(g, 0), false, {}), /選邊站/)
+})

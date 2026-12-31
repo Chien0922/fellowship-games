@@ -40,7 +40,7 @@ import { privatePack, art as paintings } from './deck.js'
 import { sizes, teamName } from './draft.js'
 import { downloads } from './media.js'
 import { loadScene, images, picture, pixel } from './graphics.js'
-import { animateRanks, $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, exampleCubes, stageGraphics, cubeClock, pageCount, icons, titles } from './views.js'
+import { animateRanks, $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, exampleCubes, stageGraphics, cubeClock, pageCount, icons, titleOf } from './views.js'
 
 const app = $('#app'),
   prefix = 'chosen-night-v2-',
@@ -294,7 +294,7 @@ function hostRules() {
       ? (scenes[upcoming?.scene]?.chapter ?? upcoming?.kind)
       : null
   showRules(kind === 'board' ? 'board' : next === 'relay' ? 'paint' : (next ?? kind),
-    null, playing, game ? game.scoringVersion || 1 : 11, kind === 'board' ? titles[next === 'relay' ? 'paint' : next] : null, game?.r.midway)
+    null, playing, game ? game.scoringVersion || 1 : 11, kind === 'board' ? titleOf(next === 'relay' ? 'paint' : next, game?.scoringVersion) : null, game?.r.midway)
 }
 // The bar keeps one large action. Everything the audience does not need sits in the options menu.
 const primary = (id, zh, { quiet = false, disabled = false } = {}) =>
@@ -618,7 +618,7 @@ function hostView() {
   }
   if (s.phase === 'result') {
     const next = game.plan[nextIndex(game)]
-    const label = s.scoringVersion >= 6 && next?.scene === 'podium' ? ['今夜揭榜'] : next?.scene ? scenes[next.scene].title : titles[next?.kind]
+    const label = s.scoringVersion >= 6 && next?.scene === 'podium' ? ['今夜揭榜'] : next?.scene ? scenes[next.scene].title : titleOf(next?.kind, s.scoringVersion)
     // The two halves of Limited Seats and Flash Memory are one round to the players.
     const same = k === next?.kind || (k === 'port' && next?.kind === 'first') || (k === 'memory' && next?.kind === 'watch')
     main =
@@ -634,7 +634,7 @@ function hostView() {
   if (s.phase === 'end') main = primary('finish', '結束房間', { quiet: true })
   const target = trimTarget(game)
   const unit = target?.kind === 'paint' ? '輪' : '題'
-  if (target) extras += button('trim', '縮減' + titles[target.kind][0] + ' 1 ' + unit)
+  if (target) extras += button('trim', '縮減' + titleOf(target.kind, game.scoringVersion)[0] + ' 1 ' + unit)
   if (auto) tools += '<span id="autoLeft"></span>' + button('holdAuto', auto.held ? '繼續' : '暫停')
   if (count > 1) tools += button('prev', '‹') + '<span class="page">' + (page + 1) + ' / ' + count + '</span>' + button('more', '›')
   // The next hand replaces the whole stage. Measure the moving name before that happens.
@@ -815,7 +815,7 @@ function hostView() {
   click('trim', () => {
     if (!target) return
     ask(
-      titles[target.kind][0] +
+      titleOf(target.kind, game.scoringVersion)[0] +
         ' 將從 ' +
         target.count +
         ' ' + unit + '減到 ' +
@@ -1209,7 +1209,7 @@ function frame(inner, entrance = false) {
     '</aside>'
   click('rules', () => {
     const kind = state?.scoringVersion >= 6 && state.scene === 'podium' ? 'end' : state?.nextChapter ? 'board' : scenes[state?.scene]?.chapter ?? state?.kind
-    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 11, titles[state?.nextChapter], state?.midway)
+    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 11, titleOf(state?.nextChapter, state?.scoringVersion), state?.midway)
   })
   click('language', setLang)
 }
@@ -1524,7 +1524,7 @@ async function saveReport(s) {
     photo: portrait(), look: s.mine.look, name: s.mine.name, rank: f.rank, total: s.players.length, score: s.mine.score, en,
     team: s.teams.length > 1 ? teamName(s.mine.team) : '',
     title: award(f.chapters)[+en],
-    rows: f.chapters.map(([k, n, max]) => [titles[{ port: 'first', guess: 'paint' }[k] ?? k][+en], n, max]),
+    rows: f.chapters.map(([k, n, max]) => [titleOf({ port: 'first', guess: 'paint' }[k] ?? k, s.scoringVersion)[+en], n, max]),
   })
   const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'))
   if (!blob) return warning(tr('這支手機無法產生圖片，請直接截圖。', 'Could not make an image. Take a screenshot instead.'))

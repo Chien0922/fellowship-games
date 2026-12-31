@@ -50,6 +50,8 @@ try {
       const text = await dialog.innerText()
       assert.doesNotMatch(text, /港口|船員|選港|全港|safe harbor|draft your crew/i)
       assert.doesNotMatch(text, /密約|押分|抽卡|名畫|wager|pact|ability card/i)
+      if ([0,1,2,3,5,6].includes(i)) assert.match(text, /85%/)
+      if (i === 7) assert.match(text, width === 320 ? /correct final guesses/ : /末棒猜對/)
       if (i === 6) assert.match(text, width === 320 ? /Bible riddles/i : /聖經線索猜謎/)
       if (i === 3) assert.match(text, width === 320 ? /Limited seats/i : /席位爭奪/)
       if (i === 3) await page.screenshot({ path: 'output/rules/seats-' + width + '.png' })

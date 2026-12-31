@@ -55,7 +55,7 @@ test('六關各一百分，題值洗牌後固定，重連、舊房、縮題不�
   assert.equal(time(restored),12000)
   assert.equal(time(restore(room(2,createNight))),25000)
   close(g)
-  for (let count=9;count>=3;count--) {
+  for (let count=5;count>=3;count--) {
     const before=remainingSeconds(g)
     assert.ok(trimRound(g))
     assert.ok(remainingSeconds(g)<before)
@@ -170,7 +170,7 @@ test('2–40 人每種合法隊數皆排在 70–90 分鐘，六關配分完整�
       const instantPicks=minutes-(k===1 ? 0 : 8*(n-k)/60)
       assert.ok(instantPicks>=70 && minutes<=90, n+' 人 '+k+' 隊 '+minutes)
     }
-    for(const [kind,count] of Object.entries({cube:10,side:12,first:10,port:10,bible:8,art:10,relay:n===2?12:n===3?8:6})) {
+    for(const [kind,count] of Object.entries({cube:6,side:10,first:3,port:3,bible:8,art:10,relay:6})) {
       const rows=g.plan.filter(r=>r.kind===kind)
       assert.equal(rows.length,count)
       assert.equal(rows.reduce((sum,r)=>sum+r.worth,0),100)
@@ -181,7 +181,7 @@ test('2–40 人每種合法隊數皆排在 70–90 分鐘，六關配分完整�
       if(kind==='cube') assert.ok(rows.every(r=>r.key<=65 && !r.hide && Math.max(...r.heights)<=5))
     }
     assert.equal(new Set(g.wordDeck.map(word=>word[0])).size,60)
-    assert.equal(g.plan.filter(r=>r.kind==='side' && r.id).length,9)
+    assert.equal(g.plan.filter(r=>r.kind==='side' && r.id).length,7)
   }
 })
 
@@ -233,7 +233,7 @@ test('按投影實際順序逐頁累計，開局、每次換題與回放估時�
   }
 })
 
-test('分隊時按實到人數決定傳畫輪次，縮題保留連續棒次，舊房保留原賽程',()=>{
+test('新房固定六輪傳畫，縮題保留連續棒次，舊房保留原賽程',()=>{
   const g=room(2)
   for (const name of ['阿三','阿四']) assert.equal(addLatePlayer(g,{name,online:true,gender:'f'}),null)
   go(g,'rank')
@@ -273,9 +273,9 @@ test('五題私人題包只替換選邊站內建題，縮題時完整保留',()=
   go(g,'board')
   assert.equal(screen(g,0).nextChapter,'side')
   const sides=()=>g.plan.filter(r=>r.kind==='side')
-  assert.equal(sides().length,12)
+  assert.equal(sides().length,10)
   assert.equal(sides().filter(r=>r.source).length,5)
-  for(let i=0;i<7;i++) assert.ok(trimRound(g))
+  for(let i=0;i<5;i++) assert.ok(trimRound(g))
   assert.equal(trimRound(g),false)
   assert.equal(sides().length,5)
   assert.ok(sides().every(r=>r.source))
@@ -366,4 +366,72 @@ test('本機私人題包以裝置朗讀，缺少中文語音時保留通用預�
   assert.deepEqual(question.clip,clips[fallbackLine(false)])
   assert.deepEqual(answer.clip,clips[fallbackLine(true)])
   assert.ok(!Object.hasOwn(clips,question.localText))
+})
+
+test('新房各區一到四席，E 不限。公布人數後可換一次，按最後人數結算',()=>{
+  for (const n of [2,8,40]) {
+    const g=room(n)
+    assert.equal(g.scoringVersion,8)
+    assert.ok(g.plan.filter(r=>r.kind==='side').every(r=>r.options.length===2 && r.options[r.key]))
+    go(g,'first')
+    start(g)
+    assert.deepEqual(screen(g).limits,[1,2,3,4])
+    assert.doesNotMatch(board(screen(g)),/沒初選不能改選/)
+    assert.match(mobile(screen(g,0),false,{selection:[]}),/確認送出/)
+    for (let i=0;i<n;i++) assert.equal(submit(g,g.players[i],i<2?0:4),null)
+    close(g)
+    assert.ok(advance(g))
+    start(g)
+    assert.deepEqual(screen(g).initial,[2,0,0,0,n-2])
+    if (n===8) assert.equal(submit(g,g.players[1],1),null)
+    close(g)
+    assert.equal(g.players[0].score,n===8?g.r.pays[0]:0)
+    if(n>2) assert.equal(g.players.at(-1).score,g.r.pays[4])
+  }
+})
+test('猜謎自動示範三條提示和解答，回座可繼續，不提前公布正式題或收件',()=>{
+  let g=room()
+  go(g,'bible')
+  const score=g.teams.map(t=>t.score)
+  const seq=g.seq
+  for (let i=1;i<=4;i++) {
+    assert.ok(openChoices(g))
+    if (i===2) g=restore(g)
+    const s=screen(g), phone=screen(g,0)
+    assert.equal(s.example,i)
+    assert.equal(phone.example,i)
+    assert.equal(s.seq,seq)
+    assert.equal(phone.can,false)
+    assert.equal(phone.hints,undefined)
+    assert.equal(phone.options,undefined)
+    assert.equal(phone.q,undefined)
+    assert.equal(phone.key,undefined)
+    assert.match(mobile(phone,true,{}),/Practice/)
+    assert.match(board(s),i===4?/第二條提示時答對/:/示範題/)
+    assert.doesNotMatch(board(s),new RegExp(g.r.clues[0][0]))
+    const slide=timeline(s,g.r,0,1)
+    assert.equal(slide.action,'open')
+    assert.equal(slide.voice.length,1)
+    if (i<4) assert.equal(slide.ms,7000)
+  }
+  start(g)
+  assert.equal(screen(g).example,undefined)
+  assert.equal(screen(g).hints.length,1)
+  assert.deepEqual(g.teams.map(t=>t.score),score)
+  assert.equal(g.answers.size,0)
+})
+
+test('舊房重連仍使用原本的席位比例、說明與語音',()=>{
+  for (const version of [6,7]) {
+    const previous=room(30,(players,extra,clock)=>create(players,extra,clock,version))
+    go(previous,'first')
+    const g=restore(previous)
+    const s=screen(g)
+    assert.deepEqual(s.limits,[2,4,6,10])
+    assert.doesNotMatch(board(s),/兩人都坐 A 區/)
+    assert.doesNotMatch(mobile(screen(g,0),false,{}),/一、二、三、四/)
+    const text=announcement(g.r,'explain',version)
+    assert.match(text,/看看各區有幾個位子/)
+    assert.deepEqual(timeline(s,g.r,0,1).voice[0].clip,clips[text])
+  }
 })

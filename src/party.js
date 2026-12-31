@@ -8,12 +8,12 @@ export const chapters = [
   [['cube'], ['透視方塊', 'Count the cubes'],
     ['跟著旋轉看四面，從最底層開始數。每根柱子都堆滿，背面也要算。', 'Watch all four sides and count from the bottom. Stacks have no gaps. Include the back.'],
     ['在手機輸入總數。時間到，一起看每一層有幾顆。', 'Enter the total on your phone. When time runs out we will count each layer.']],
-  [['side'], ['聖經選邊站', 'Take a side'],
+  [['side'], ['聖經二選一', 'Take a side'],
     ['自己讀題，選一個答案再送出。', 'Read the question, pick one answer and submit.'],
     ['留意題目問的是哪一節經文。送出後不能改。', 'Note the specific verse. A submitted answer is final.']],
   [['first','port'], ['席位爭奪', 'Limited seats'],
-    ['先選一區，沒選就沒有分數。高分區名額少，E 區不限人數。', 'Pick a zone first to participate. High scores have fewer seats. E has unlimited space.'],
-    ['看到人數後，可以換區一次。想留下不用按。超過名額，該區全部零分。', 'After the counts appear, switch once or stay without tapping. Overcrowded zones score zero.']],
+    ['選一區坐下。A 到 D 區分別有一、二、三、四個位子，E 區不限人數。', 'Pick a seat. Zones A to D fit 1, 2, 3 and 4 players. E is unlimited.'],
+    ['看完人數可換一次，想留下不用按。最後如果兩人都坐 A 區，兩人都沒分。', 'You may switch once or do nothing to stay. If two finish in A, both score zero.']],
   [['rank','draft','teams'], ['隊長選秀', 'Team draft'],
     ['隊長輪流在手機選人。連選時，每次選一人，灰色名字已超出分隊名額。', 'Captains take turns. Confirm one person per pick, even on consecutive turns. Grey names would exceed the team quota.'],
     ['每次八秒，超時自動代選。其他人看大螢幕，選完和隊友坐在一起。', 'Eight seconds per pick, then automatic assignment. Watch for your name and sit with your team.']],
@@ -30,7 +30,17 @@ export const chapters = [
     ['個人分加隊伍分，最高六百分。同分並列。', 'Solo plus team points, up to 600. Ties share a rank.'],
     ['手機可以下載自己的戰報。', 'Save your own scorecard on your phone.']],
 ]
-export const chapterFor = kind => chapters.find(([kinds]) => kinds.includes(kind))
+// Saved rooms before v8 had variable seat limits and more than two choices.
+export const previousChapters = chapters.map(row => {
+  const [keys] = row
+  if (keys[0] === 'side') return [keys, ['聖經選邊站','Take a side'], ...row.slice(2)]
+  if (keys[0] === 'first') return [keys, row[1],
+    ['先選一區坐下，看看各區有幾個位子。E 區不限人數。', 'Pick a zone. Check the seat limits. E has unlimited space.'],
+    ['看到人數後可以換一次，留下不用按。最後人比位子多，這區就沒分。', 'Switch once or do nothing to stay. Overcrowded zones score zero.']]
+  return row
+})
+export const chapterFor = (kind, version = 8) =>
+  (version >= 8 ? chapters : previousChapters).find(([kinds]) => kinds.includes(kind))
 export const nouns = [
   ['方舟|ark|挪亞方舟|諾亞方舟|noah’s ark|noahs ark','彩虹|rainbow','綿羊|sheep|羊','獅子|lion','葡萄|grapes|grape','駱駝|camel','橄欖樹|olive tree','鴿子|dove|鴿|pigeon','魚網|fishing net|漁網|net','王冠|crown|皇冠','石版|tablets|石板|stone tablets','號角|horn|角號|trumpet'],
   ['雨傘|umbrella|傘','長頸鹿|giraffe','珍珠奶茶|bubble tea|珍奶|波霸奶茶|boba|milk tea','冰淇淋|ice cream|冰激凌|霜淇淋','紅綠燈|traffic light|交通號誌|traffic lights','腳踏車|bicycle|單車|自行車|bike','直升機|helicopter|直昇機','西瓜|watermelon','消防車|fire engine|fire truck','向日葵|sunflower|太陽花','摩天輪|Ferris wheel','電風扇|fan|風扇|electric fan'],
@@ -79,6 +89,13 @@ export function stills() {
   })
 }
 
+// Demonstrate the same three clue intervals without drawing from the scored deck.
+export const example = [
+  ['示範題，猜一個人。上帝吩咐他造一艘大船。', 'Practice • Who am I? God told him to build a huge boat.'],
+  ['他帶著家人和動物上船。', 'He took his family and animals aboard.'],
+  ['洪水退去之前，他放出一隻鴿子。', 'He sent out a dove before the floodwaters receded.'],
+  ['答案是挪亞。第二條提示時答對，十分就能拿到八分。', 'Noah! On the second clue you would earn 8 of 10 points.'],
+]
 export const clueStep = 7000
 export const stageOf = ms => Math.max(0, Math.min(2, Math.floor(ms / clueStep)))
 export const clueValue = (max, step) => Math.round(max * [1, .8, .6][step])

@@ -1,4 +1,5 @@
 import clips from './audio/zh.json' with { type: 'json' }
+import { greetings } from './commentary.js'
 import { cubeMaskAt } from './engine.js'
 import { lengths, turns } from './story.js'
 
@@ -14,6 +15,18 @@ const cues = {
 // Match integrated loudness near -21 LUFS without re-encoding the narration.
 const sceneDb = { intro: 0, solo: -0.2, draft: -2.2, team: -2.1, final: -0.6, podium: -0.4 }
 
+export const musicNames = ['lobby', 'opening', 'puzzle', 'risk', 'sketch', 'rank', 'award']
+function soundtrack(s) {
+  if (s?.phase === 'lobby') return 'lobby'
+  if (!(s?.scoringVersion >= 8) || (s.paused && !s.brief) || s.phase === 'end') return
+  if (s.scene === 'podium') return 'award'
+  if (s.scene === 'intro' && s.phase === 'play') return 'opening'
+  if (['rank', 'board'].includes(s.kind)) return 'rank'
+  if (['paint', 'guess'].includes(s.kind)) return 'sketch'
+  if (['side', 'first', 'port', 'draft'].includes(s.kind)) return 'risk'
+  return 'puzzle'
+}
+
 // Only created after a host gesture. The room clock drives both sound and picture.
 export function soundDesk(muted, elapsed) {
   let ctx,
@@ -23,6 +36,40 @@ export function soundDesk(muted, elapsed) {
     moment,
     lastSecond,
     lastPick = -Infinity
+  // Keep the music independent from the one-shot effects cleared on every slide.
+  let bus, bed, suspended = false
+  function duck(delay = 0, duration = 0) {
+    const at = ctx.currentTime + delay
+    bus.gain.setTargetAtTime(.2, at, .035)
+    if (duration) bus.gain.setTargetAtTime(1, at + duration, .23)
+  }
+  function restoreVolume() {
+    if (!bus) return
+    bus.gain.cancelScheduledValues(ctx.currentTime)
+    bus.gain.setTargetAtTime(1, ctx.currentTime, .16)
+  }
+  function music() {
+    const name = !muted && !suspended && ctx?.state === 'running' && soundtrack(state)
+    if (name && bed?.name === name) return
+    if (bed) {
+      bed.volume.gain.setTargetAtTime(0, ctx.currentTime, .04)
+      bed.source.stop(ctx.currentTime + .2)
+      bed = null
+    }
+    if (!name) return
+    const buffer = buffers.get('music-' + name)
+    if (!buffer) return
+    const source = ctx.createBufferSource(), volume = ctx.createGain()
+    source.buffer = buffer
+    source.loop = !['opening', 'award'].includes(name)
+    const offset = source.loop ? 0 : Math.max(0, elapsed())
+    if (offset >= buffer.duration) return
+    volume.gain.value = 0
+    volume.gain.setTargetAtTime(source.loop ? .55 : .84, ctx.currentTime, .09)
+    source.connect(volume).connect(bus)
+    source.start(0, offset)
+    bed = { name, source, volume }
+  }
   const buffers = new Map()
   const active = new Set()
   const pending = new Map()
@@ -61,7 +108,8 @@ export function soundDesk(muted, elapsed) {
       const r = await fetch('./audio/' + name + '.mp3', { signal: ctrl.signal, cache: 'no-cache' })
       if (!r.ok) throw Error('Audio unavailable')
       buffers.set(name, await ctx.decodeAudioData(await r.arrayBuffer()))
-      if (name === state?.scene) start()
+      if (name === state?.scene || name === 'zh' + clips[greetings[state?.scene]]?.[0]) start()
+      if (name.startsWith('music-')) music()
     } catch (e) {
       warn(e)
     } finally {
@@ -73,11 +121,14 @@ export function soundDesk(muted, elapsed) {
     try {
       if (!ctx) {
         ctx = new AudioContext({ sampleRate: 24000 })
+        bus = ctx.createGain()
+        bus.connect(ctx.destination)
         request('cues')
+        for (const name of musicNames) request('music-' + name)
         for (const [bank] of Object.values(clips)) request('zh' + bank)
         ctx.onstatechange = () => {
           if (ctx.state === 'running') start()
-          else stop()
+          else { clearSlide(); music() }
         }
       }
       if (ctx.state !== 'running') ctx.resume().then(start).catch(warn)
@@ -86,6 +137,12 @@ export function soundDesk(muted, elapsed) {
     }
   }
   function stop() {
+    suspended = true
+    clearSlide()
+    music()
+  }
+  function clearSlide() {
+    restoreVolume()
     for (const source of active) source.stop()
     active.clear()
     spoken = false
@@ -109,10 +166,14 @@ export function soundDesk(muted, elapsed) {
   function speak(clip, offset = 0, delay = 0) {
     if (!clip || muted || !ctx || ctx.state !== 'running') return
     const [bank, start, duration] = clip
-    if (play('zh' + bank, start + offset, duration - offset, 1, delay)) spoken = true
+    if (play('zh' + bank, start + offset, duration - offset, 1, delay)) {
+      duck(delay, duration - offset)
+      spoken = true
+    }
   }
   function narrate(lines, ms) {
     if (muted || !ctx) return true
+    if (suspended) { suspended = false; music() }
     if (!failed && lines.some(({clip}) => !buffers.has('zh' + clip[0]))) return false
     const text = lines[0]?.localText
     if (!spoken && text && window.speechSynthesis) {
@@ -123,8 +184,9 @@ export function soundDesk(muted, elapsed) {
         u.voice = voice
         u.lang = voice.lang
         u.rate = 1.08
-        u.onend = () => { localSpeech = undefined }
-        u.onerror = e => { localSpeech = undefined; warn(e) }
+        duck()
+        u.onend = () => { localSpeech = undefined; restoreVolume() }
+        u.onerror = e => { localSpeech = undefined; restoreVolume(); warn(e) }
         spoken = true
         speechSynthesis.speak(u)
       }
@@ -138,11 +200,18 @@ export function soundDesk(muted, elapsed) {
   function speaking(lines, elapsedMs) {
     if (localSpeech && elapsedMs > 5000 + (lines[0]?.localText?.length ?? 0) * 500) {
       cancelLocal()
+      restoreVolume()
       warn(new Error('Narration timeout'))
     }
     return !!localSpeech
   }
   function start() {
+    music()
+    if (state?.scoringVersion >= 8 && state.scene && !spoken && !state.paused && state.phase === 'play') {
+      const clip = clips[greetings[state.scene]]
+      const t = elapsed() - .35
+      if (clip && t < clip[2]) speak(clip, Math.max(0, t), Math.max(0, -t))
+    }
     if (state?.scoringVersion >= 6) return
     if (!track && state?.scene && !state.paused && state.phase === 'play') {
       const offset = Math.max(0, elapsed())
@@ -206,8 +275,8 @@ export function soundDesk(muted, elapsed) {
     glass(620)
   }
   function sync(s, page = 0) {
-    const key = [s.seq, s.phase, s.explain, s.brief, page].join(':')
-    if (moment !== key || (s.paused && !s.brief)) stop()
+    const key = [s.seq, s.phase, s.explain, s.example, s.brief, page].join(':')
+    if (moment !== key || (s.paused && !s.brief)) { clearSlide(); suspended = false }
     if (s.scene && !(s.scoringVersion >= 6)) request(s.scene)
     if (s.scoringVersion >= 6 && moment !== key) {
       if (s.phase === 'sealed') cue('lock')
@@ -296,7 +365,7 @@ export function soundDesk(muted, elapsed) {
     document.querySelector('#sound').onclick = () => {
       muted = !muted
       save(muted)
-      if (muted) stop()
+      if (muted) { clearSlide(); music() }
       else {
         unlock()
         start()

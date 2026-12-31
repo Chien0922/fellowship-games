@@ -1,21 +1,23 @@
 // Offline host speech. The private question pack and live player data never enter this build.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { script } from './src/commentary.js'
 
-const dir = 'output/narration'
-mkdirSync(dir, { recursive: true })
+const dir = process.argv[2]
+if (!dir) throw Error('請提供原聲 MP3 資料夾')
+
 const index = {}
-for (const [i, line] of script().entries()) {
+const lines = script()
+for (const [i, line] of lines.entries()) {
   const key = createHash('sha256').update(line).digest('hex').slice(0, 16)
-  const file = dir + '/' + key + '.aiff'
-  if (!existsSync(file)) execFileSync('say', ['-v', 'Meijia', '-r', '212', '-o', file, '--', line], { timeout: 30000 })
-  const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-ac', '1', '-ar', '24000', '-f', 's16le', '-'], { timeout: 10000, maxBuffer: 5000000 })
+  const file = dir + '/' + key + '.mp3'
+  if (!existsSync(file)) throw Error('Missing '+key+' for line '+i)
+  const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-af', 'loudnorm=I=-17:TP=-2:LRA=7', '-ac', '1', '-ar', '24000', '-f', 's16le', '-'], { timeout: 10000, maxBuffer: 5000000 })
   if (pcm.length < 4800 || !pcm.some(v => v)) throw Error('Empty audio ' + i)
   writeFileSync(dir + '/' + i + '.pcm', Buffer.concat([pcm, Buffer.alloc(7200)]))
   index[line] = [i, pcm.length / 48000]
-  if (!(i % 20)) console.log(i, '/', script().length)
+  if (!(i % 20)) console.log(i, '/', lines.length)
 }
 // Split into banks so no single file needs a continuous buffer for the whole script.
 for (let bank = 0; bank < Math.ceil(Object.keys(index).length / 50); bank++) {

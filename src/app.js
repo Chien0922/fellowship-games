@@ -273,7 +273,7 @@ function hostRules() {
       ? (scenes[upcoming?.scene]?.chapter ?? upcoming?.kind)
       : null
   showRules(kind === 'board' ? 'board' : next === 'relay' ? 'paint' : (next ?? kind),
-    null, playing, game ? game.scoringVersion || 1 : 7, kind === 'board' ? titles[next === 'relay' ? 'paint' : next] : null, game?.r.midway)
+    null, playing, game ? game.scoringVersion || 1 : 8, kind === 'board' ? titles[next === 'relay' ? 'paint' : next] : null, game?.r.midway)
 }
 // The bar keeps one large action. Everything the audience does not need sits in the options menu.
 const primary = (id, zh, { quiet = false, disabled = false } = {}) =>
@@ -352,6 +352,7 @@ function showCheer(p, value) {
   setTimeout(() => el.remove(), 2800)
 }
 function lobby() {
+  sound.sync({ phase: 'lobby' })
   const n = connected().length
   const missing = absent()
   shell(
@@ -512,7 +513,7 @@ function hostView() {
     k = s.kind,
     playing = s.phase === 'play'
   const prior = $('#stage')?.dataset
-  const changed = prior?.seq !== String(s.seq) || prior?.phase !== s.phase || prior?.brief !== String(!!s.brief) || prior?.explain !== String(!!s.explain)
+  const changed = prior?.seq !== String(s.seq) || prior?.phase !== s.phase || prior?.brief !== String(!!s.brief) || prior?.explain !== String(!!s.explain) || prior?.example !== String(s.example ?? 0)
   const count = pageCount(s)
   page = changed ? 0 : Math.min(page, count - 1)
   const timing = timeline(s, game.r, page, count)
@@ -561,7 +562,9 @@ function hostView() {
   let main = ''
   let tools = ''
   if (s.brief)
-    main = s.explain && k !== 'draft' ? primary('open', '讀題 →') : k === 'draft' ? primary('open', '開始選秀 →')
+    main = s.explain && k === 'bible' && s.scoringVersion >= 8 && s.example !== 4
+      ? primary('open', !s.example ? '示範題 →' : s.example === 3 ? '示範解答 →' : '下一條提示 →')
+      : s.explain && k !== 'draft' ? primary('open', '讀題 →') : k === 'draft' ? primary('open', '開始選秀 →')
       : s.scoringVersion >= 6 || ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →') : primary('open', '開放選擇 →')
   else if (playing) {
     // While paused, Resume is the one thing the host needs. Closing early stays a quieter choice.
@@ -656,7 +659,7 @@ function hostView() {
     ], { duration: 1450, delay: 300 })
   }
   displayInvite()
-  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief), explain: String(!!s.explain), page })
+  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief), explain: String(!!s.explain), example: s.example ?? 0, page })
   // Each team's drawings play back in order when the host turns to them.
   if (!changed && (s.chains || s.scoringVersion >= 6) && prior?.page !== String(page)) $('#stage').classList.add('enter')
   if (changed && (!s.paused || s.brief)) $('#stage').classList.add('enter')
@@ -1177,7 +1180,7 @@ function frame(inner, entrance = false) {
     '</aside>'
   click('rules', () => {
     const kind = state?.scoringVersion >= 6 && state.scene === 'podium' ? 'end' : state?.nextChapter ? 'board' : scenes[state?.scene]?.chapter ?? state?.kind
-    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 7, titles[state?.nextChapter], state?.midway)
+    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 8, titles[state?.nextChapter], state?.midway)
   })
   click('language', setLang)
 }
@@ -1425,7 +1428,7 @@ function connect() {
           readyToSend = true
           stayAwake()
         }
-        const changed = s.seq !== state?.seq || s.phase !== state?.phase || !!s.brief !== !!state?.brief || !!s.explain !== !!state?.explain
+        const changed = s.seq !== state?.seq || s.phase !== state?.phase || !!s.brief !== !!state?.brief || !!s.explain !== !!state?.explain || s.example !== state?.example
         if (changed) {
           if (state && !lobby) $('dialog.rules')?.close()
           pending = null

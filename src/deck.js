@@ -366,7 +366,7 @@ export function drawHans(row) {
   return { ...row, options, key: options.indexOf(row.options[0]) }
 }
 
-export function roundDeck(extra, extended = false) {
+export function roundDeck(extra, extended = false, binary = false) {
   const [age, twins, silent, testament, wedding] = sides()
   const [prison, ...old] = scripture()
   const mixedPool = mixed()
@@ -447,7 +447,17 @@ export function roundDeck(extra, extended = false) {
       : silent
   const side = shuffle([verse, ...comparisons, take(true), take(true)])
   if (extended) {
-    const more = [take(true), take(false), take(true), take(false), take(true), take(false), take(false)]
+    const more = [take(true), take(false), take(true), take(false), take(true)]
+    if (binary) {
+      const questions = [...side.slice(extra.length), ...more].map(row => {
+        const answer = row.options[row.key]
+        const wrong = row.options.filter((_, i) => i !== row.key)
+        const options = shuffle([answer, wrong[0]])
+        return { ...row, options, key: options.indexOf(answer) }
+      })
+      return { side: shuffle([...questions, ...extra]) }
+    }
+    more.push(take(false), take(false))
     return { side: shuffle([...side.slice(extra.length), ...extra, ...more]) }
   }
   const bible = [usePrison ? prison : brook, classic, take(false), take(true)]

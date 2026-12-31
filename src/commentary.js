@@ -1,12 +1,12 @@
-import { chapterFor, chapters, puzzles, stills } from './party.js'
+import { chapterFor, chapters, puzzles, stills, example } from './party.js'
 import { refs, sides } from './deck.js'
 import { hans } from './hans.js'
 
 const prompts = {
   intro: '每一關都有一百分。個人分加上隊伍分，總分最高的人獲勝！',
   cube: '仔細看，這座建築一共有幾顆方塊？',
-  first: '選一個區域，別忘了看名額。',
-  port: '現在可以換區。想留下就不用按。',
+  first: '先在手機上選一區，按下送出。人數超過位子，全區都沒分。',
+  port: '看看各區有幾人。你可以換一次，也可以不按，留在原區。',
   art: '從模糊的畫面，猜出這是哪個聖經故事。',
   paint: '第一棒，請在手機上畫出你的秘密名詞。',
   redraw: '下一棒，先看六秒，接著憑記憶畫出來。',
@@ -19,7 +19,7 @@ const prompts = {
   fallbackEnd: '正確答案和解說公布在大螢幕上。',
   cubeEnd: '一起從底層往上數。',
 }
-const tutorial = kind => chapterFor(kind).slice(1).map(x => x[0]).join('。').replace(/[。！]。/g, '。')
+const tutorial = (kind, version) => chapterFor(kind, version).slice(1).map(x => x[0]).join('。').replace(/[。！]。/g, '。')
 const tidy = s => s.replace(/(\d+):(\d+)/g, '$1 章 $2 節').replace(/–/g, '到').replace(/＿+/g, '什麼')
 const explain = r => {
   const citation = (r.citation ?? refs[r.ref] ?? '').split(' · ')[0]
@@ -29,8 +29,8 @@ export function reading(r) {
   if (r.kind === 'paint' && r.leg) return prompts.redraw
   return prompts[r.kind] ?? (r.q ? tidy(r.q[0]) : '')
 }
-export function announcement(r, phase) {
-  if (phase === 'explain') return tutorial(r.kind)
+export function announcement(r, phase, version) {
+  if (phase === 'explain') return tutorial(r.kind, version)
   if (phase === 'read') return reading(r)
   if (phase === 'result') {
     if (r.why) return explain(r)
@@ -41,8 +41,9 @@ export function announcement(r, phase) {
   return ''
 }
 export const cubeTotal = n => '一共是' + n + '顆。'
+export const greetings = { intro: '歡迎來到，天選之夜。', podium: '現在，揭曉今晚的名次。' }
 export function script() {
-  const lines = new Set([...Object.values(prompts), ...chapters.map(([keys]) => tutorial(keys[0]))])
+  const lines = new Set([...Object.values(prompts), ...example.map(x => x[0]), ...chapters.map(([keys]) => tutorial(keys[0]))])
   const jacob = { q:['創世記 25:26 提到雅各抓住哪裡？'], ref:'GEN.25.26', options:[['腳跟']], why:['雅各出生時抓住以掃的腳跟。'] }
   for (const r of [...sides(), jacob, ...hans, ...puzzles(), ...stills()]) {
     lines.add(tidy(r.q[0]))
@@ -50,6 +51,6 @@ export function script() {
     for (const clue of r.clues ?? []) lines.add(clue[0])
   }
   for (let n = 1; n <= 65; n++) lines.add(cubeTotal(n))
-  return [...lines]
+  return [...lines, ...Object.values(greetings), tutorial('first', 7), tutorial('side', 7)]
 }
 export const fallbackLine = result => result ? prompts.fallbackEnd : prompts.fallback

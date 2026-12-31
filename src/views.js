@@ -1,4 +1,4 @@
-import { chapterFor, sceneValue } from './party.js'
+import { chapterFor, sceneValue, example } from './party.js'
 import { scorePages } from './conductor.js'
 import { cinema } from './cinema.js'
 import { scenes } from './story.js'
@@ -154,7 +154,7 @@ const prompt = (s) => {
     case 'first':
       if (s.double)
         return ['最後一輪加倍。沒初選不能改選，本輪 0 分。', 'Double points. No pick means no switch and zero points.']
-      return ['先選一區。沒初選不能改選，本輪 0 分。', 'Pick a zone. No pick means no switch and zero points.']
+      return ['選一區坐下。最後人比位子多，這區就沒分。', 'Choose a zone. If it ends up too full, nobody there scores.']
     case 'port':
       if (s.counts)
         return s.counts.some((n, i) => n > s.limits[i])
@@ -162,7 +162,7 @@ const prompt = (s) => {
           : ['沒有超額，各區照分數得分。', 'No zone went over. Each zone pays as shown.']
       if (s.pays)
         return [
-          '初選人數固定，改選保密。留下不用按。',
+          '這是剛才的人數。可以換一次，留下不用按。',
           'Initial counts only. Switch once in secret or do nothing to stay.',
         ]
       return [
@@ -431,11 +431,21 @@ const briefs = {
     visual: odds(),
   }),
 }
+const sampleChoices = [['摩西','Moses'], ['挪亞','Noah'], ['大衛','David'], ['彼得','Peter']]
+const sampleTitle = ['示範題 · 猜人物 · 不計分', 'Practice • Guess who • No points']
 const briefing = (s) => {
+  if (s.example) {
+    const hints = example.slice(0, Math.min(s.example, 3))
+    return '<div class="shared practice"><div><h2>' + bi(sampleTitle) + '</h2>' +
+      hints.map((x,i) => '<p><b>' + (10 - 2*i) + ' 分</b>' + bi(x).replace('示範題，猜一個人。','') + '</p>').join('') +
+      '</div><div class="list">' + (s.example === 4 ? '<p><b>✓ B　挪亞</b></p><p>第二條提示時答對，這隊就拿 8 分。</p>' :
+        sampleChoices.map((x,i) => '<div><b>' + letters[i] + '</b><span>' + bi(x) + '</span></div>').join('')) +
+      '</div></div>'
+  }
   if (s.scoringVersion >= 6) {
     if (!s.explain) return '<div class="read-in"><small>準備作答</small>' +
       heading(s.readPrompt ?? prompt(s)) + '<p>提示音響起後開始</p></div>'
-    const [, title, ...steps] = chapterFor(s.kind)
+    const [, title, ...steps] = chapterFor(s.kind, s.scoringVersion)
     const visual = s.kind === 'draft' ? table(s, s.team) : s.lineup ? lineup(s)
       : s.kind === 'cube' ? demo.cube : s.kind === 'side' ? demo.phone : ''
     const beside = ['cube','side'].includes(s.kind)
@@ -892,7 +902,7 @@ export function mobile(s, lang, d) {
     pact: ['簽下密約', 'Sign'],
     offer: ['拿這張卡', 'Take card'],
     stake: ['確認押分', 'Confirm stake'],
-    first: ['確認席位', 'Confirm zone'],
+    first: s.scoringVersion >= 8 ? ['確認送出', 'Submit'] : ['確認席位', 'Confirm zone'],
     port: ['確認席位', 'Confirm zone'],
   }[k]
   const submit = '<div class="dock"><button class="cta" id="submit" type="submit">' + (sendLabel ? local(sendLabel) : t('確認送出', 'Submit')) + '</button></div>'
@@ -966,7 +976,11 @@ export function mobile(s, lang, d) {
     (s.currentValue || s.artGains ? t('現在答對 ', 'Worth ') : t('本題最高 ', 'Up to ')) +
     '<b>' + (s.currentValue ?? s.worth) + '</b>' + t(' 分', ' pts') + '</p>'
   if (s.brief && s.scoringVersion >= 6) {
-    const [,title,...steps] = chapterFor(k)
+    if (s.example) return content + '<div class="lesson">' + h(sampleTitle) +
+      example.slice(0,Math.min(3,s.example)).map((x,i) => text(x.map(v => (10-2*i) + t(' 分 · ', ' pts · ') + v))).join('') +
+      (s.example === 4 ? text(example[3]) : text(['不用送出，一起猜猜看。','Guess along, no submission needed.']) +
+        '<p>' + sampleChoices.map((x,i) => letters[i] + ' ' + x[+lang]).join('　') + '</p>') + '</div>'
+    const [,title,...steps] = chapterFor(k, s.scoringVersion)
     if (s.role) content += '<p class="yours">' + roleText() + '</p>'
     if (k === 'draft' && s.teams.some(t => t.ids[0] === profile.id))
       content += '<p class="yours">' + t('你是隊長，請準備選人', 'Captain, get ready to pick') + '</p>'
@@ -1225,7 +1239,7 @@ export function mobile(s, lang, d) {
   if (s.done && s.pts)
     return content + line(['已收到，答對可得 ' + s.pts + ' 原始分', 'Received. Worth ' + s.pts + ' raw points if right.'], 'check')
   if (k === 'port' && !Number.isInteger(s.original))
-    return content + line(['未初選，不能改選，本輪 0 分。', 'No initial pick. No switch and zero points this round.'])
+    return content + line(s.scoringVersion >= 8 ? ['剛才沒選位子，這輪沒有分數。下一輪再選。', 'You missed the first pick. Try again next round.'] : ['未初選，不能改選，本輪 0 分。', 'No initial pick. No switch and zero points this round.'])
   if (s.done && k === 'first') return content + line(['已收到。等人數公布後，你還能換一次。', 'Received. You may switch once when the counts appear.'], 'check')
   if (s.done) return content + line(['已收到，請等待揭曉', 'Received. Waiting for results.'], 'check')
   if (s.offer?.length === 0)
@@ -1399,7 +1413,7 @@ export function mobile(s, lang, d) {
         : icons.map((a, i) => plain(i, a[+lang]))
     if (s.mode === 3) content += '<p id="order"></p>'
   }
-  if (k === 'first') content += text(['沒初選不能改選，本輪 0 分。', 'No pick means no switch and zero points.'])
+  if (k === 'first') content += text(['選一區，再按「確認送出」。看完人數可換一次。', 'Choose a zone and submit to get a seat. You can switch once later.'])
   if (k === 'port' && Number.isInteger(s.original))
     content += text(['已保留 ' + letters[s.original] + ' 區，不換就不用按。', 'Zone ' + letters[s.original] + ' saved. Do nothing to stay.'])
   if (k === 'first' || k === 'port')

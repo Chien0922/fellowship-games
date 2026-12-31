@@ -218,7 +218,7 @@ async function fullGame(host) {
         const remaining = await active[0].locator('#player time').innerText()
         // Work on a real phone countdown for the auto-save gesture, to exercise heartbeats.
         assert.ok(Number(remaining)>0)
-        await active[0].waitForSelector('#submit',{state:'detached',timeout:65000})
+        await active[0].waitForSelector('#submit',{state:'detached',timeout:250000})
         savedDrawing = true
       }
       sent+=active.length
@@ -234,16 +234,16 @@ async function fullGame(host) {
     // Capturing screenshots may take longer than a read-in on a loaded Mac.
     // Never apply the next clock jump to an already-open question.
     const latest = await stage()
-    if (['seq','phase','page','brief','explain'].some(k=>latest[k]!==h[k])) continue
-    const jump = h.kind==='teams' ? 80000 : h.phase==='play' && h.brief==='false' ? 65000 : 35000
+    if (['seq','phase','page','brief','explain','example'].some(k=>latest[k]!==h[k])) continue
+    const jump = h.kind==='teams' ? 80000 : h.phase==='play' && h.brief==='false' ? 250000 : 35000
     await host.clock.fastForward(jump)
     await rest(100)
     const after = await stage()
-    if (after.seq===h.seq && after.phase===h.phase && after.page===h.page && after.brief===h.brief && after.explain===h.explain) {
+    if (after.seq===h.seq && after.phase===h.phase && after.page===h.page && after.brief===h.brief && after.explain===h.explain && after.example===h.example) {
       await rest(200)
       await host.clock.fastForward(700)
       if ((await stage()).seq===h.seq && (await stage()).phase===h.phase && (await stage()).page===h.page &&
-        (await stage()).brief===h.brief && (await stage()).explain===h.explain) {
+        (await stage()).brief===h.brief && (await stage()).explain===h.explain && (await stage()).example===h.example) {
         console.log((await host.locator('footer').innerText()).slice(0,250))
         throw Error('stalled '+tag)
       }
@@ -253,12 +253,12 @@ async function fullGame(host) {
     await p.waitForSelector('#keep')
     return p.evaluate(()=>Array.from(document.querySelectorAll('.ranks b'),x=>x.textContent))
   }))
-  const relays = n===2 ? 12 : n===3 ? 8 : 6
-  for (const [name,expected] of Object.entries({cube:10,side:12,first:10,port:10,bible:8,art:10,paint:24-relays,guess:relays})) {
+  const relays = 6
+  for (const [name,expected] of Object.entries({cube:6,side:10,first:3,port:3,bible:8,art:10,paint:(Math.min(n,4)-1)*relays,guess:relays})) {
     assert.equal(steps.filter(([tag])=>tag===name+'-play').length, expected, name)
   }
   const teams = sizes(n)[0]
-  assert.equal(sent,42*n + (teams>1 ? n-teams : 0) + 42*teams)
+  assert.equal(sent,22*n + (teams>1 ? n-teams : 0) + (18+Math.min(n,4)*relays)*teams)
   const scores=await host.evaluate(()=>JSON.parse(sessionStorage.getItem('chosen-night-host-v1')).players
     .map(p=>p.score).sort((a,b)=>b-a).map(String))
   assert.deepEqual(final[0],scores)

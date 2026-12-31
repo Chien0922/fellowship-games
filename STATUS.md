@@ -8,7 +8,8 @@
 - [x] 新房賽程版本 10。40 人、10 隊、43 題的 957 組相鄰分數全部嚴格遞減。另驗證換區、超額、錯答、漏答、重送、回座與版本 9 舊房。
 - [x] 2–40 人所有合法隊數另跑 79 場，共 3,397 題，包含最低分值時段。45,216 組相鄰得分依序降低，戰報分項與總分相符。可在本機執行 `node output/matrix.mjs` 重查。
 - [x] `npm test` 157 項及 `npm run build` 通過。依 README 執行 `tests/layout.mjs --party` 六種尺寸共 5,160 個畫面無溢位，`tests/rules.mjs` 三種尺寸各九頁通過。手機結算顯示答對或同區選定名次與本題實得。
-- [x] 本機 Chromium 以 `node tests/party-night.mjs 8` 加速跑完 271 步、21 步示範及 266 次送件，自動交畫、頒獎、各手機終榜對照與關房通過。初次以預設佇列開測時未能載入所有手機，改用 README 的 128 連線佇列後通過。未開正式房或發布。遠端檢查以該分支 GitHub Actions 為準。
+- [x] 本機 Chromium 以 `node tests/party-night.mjs 8` 加速跑完 271 步、21 步示範及 266 次送件，自動交畫、頒獎、各手機終榜對照與關房通過。初次以預設佇列開測時未能載入所有手機，改用 README 的 128 連線佇列後通過。[分支檢查](https://github.com/Chien0922/fellowship-games/actions/runs/52933066525) 通過。
+- 使用者指定直接合併 main 並部署。v0.22.0 更新前端快取版本，目標為分支、主線與版本標籤同一提交。正式發布、網站檔案及計分的驗收結果見 [Pages 發布紀錄](https://github.com/Chien0922/fellowship-games/actions/workflows/pages.yml) 與本機 `output/release/驗收.md`。
 
 ## 2026-12-31　六關自動示範（codex/six-demos）
 

@@ -1,3 +1,4 @@
+import { orderRound, orderSets, orderState } from './order.js'
 import { exampleCount } from './examples.js'
 import { assignValues, matches, nouns, puzzles, stills, stageOf, clueValue, sceneValue } from './party.js'
 import { presentationSeconds, readAloud } from './conductor.js'
@@ -62,7 +63,7 @@ export function addLatePlayer(g, p) {
 }
 // Saved rooms resume the plan and relay timing in their snapshot.
 export function createParty(players, extra = [], clock = () => performance.now()) {
-  return create(players, extra, clock, 9)
+  return create(players, extra, clock, 10)
 }
 
 export function createNight(players, extra = [], clock = () => performance.now()) {
@@ -79,6 +80,8 @@ export function create(players, extra = [], clock = () => performance.now(), sco
   const party = scoringVersion >= 6
   const extended = scoringVersion >= 7
   const revised = scoringVersion >= 8
+  const warmup = scoringVersion >= 10
+  if (warmup) for (const set of orderSets) add('order', 16, orderRound(set, shuffle))
   if (party) add('intro', 12, { scene: 'intro' })
   else show('intro')
   const short = scoringVersion >= 5
@@ -100,7 +103,8 @@ export function create(players, extra = [], clock = () => performance.now(), sco
     add('cube', sec, { heights, key: sum(heights), hide: !party && i === 3 })
   })
   if (short) add('board', 0)
-  deck.side.forEach((q, i) => add('side', revised ? 35 : extended || (short && i === 0) ? 30 : 20, q))
+  // Budget 140 of the warm-up's 154 seconds across 28 timed questions.
+  deck.side.forEach((q, i) => add('side', warmup ? 30 : revised ? 35 : extended || (short && i === 0) ? 30 : 20, q))
   if (short) add('board', 0)
   for (let i = 0; !short && i < 4; i++) {
     const grid = shuffle(range(12)).slice(0, 9)
@@ -127,9 +131,9 @@ export function create(players, extra = [], clock = () => performance.now(), sco
   if (!party) show('draft')
   add('rank', 0)
   if (party) {
-    for (const q of shuffle(puzzles()).slice(0, extended ? 8 : 4)) add('bible', revised ? 45 : extended ? 30 : 25, q)
+    for (const q of shuffle(puzzles()).slice(0, extended ? 8 : 4)) add('bible', warmup ? 40 : revised ? 45 : extended ? 30 : 25, q)
     add('board', 0)
-    for (const q of shuffle(stills()).slice(0, extended ? 10 : 4)) add('art', revised ? 35 : extended ? 25 : 20, q)
+    for (const q of shuffle(stills()).slice(0, extended ? 10 : 4)) add('art', warmup ? 30 : revised ? 35 : extended ? 25 : 20, q)
     add('board', 0)
     if (extended) {
       for (const kind of ['cube', 'side', 'port', 'bible', 'art']) {
@@ -268,7 +272,7 @@ function stakeOptions(g, p) {
   if (!g.scoringVersion) return leading ? [0, 20, 50] : [0, 20, 50, 100]
   return leading ? [0, 10, 20] : [0, 10, 20, 30]
 }
-const briefed = ['pact', 'side', 'cube', 'first', 'bible', 'offer', 'art', 'paint', 'stake']
+const briefed = ['order', 'pact', 'side', 'cube', 'first', 'bible', 'offer', 'art', 'paint', 'stake']
 // Once per chapter, before its first choice. Rooms with older rules keep their original flow.
 const needsBrief = (g, r) =>
   g.scoringVersion >= 5 && briefed.includes(r.kind) && !g.plan.slice(0, g.pos).some((x) => x.kind === r.kind)
@@ -277,7 +281,7 @@ const setLimits = (g) => {
 }
 export function openChoices(g) {
   if (!g.brief) return false
-  if (g.explain && g.r.kind !== 'draft') {
+  if (g.explain && g.r.kind !== 'draft' && g.r.kind !== 'order') {
     if ((g.example ?? 0) < exampleCount(g.r.kind, g.scoringVersion)) {
       g.example = (g.example ?? 0) + 1
       return true
@@ -603,6 +607,8 @@ function valid(g, p, v) {
       return v === 'shield' || v === 'boost' || (between(v, g.players.length) && p.id !== v && !g.players[v].left)
     case 'mission':
       return v === 'observe' || v === 'risk' || (between(v, g.players.length) && p.id !== v)
+    case 'order':
+      return Array.isArray(v) && v.length === 4 && new Set(v).size === 4 && v.every(i => between(i, 4))
     case 'cube':
       return between(v, 100)
     case 'memory':
@@ -661,7 +667,7 @@ export function receive(g, id, msg) {
     msg.type === 'submit' &&
     !Number.isInteger(v) &&
     typeof v !== 'string' &&
-    !(Array.isArray(v) && v.length === 3 && v.every(Number.isInteger)) &&
+    !(Array.isArray(v) && (v.length === 3 || (g.r.kind === 'order' && v.length === 4)) && v.every(Number.isInteger)) &&
     !validDrawing(v)
   )
     return 'INVALID'
@@ -940,6 +946,7 @@ export function screen(g, id = null, saveReserve) {
       if (t && g.locks.has(a)) out.lockedValue = g.locks.get(a).pts
     }
   }
+  if (k === 'order') Object.assign(out, orderState(g, id))
   if (r.scene) out.scene = r.scene
   if (k === 'board') {
     const next = g.plan[nextIndex(g)]?.kind

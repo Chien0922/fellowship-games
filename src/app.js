@@ -1,4 +1,5 @@
 import { rememberPhoto, clearPhotos, pickPhoto, showPhotos, portrait } from './photos.js'
+import { bindOrder } from './order-view.js'
 import { exampleCount } from './examples.js'
 import { sceneBank, stageOf } from './party.js'
 import { timeline } from './conductor.js'
@@ -274,7 +275,7 @@ function hostRules() {
       ? (scenes[upcoming?.scene]?.chapter ?? upcoming?.kind)
       : null
   showRules(kind === 'board' ? 'board' : next === 'relay' ? 'paint' : (next ?? kind),
-    null, playing, game ? game.scoringVersion || 1 : 8, kind === 'board' ? titles[next === 'relay' ? 'paint' : next] : null, game?.r.midway)
+    null, playing, game ? game.scoringVersion || 1 : 10, kind === 'board' ? titles[next === 'relay' ? 'paint' : next] : null, game?.r.midway)
 }
 // The bar keeps one large action. Everything the audience does not need sits in the options menu.
 const primary = (id, zh, { quiet = false, disabled = false } = {}) =>
@@ -457,6 +458,8 @@ function runAuto(now) {
   } else if (sound.narrate(auto.voice, auto.elapsed)) {
     auto.elapsed += elapsed
   }
+  if (game.r.kind === 'order' && auto.blocked !== blocked)
+    $('#stage .order-stage, #stage .ord-demo')?.classList.toggle('frozen', blocked)
   if (game.example && auto.blocked !== blocked)
     $('#stage .walkthrough')?.classList.toggle('frozen', blocked)
   auto.blocked = blocked
@@ -568,7 +571,7 @@ function hostView() {
   if (s.brief)
     main = s.explain && practice && s.example !== practice
       ? primary('open', !s.example ? '示範題 →' : s.example === practice - 1 ? '示範解答 →' : '繼續示範 →')
-      : s.explain && k !== 'draft' ? primary('open', '讀題 →') : k === 'draft' ? primary('open', '開始選秀 →')
+      : s.explain && k !== 'draft' && k !== 'order' ? primary('open', '讀題 →') : k === 'draft' ? primary('open', '開始選秀 →')
       : s.scoringVersion >= 6 || ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →') : primary('open', '開放選擇 →')
   else if (playing) {
     // While paused, Resume is the one thing the host needs. Closing early stays a quieter choice.
@@ -989,7 +992,7 @@ function accept(c) {
       if (msg.type === 'submit') {
         const complete = receipts.total > 0 && receipts.received === receipts.total
         if (game.r.kind === 'offer' && !complete) sound.picked()
-        else sound.sent(complete)
+        else if (game.r.kind !== 'order') sound.sent(complete)
       }
       for (const id of game.answers.keys()) $('#stage [data-who="' + id + '"]')?.classList.add('done')
     }
@@ -1184,7 +1187,7 @@ function frame(inner, entrance = false) {
     '</aside>'
   click('rules', () => {
     const kind = state?.scoringVersion >= 6 && state.scene === 'podium' ? 'end' : state?.nextChapter ? 'board' : scenes[state?.scene]?.chapter ?? state?.kind
-    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 8, titles[state?.nextChapter], state?.midway)
+    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 10, titles[state?.nextChapter], state?.midway)
   })
   click('language', setLang)
 }
@@ -1614,6 +1617,11 @@ function drawMobile() {
   })
   for (const el of document.querySelectorAll('[data-use]')) el.onclick = () => transmit('use', el.dataset.use)
   click('freeze', () => transmit('lock', null))
+  if (s.kind === 'order') {
+    if (turn && $('#submit')) bindOrder(form, draft.selection, en, value => transmit('submit', value))
+    else form.onsubmit = e => e.preventDefault()
+    return
+  }
   const multi = s.kind === 'memory' && s.mode === 3
   const opt = [...document.querySelectorAll('[data-i]')]
   function update() {

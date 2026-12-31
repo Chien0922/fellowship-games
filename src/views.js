@@ -1,3 +1,5 @@
+import { orderStage, orderPhone } from './order-view.js'
+import { orderRules } from './order.js'
 import { exampleView } from './examples.js'
 import { chapterFor, sceneValue } from './party.js'
 import { scorePages } from './conductor.js'
@@ -9,11 +11,8 @@ import { face, lookOf, cheers } from './looks.js'
 import { riskDelta, cubeMaskAt } from './engine.js'
 import { award } from './report.js'
 import { drawingTools, peel, picture, cubes, pixel } from './graphics.js'
-export const esc = (x) =>
-  String(x ?? '').replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-  )
+import { esc } from './html.js'
+export { esc }
 export const $ = (s) => document.querySelector(s)
 // The projector shows the Chinese half. Phones pick a half through local().
 const bi = ([zh]) => esc(zh)
@@ -46,6 +45,7 @@ export const story = [
   ['最後一次選擇，留給你自己。', 'The final call is yours alone.'],
 ]
 export const titles = {
+  order: orderRules[1],
   intro: ['序章', 'Prologue'],
   mission: ['秘密任務', 'Secret mission'],
   pact: ['密約', 'Secret pact'],
@@ -588,7 +588,8 @@ export function board(s, page = 0) {
     )
   let body = heading(q)
   if (s.reading) body = '<div class="passage"><p class="reading">' + esc(refIn(s.reading)) + '</p>' + body + '</div>'
-  if (s.brief) body = briefing(s)
+  if (k === 'order') body = orderStage(s)
+  else if (s.brief) body = briefing(s)
   else if (k === 'pact') body += pactCards(result ? s.signed : undefined)
   else if (s.void && s.scoringVersion >= 6) body = heading(['本題已取消，依有效題目重算。'])
   else if (s.void) body = heading(['本題已取消，能力已退還', 'Question voided. Cards refunded.'])
@@ -752,7 +753,7 @@ export function board(s, page = 0) {
     s.arming?.length ? names(s.arming) + ' 隊可宣告加倍' : '',
   ].filter(Boolean)
   return (
-    (s.phase === 'play' && !s.brief && !briefs[k] && /^1\//.test(s.round || '') && !['port', 'memory', 'offer'].includes(k)
+    (s.phase === 'play' && !s.brief && k !== 'order' && !briefs[k] && /^1\//.test(s.round || '') && !['port', 'memory', 'offer'].includes(k)
       ? '<div class="stinger" aria-hidden="true"><b>' + titles[k][0] + '</b></div>'
       : '') +
     '<div class="board"><header>' +
@@ -944,6 +945,7 @@ export function mobile(s, lang, d) {
     (chapter(s, lang) ? '<span class="chapter-count">' + chapter(s, lang) + '</span>' : '') +
     local(s.scoringVersion >= 6 && s.scene === 'podium' ? titles.end : scenes[s.scene]?.title ?? titles[k]) + (!s.brief && s.round ? ' ' + esc(s.round) : '') +
     '</small></span><span class="pts">' + Number(profile.score) + '<small> ' + t('分', 'pts') + '</small></span></div>'
+  if (k === 'order') return content + orderPhone(s, lang)
   // Teammates act one at a time, so say plainly when this phone is the one that sends.
   if (turn && !s.brief && (k === 'draft' || k === 'offer' || s.rep || (k === 'paint' || k === 'guess')))
     content += '<p class="yours">' + (k === 'draft' && s.justJoined != null

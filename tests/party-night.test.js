@@ -50,6 +50,7 @@ test('六關各一百分，題值洗牌後固定，重連、舊房、縮題不�
     assert.equal(new Set(values).size,values.length)
   }
   assert.ok(g.plan.filter(r=>r.kind==='cube').every(r=>r.hide===false))
+  go(g,'intro')
   const restored=restore(g)
   assert.deepEqual(restored.plan.map(r=>r.worth),g.plan.map(r=>r.worth))
   assert.equal(time(restored),12000)
@@ -115,8 +116,11 @@ test('完整八人場，內建讀題與解說都有語音，總分最高 600，�
     while(g.brief) {
       const host=screen(g), slide=timeline(host,g.r,0,1)
       assert.equal(slide.action,'open')
-      assert.equal(slide.voice.length,1,g.r.kind)
-      assert.notDeepEqual(slide.voice[0].clip,clips[fallbackLine(false)])
+      if(g.r.kind==='order') assert.deepEqual(slide.voice,[])
+      else {
+        assert.equal(slide.voice.length,1,g.r.kind)
+        assert.notDeepEqual(slide.voice[0].clip,clips[fallbackLine(false)])
+      }
       assert.equal(seats(g).length,0)
       openChoices(g)
     }
@@ -371,7 +375,7 @@ test('本機私人題包以裝置朗讀，缺少中文語音時保留通用預�
 test('新房各區一到四席，E 不限。公布人數後可換一次，按最後人數結算',()=>{
   for (const n of [2,8,40]) {
     const g=room(n)
-    assert.equal(g.scoringVersion,9)
+    assert.equal(g.scoringVersion,10)
     assert.ok(g.plan.filter(r=>r.kind==='side').every(r=>r.options.length===2 && r.options[r.key]))
     go(g,'first')
     start(g)

@@ -17,6 +17,7 @@ const sceneDb = { intro: 0, solo: -0.2, draft: -2.2, team: -2.1, final: -0.6, po
 
 export const musicNames = ['lobby', 'opening', 'puzzle', 'risk', 'sketch', 'rank', 'award']
 function soundtrack(s) {
+  if (s?.kind === 'order') return
   if (s?.phase === 'lobby') return 'lobby'
   if (!(s?.scoringVersion >= 8) || (s.paused && !s.brief) || s.phase === 'end') return
   if (s.scene === 'podium') return 'award'
@@ -277,6 +278,12 @@ export function soundDesk(muted, elapsed) {
   function sync(s, page = 0) {
     const key = [s.seq, s.phase, s.explain, s.example, s.brief, page].join(':')
     if (moment !== key || (s.paused && !s.brief)) { clearSlide(); suspended = false }
+    if (s.kind === 'order') {
+      moment = key
+      state = s
+      music()
+      return
+    }
     if (s.scene && !(s.scoringVersion >= 6)) request(s.scene)
     if (s.scoringVersion >= 6 && moment !== key) {
       if (s.phase === 'sealed') cue('lock')
@@ -318,7 +325,7 @@ export function soundDesk(muted, elapsed) {
     speak(clips[text], 0, .45)
   }
   function tick(left) {
-    if (state?.phase !== 'play' || state.paused) return
+    if (state?.phase !== 'play' || state.paused || state.kind === 'order') return
     if (state.scene) {
       const t = elapsed()
       if (state.scene === 'intro' && state.scoringVersion >= 6) {

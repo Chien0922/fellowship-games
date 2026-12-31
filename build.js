@@ -12,7 +12,7 @@ const narration = new Set(Object.values(clips).map(([bank])=>'zh'+bank))
 for(const track of [...Object.keys(lengths),'cues',...musicNames.map(n=>'music-'+n),...narration])await copyFile('src/audio/'+track+'.mp3','dist/audio/'+track+'.mp3')
 await mkdir('dist/art',{recursive:true})
 for(const file of [...sceneBank.map(([id])=>id+'.jpg'),'436966.jpg','437007.jpg','437821.jpg','437986.jpg','example.svg','README.md'])await copyFile('src/art/'+file,'dist/art/'+file)
-for(const file of ['index.html','style.css'])await copyFile('src/'+file,'dist/'+file)
+for(const file of ['index.html','style.css','order.css'])await copyFile('src/'+file,'dist/'+file)
 const font='node_modules/@fontsource-variable/noto-sans-tc/'
 await cp(font+'files','dist/fonts/files',{recursive:true})
 for(const name of ['index.css','LICENSE'])await copyFile(font+name,'dist/fonts/'+name)

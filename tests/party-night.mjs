@@ -88,6 +88,8 @@ try {
   await snap(host,'duration')
   await host.click('#options')
   if (real) {
+    await host.waitForSelector('#stage[data-kind=order] .ord-demo')
+    await host.waitForSelector('#stage[data-kind=intro][data-phase=play]',{timeout:180000})
     await rest(1400)
     await snap(host,'opening')
     await host.waitForSelector('#stage[data-kind=cube][data-explain=true]',{timeout:30000})
@@ -154,7 +156,7 @@ async function fullGame(host) {
         await snap(host,tag)
       }
     }
-    if (h.kind==='cube' && h.phase==='result' && n<=8 && h.seq==='5') {
+    if (h.kind==='cube' && h.phase==='result' && n<=8 && h.seq==='11') {
       await host.clock.fastForward(5700)
       await rest(440)
       await snap(host,'five-layers')
@@ -222,6 +224,8 @@ async function fullGame(host) {
               for(const [type,x] of [['pointerdown',30],['pointermove',95],['lostpointercapture',100]])
                 c.dispatchEvent(new PointerEvent(type,{pointerId:1,isPrimary:true,clientX:b.left+x,clientY:b.top+ink*15}))
             }
+          } else if ($('.ord-option')) {
+            for(const i of key) $('.ord-option[data-card="' + i + '"]').click()
           } else if ($('#value') || $('#guessText')) {
             const input=$('#value') || $('#guessText')
             if ($('#guessText') && $('[data-i]')) throw Error('guess is a choice')
@@ -280,11 +284,11 @@ async function fullGame(host) {
   assert.deepEqual(practice,Object.entries(examples).flatMap(([kind,steps]) =>
     steps.map((_,i) => 'practice-' + kind + '-' + (i+1))))
   const relays = 6
-  for (const [name,expected] of Object.entries({cube:6,side:10,first:3,port:3,bible:8,art:10,paint:(Math.min(n,4)-1)*relays,guess:relays})) {
+  for (const [name,expected] of Object.entries({order:6,cube:6,side:10,first:3,port:3,bible:8,art:10,paint:(Math.min(n,4)-1)*relays,guess:relays})) {
     assert.equal(steps.filter(([tag])=>tag===name+'-play').length, expected, name)
   }
   const teams = sizes(n)[0]
-  assert.equal(sent,22*n + (teams>1 ? n-teams : 0) + (18+Math.min(n,4)*relays)*teams)
+  assert.equal(sent,28*n + (teams>1 ? n-teams : 0) + (18+Math.min(n,4)*relays)*teams)
   const scores=await host.evaluate(()=>JSON.parse(sessionStorage.getItem('chosen-night-host-v1')).players
     .map(p=>p.score).sort((a,b)=>b-a).map(String))
   assert.deepEqual(final[0],scores)

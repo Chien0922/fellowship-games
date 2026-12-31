@@ -1,0 +1,82 @@
+/* Four admission tickets. Letters stay with their colours through the reveal. */
+[data-card="0"] { --foil: #ffc875 }
+[data-card="1"] { --foil: #91e3d0 }
+[data-card="2"] { --foil: #ffacaa }
+[data-card="3"] { --foil: #b9b6ff }
+.order-stage { display:grid; gap:1.85cqw; color:var(--paper); font-weight:600 }
+.ord-head,.ord-stub,.ord-price,.ord-direction,.ord-progress { display:flex; align-items:center; justify-content:space-between }
+.ord-head small { display:block; color:#bccee8; font-size:1.65cqw; margin-bottom:.25cqw }
+.ord-head strong { font-size:3.5cqw; line-height:1.22 }
+.ord-head span { font-size:2.35cqw; color:var(--signal); padding:.35cqw 0; border-block:1px solid #e8c78d77 }
+.ord-line { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1.4cqw }
+.ord-ticket {
+  background:repeating-radial-gradient(ellipse at 145% -45%,transparent 0 1.05cqw,#0a143912 1.08cqw 1.15cqw),var(--foil);
+  color:var(--ink); border-radius:1.15cqw; padding:1.35cqw 1.5cqw 0;
+  position:relative; overflow:hidden;
+  --cut:radial-gradient(circle at 0 calc(100% - 5cqw),transparent .82cqw,black .88cqw),
+    radial-gradient(circle at 100% calc(100% - 5cqw),transparent .82cqw,black .88cqw);
+  -webkit-mask:var(--cut); -webkit-mask-composite:source-in;
+  mask:var(--cut); mask-composite:intersect;
+}
+.ord-stub { font-size:2.65cqw; margin-bottom:1.3cqw }
+.ord-stub b { background:var(--ink); color:var(--foil); width:3.9cqw; line-height:3.9cqw; text-align:center; border-radius:50% }
+.ord-stub svg { width:3.7cqw; height:3.7cqw }
+.ord-ticket strong { display:block; font-size:2.32cqw; font-weight:850; line-height:1.35; letter-spacing:-.045em }
+.ord-ticket small { font-size:1.58cqw; font-weight:650 }
+.ord-price { height:5cqw; margin-top:1.45cqw; font-size:2.35cqw; font-weight:850; letter-spacing:-.03em; border-top:.14cqw dashed #0b17365e; position:relative }
+.ord-price i { font-style:normal; font-size:1.68cqw }
+.ord-price i:empty { width:100%; height:1.9cqw; background:repeating-linear-gradient(to right,#091327 0 .2cqw,transparent .2cqw .4cqw,#091327 .4cqw .8cqw,transparent .8cqw 1cqw,#091327 1cqw 1.1cqw,transparent 1.1cqw 1.42cqw); opacity:.65 }
+.ord-fact { text-align:center; font-size:1.95cqw }
+.ord-fact b { color:var(--signal) }
+.ord-demo { display:grid; justify-items:center; gap:2cqw; font-size:2.15cqw; text-align:center; width:100% }
+.ord-demo small { font-weight:700; color:var(--signal) }
+.ord-demo strong { font-size:3.6cqw }
+.ord-demo div { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:93%; gap:1.6cqw }
+.ord-demo b { background:#234164; border-radius:.45em; padding:.8em 0; white-space:nowrap }
+.ord-demo div:last-of-type b { color:var(--ink); background:var(--signal) }
+.revealed .ord-ticket { animation:ord-land .48s cubic-bezier(.2,.8,.25,1.12) calc(.5s * var(--slot)) both }
+.revealed .ord-fact { animation:ord-land .35s 2s both }
+.ord-demo div:last-of-type b { animation:ord-land .4s calc(1.4s + 1s * var(--slot)) both }
+.order-stage.frozen *,.ord-demo.frozen * { animation-play-state:paused }
+@keyframes ord-land { from { opacity:0; transform:translateY(.8em) scale(.94) } to { opacity:1; transform:none } }
+@media (prefers-reduced-motion:reduce) {
+  .ord-demo div:last-of-type b,.revealed .ord-ticket,.revealed .ord-fact { animation:none }
+}
+
+#player form[data-kind=order] { gap:10px; padding:12px 15px 0 }
+#player .ord-demo { margin:auto 0; gap:20px; font-size:16px }
+#player .ord-demo strong { font-size:24px }
+#player .ord-demo div { width:100%; gap:6px; grid-template-columns:repeat(2,1fr) }
+#player .order-phone { color:var(--paper); font-size:16px; text-align:left; display:grid; gap:7px; line-height:1.35 }
+#player .order-phone small { display:block; font-size:13px; color:#c4d3e8; font-weight:500 }
+.order-phone > strong { font-size:clamp(18px,5.7cqw,24px); font-weight:800 }
+.ord-direction { font-size:18px; color:var(--signal) }
+.ord-progress { gap:6px; font-weight:550; color:var(--blue); font-size:14px; min-height:32px }
+#player .ord-clear { flex:none; white-space:nowrap; color:var(--paper); min-height:36px; padding:4px 9px; font-size:14px; background:#ffffff10; border:1px solid #acc6e052; border-radius:7px }
+.ord-picks { display:grid; gap:7px }
+#player .ord-option {
+  display:flex; align-items:center; gap:10px; padding:8px 11px; width:100%;
+  background:#132640; border:1px solid #a2bed538; border-radius:12px; min-height:clamp(54px,8dvh,70px);
+  text-align:left; font-size:17px; color:var(--paper); font-weight:750;
+}
+.ord-option > b,.ord-option i { display:grid; place-items:center; flex:none; font-style:normal; width:31px; height:31px; border-radius:50%; color:var(--ink); background:var(--foil) }
+.ord-option i { margin-left:auto; color:var(--signal); background:#071529; font-weight:800; border:1px solid #7284a1 }
+.ord-option strong { margin-left:auto; color:var(--signal); font-size:15px; white-space:nowrap }
+.ord-option strong + i { margin-left:0 }
+.ord-option i.ord-hit { background:#91e3d0; color:var(--ink) }
+#player .ord-option[aria-pressed=true] { border-color:var(--foil); background:#213451 }
+.ord-option[aria-pressed=true] i { background:var(--foil); color:var(--ink); border-color:transparent }
+#player .ord-submit { font-size:17px; font-weight:800; border-radius:12px; background:var(--signal); color:var(--ink); min-height:48px; margin-top:4px; width:100%; padding:9px 3px }
+#player .ord-submit:disabled { background:#233a56; color:#d2e0f3; opacity:1 }
+.ord-note,.ord-yours { text-align:center; font-size:14px; color:var(--blue) }
+.ord-yours { font-weight:750; color:var(--signal); padding:6px 0 }
+@media (max-height:710px), (max-width:365px) {
+  #player form[data-kind=order] { padding:7px 10px; gap:6px }
+  #player .order-phone,.ord-picks { gap:4px }
+  #player .ord-option { min-height:48px; padding:5px 8px; gap:7px; font-size:15px }
+  #player .ord-progress { font-size:12.5px }
+  #player .ord-clear { padding-inline:6px }
+  .ord-option i,.ord-option > b { height:26px; width:26px }
+  .ord-option strong { font-size:13px }
+  #player .ord-submit { margin:0; min-height:44px; font-size:15px }
+}

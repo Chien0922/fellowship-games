@@ -14,6 +14,7 @@ export function timeline(s, round, page, count) {
   const action = s.brief ? 'open' : s.phase === 'sealed' ? 'reveal' : s.phase === 'retry' ? 'skip'
     : page + 1 < count ? 'more' : 'next'
   const voice = []
+  if (s.kind === 'order') return { key, action, ms: { explain: 10000, sealed: 1000, result: 7000 }[mode], voice }
   let ms = { sealed: 1800, retry: 9000, explain: 6500, read: 2600, result: 5000 }[mode]
   function add(text, delay) {
     if (!text) return

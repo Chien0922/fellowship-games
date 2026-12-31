@@ -323,7 +323,7 @@ const shortChapters = ['intro', 'pact', 'cube', 'side', 'first', 'rank', 'bible'
 
 export function showRules(kind, lang, paused, version = 5, nextTitle, midway) {
   const chapters = version >= 8 ? [...partyChapters] : version >= 6 ? [...previousChapters] : version >= 5 ? [...shortChapters] : [...fullChapters]
-  if (version >= 10) chapters.unshift(orderRules)
+  if (version >= 11) chapters.unshift(orderRules)
   if (kind === 'board' && nextTitle) chapters.unshift([
     ['board'], ['目前個人排名', 'Current standings'],
     ['按個人累計分數排名，同分並列。這一頁不用作答。', 'Ranked by total points. Ties share a rank. No action needed.'],
@@ -339,6 +339,20 @@ export function showRules(kind, lang, paused, version = 5, nextTitle, midway) {
   )
   function render() {
     const [kinds, title, ...lines] = chapters[page]
+    if (version >= 10) {
+      if (kinds.includes('first')) lines.push([
+        '同區先選分高。留下保留原順序，換區排在新區最後。第一位拿區域滿分，之後逐名降到 85%。',
+        'Earlier picks in each zone earn more. Stay to keep your place or switch to join the back. Scores drop from 100% to 85% of the zone value.',
+      ])
+      else if (kinds.includes('paint')) lines.push([
+        '只比末棒猜對的順序。先猜對的隊伍分數較高，畫圖不用搶快。',
+        'Only the order of correct final guesses matters. Draw at your own pace.',
+      ])
+      else if (['intro','cube','side','bible','art'].includes(kinds[0])) lines.push([
+        '按主持端收到的答對順序計分。第一名拿當下最高分，之後逐名降到 85%。答錯不占名次。',
+        'Correct answers count in the order the host receives them. The first earns the current maximum. Later scores decrease to 85%. Misses do not count.',
+      ])
+    }
     if (version < 4) Object.assign(lines, before4[kinds[0]])
     if (version < 3) Object.assign(lines, earlier[kinds[0]])
     if (legacy && kinds.includes('mission')) {

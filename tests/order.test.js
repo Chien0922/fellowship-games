@@ -64,7 +64,14 @@ test('排序題不在公開資料裡夾帶答案，六題都能對回四張牌�
 test('六題放在片頭前，說明不收件，舊房維持原賽程，示範和揭曉等待旁白',()=>{
   const g=fixture()
   assert.deepEqual(g.plan.slice(0,8).map(r=>r.kind),[...Array(6).fill('order'),'intro','cube'])
-  assert.equal(create(g.players.map(p=>({...p})),[],()=>0,9).r.kind,'intro')
+  assert.equal(g.scoringVersion,11)
+  assert.equal(g.plan.find(r=>r.kind==='side').seconds,30)
+  for (const version of [9,10]) {
+    const previous=create(g.players.map(p=>({...p})),[],()=>0,version)
+    assert.equal(previous.r.kind,'intro')
+    assert.equal(previous.plan.some(r=>r.kind==='order'),false)
+    assert.equal(previous.plan.find(r=>r.kind==='side').seconds,35)
+  }
   assert.ok(screen(g).explain)
   assert.equal(screen(g).puzzle,undefined)
   const demoHtml=board(screen(g))
@@ -124,7 +131,7 @@ test('黃金估價師十三段錄音、六題四張牌，依序揭曉後保留�
     const [ask,answer]=orderVoice[r.puzzle.theme]
     assert.ok(clips[ask][2] > 0 && clips[ask][2]+.25<r.seconds)
     assert.equal(announcement(r,'play'),ask)
-    const state={kind:'order',scoringVersion:10,phase:'result',puzzle:r.puzzle,solution:r,mine:{name:'A',team:-1,score:0}}
+    const state={kind:'order',scoringVersion:11,phase:'result',puzzle:r.puzzle,solution:r,mine:{name:'A',team:-1,score:0}}
     const slide=timeline(state,r,0,1)
     assert.deepEqual(slide.voice,[{clip:clips[answer],delay:.55}])
     assert.ok(slide.ms>=1000*(clips[answer][2]+.55))

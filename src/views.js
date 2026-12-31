@@ -8,7 +8,7 @@ import { scenes } from './story.js'
 import { cards as cardText, shortCards, scriptureLinks } from './deck.js'
 import { teamName } from './draft.js'
 import { face, lookOf, cheers } from './looks.js'
-import { riskDelta, cubeMaskAt } from './engine.js'
+import { riskDelta, cubeMaskAt, roundScore } from './engine.js'
 import { award } from './report.js'
 import { drawingTools, peel, picture, cubes, pixel } from './graphics.js'
 import { esc } from './html.js'
@@ -153,10 +153,14 @@ const prompt = (s) => {
               'Which square originally held the ' + icons[s.target][1].toLowerCase() + '?',
             ]
     case 'first':
+      if (s.scoringVersion >= 10) return ['同區先選分數高，超額全區零分。', 'Earlier picks score more in each zone. Over capacity scores zero.']
       if (s.double)
         return ['最後一輪加倍。沒初選不能改選，本輪 0 分。', 'Double points. No pick means no switch and zero points.']
       return ['選一區坐下。最後人比位子多，這區就沒分。', 'Choose a zone. If it ends up too full, nobody there scores.']
     case 'port':
+      if (s.scoringVersion >= 10) return s.counts
+        ? ['同區按選定順序給分，超額全區零分。', 'Scores follow pick order in each zone. Over capacity scores zero.']
+        : ['留下不用按，換區就排在新區的最後。', 'Do nothing to stay. Switch to join the back of a new queue.']
       if (s.counts)
         return s.counts.some((n, i) => n > s.limits[i])
           ? ['超額區 0 分，其餘區照常得分。', 'Red zones went over and score zero.']
@@ -224,7 +228,7 @@ const bins = (s, counts) =>
         ' style="--fill:' + (counts ? Math.min(1, counts[i] / (s.limits[i] ?? Math.max(1, s.total))) : 0) + '"><b>' +
         letters[i] +
         '　' +
-        pts +
+        (s.scoringVersion >= 10 ? '最高 ' : '') + pts +
         ' 分</b><strong>' +
         (counts ? counts[i] + ' / ' : '') +
         (s.limits[i] ?? '∞') +
@@ -477,7 +481,7 @@ export function animateRanks(s, page) {
     function frame() {
       if (!number.isConnected) return
       const t = Math.max(0, Math.min(1, (performance.now() - start - i * 35) / 1450))
-      number.textContent = Math.round(p.score - (p.score - before) * (1 - t) ** 3)
+      number.textContent = t === 1 ? p.score : Math.round(p.score - (p.score - before) * (1 - t) ** 3)
       if (t < 1) requestAnimationFrame(frame)
     }
     frame()
@@ -485,7 +489,7 @@ export function animateRanks(s, page) {
 }
 // Everyone starts where they stood last time, then slides to the new place.
 function moves(s, page) {
-  const gained = (p) => p.score - (p.was?.[1] ?? 0)
+  const gained = (p) => roundScore(p.score - (p.was?.[1] ?? 0))
   const climbed = (p) => (p.was ? p.was[0] - p.rank : 0)
   const best = (f) => {
     const top = Math.max(...s.players.map(f))
@@ -565,7 +569,8 @@ export function board(s, page = 0) {
     q = prompt(s)
   if (s.scene && (k === 'scene' || !result)) return cinema(s)
   if (k === 'intro' && result && s.scoringVersion >= 6)
-    return '<div class="opening-rules">' + heading(['三關個人戰，三關團隊戰', 'Three solo games, three team games']) + '<p>個人 300 分 ＋ 團隊 300 分</p><strong>總分最高的人獲勝</strong></div>'
+    return '<div class="opening-rules">' + heading(['三關個人戰，三關團隊戰', 'Three solo games, three team games']) + '<p>個人 300 分 ＋ 團隊 300 分</p><strong>' +
+      (s.scoringVersion >= 10 ? '每題越早答對，得分越高' : '總分最高的人獲勝') + '</strong></div>'
   if (k === 'intro' && result && s.scoringVersion >= 5) return playbill
   if (k === 'intro' && result)
     return (
@@ -763,7 +768,7 @@ export function board(s, page = 0) {
     (s.nextChapter ? (s.midway ? ' · 繼續 ' : ' · 下一關 ') + titles[s.nextChapter][0] : '') +
     '</span><b>' +
     (s.example ? '跟著看就好' : s.brief && (!s.worth || s.explain) ? '玩法說明' : s.round || '') +
-    (s.worth && !s.explain ? '<span class="worth">' + (s.currentValue ?? s.worth) + ' 分</span>' : '') +
+    (s.worth && !s.explain ? '<span class="worth">' + (s.scoringVersion >= 10 ? '最高 ' : '') + (s.currentValue ?? s.worth) + ' 分</span>' : '') +
     (s.unlock ? ' · 抽卡題' : '') +
     '</b><time class="timer"></time></header>' +
     body +
@@ -860,8 +865,8 @@ export function stageGraphics(s, ms, page) {
     $('#art').replaceChildren(c)
     if (s.worth && $('#pts')) {
       const pts = sceneValue(s.worth, tier) + ' 分'
-      $('#pts').textContent = '現在答對可得 ' + pts
-      $('#stage .worth').textContent = pts
+      $('#pts').textContent = (s.scoringVersion >= 10 ? '目前最高 ' : '現在答對可得 ') + pts
+      $('#stage .worth').textContent = (s.scoringVersion >= 10 ? '最高 ' : '') + pts
     } else if ($('#pts')) $('#pts').textContent = 100 - tier * 10 + (s.scoringVersion >= 5 ? ' 原始分' : ' 分')
   }
 }
@@ -978,7 +983,10 @@ export function mobile(s, lang, d) {
     return leg === last ? t('你是最後一棒，負責猜', 'You guess at the end') : t('你是第 ' + (leg + 1) + ' 棒，負責畫', 'You are artist ' + (leg + 1))
   }
   if (s.worth && !s.done && !s.explain && s.phase === 'play') content += '<p class="prize">' +
-    (s.currentValue || s.artGains ? t('現在答對 ', 'Worth ') : t('本題最高 ', 'Up to ')) +
+    (s.scoringVersion >= 10
+      ? k === 'first' || k === 'port' ? t('同區先選分高 · 最高 ', 'Earlier picks score more in each zone · Up to ')
+      : k === 'paint' ? t('末棒猜對最高 ', 'Final guess up to ') : t('越早答對分越高 · 最高 ', 'Earlier correct answers earn more · Up to ')
+      : s.currentValue || s.artGains ? t('現在答對 ', 'Worth ') : t('本題最高 ', 'Up to ')) +
     '<b>' + (s.currentValue ?? s.worth) + '</b>' + t(' 分', ' pts') + '</p>'
   if (s.brief && s.scoringVersion >= 6) {
     if (s.example) return content + exampleView(s, lang)
@@ -1165,6 +1173,9 @@ export function mobile(s, lang, d) {
         : text(['最終選擇 · ' + zone + ' 區', 'Final choice · Zone ' + zone])
     }
     if (s.gain != null) {
+      if (s.answerRank) content += text(k === 'port'
+        ? ['同區第 ' + s.answerRank + ' 位選定', 'Pick no. ' + s.answerRank + ' in this zone']
+        : ['第 ' + s.answerRank + (profile.team >= 0 ? ' 隊答對' : ' 位答對'), 'Correct answer no. ' + s.answerRank])
       const earned = s.awarded ?? s.gain
       const mood = earned > 0 ? 'win' : earned < 0 ? 'loss' : 'none'
       content +=
@@ -1232,6 +1243,8 @@ export function mobile(s, lang, d) {
   }
   if (s.phase !== 'play') return content + line(['已收題，請看大螢幕', 'Closed. Watch the screen.'])
   if (k === 'intro') return content + line(['請看大螢幕', 'Watch the big screen'])
+  if (s.scoringVersion >= 10 && s.done && (s.lockedValue != null || s.pts))
+    return content + line(['已收到，結算時依答對順序給分。', 'Received. Points depend on correct answer order.'], 'check')
   if (s.done && s.lockedValue != null)
     return content + line(['已收到，答對可得 ' + s.lockedValue + ' 分', 'Received. Worth ' + s.lockedValue + ' pts if correct.'], 'check')
   if (s.done && s.pts && s.artGains) {
@@ -1417,12 +1430,12 @@ export function mobile(s, lang, d) {
   }
   if (k === 'first') content += text(['選一區，再按「確認送出」。看完人數可換一次。', 'Choose a zone and submit to get a seat. You can switch once later.'])
   if (k === 'port' && Number.isInteger(s.original))
-    content += text(['已保留 ' + letters[s.original] + ' 區，不換就不用按。', 'Zone ' + letters[s.original] + ' saved. Do nothing to stay.'])
+    content += text(s.scoringVersion >= 10 ? ['已保留 ' + letters[s.original] + ' 區。留下不用按，換區排在新區最後。', 'Zone ' + letters[s.original] + ' saved. Stay without tapping or switch to join the back of a new queue.'] : ['已保留 ' + letters[s.original] + ' 區，不換就不用按。', 'Zone ' + letters[s.original] + ' saved. Do nothing to stay.'])
   if (k === 'first' || k === 'port')
     items = (s.pays ?? ports).map((v, i) =>
       plain(
         i,
-        (k === 'port' && i === s.original ? t('已保留 · ', 'Saved · ') : '') + v + t(' 分', ' pts'),
+        (k === 'port' && i === s.original ? t('已保留 · ', 'Saved · ') : '') + (s.scoringVersion >= 10 ? t('最高 ', 'Up to ') : '') + v + t(' 分', ' pts'),
         (s.initial ? t('初選 ' + s.initial[i] + ' 人 · 名額 ', 'Initial ' + s.initial[i] + ' · limit ') : t('名額 ', 'Limit ')) +
           (s.limits[i] ?? '∞'),
       ),

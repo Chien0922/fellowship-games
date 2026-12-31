@@ -275,7 +275,7 @@ function hostRules() {
       ? (scenes[upcoming?.scene]?.chapter ?? upcoming?.kind)
       : null
   showRules(kind === 'board' ? 'board' : next === 'relay' ? 'paint' : (next ?? kind),
-    null, playing, game ? game.scoringVersion || 1 : 10, kind === 'board' ? titles[next === 'relay' ? 'paint' : next] : null, game?.r.midway)
+    null, playing, game ? game.scoringVersion || 1 : 11, kind === 'board' ? titles[next === 'relay' ? 'paint' : next] : null, game?.r.midway)
 }
 // The bar keeps one large action. Everything the audience does not need sits in the options menu.
 const primary = (id, zh, { quiet = false, disabled = false } = {}) =>
@@ -1187,7 +1187,7 @@ function frame(inner, entrance = false) {
     '</aside>'
   click('rules', () => {
     const kind = state?.scoringVersion >= 6 && state.scene === 'podium' ? 'end' : state?.nextChapter ? 'board' : scenes[state?.scene]?.chapter ?? state?.kind
-    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 10, titles[state?.nextChapter], state?.midway)
+    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 11, titles[state?.nextChapter], state?.midway)
   })
   click('language', setLang)
 }
@@ -1782,7 +1782,7 @@ function tick() {
     const pts = (state.artGains?.[tier] ?? 100 - tier * 10) + tr(' 分', ' pts')
     if (state.kind === 'art' && !(state.scoringVersion >= 3))
       remaining = state.pts ? state.answerLeft - ms : left - 5000
-    else if (state.kind === 'art' && $('#submit')) $('#submit').textContent = (state.artGains ? tr('送出 · 答對可得 ', 'Submit · Worth ') : tr('送出 ', 'Submit ')) + pts
+    else if (state.kind === 'art' && $('#submit')) $('#submit').textContent = (state.scoringVersion >= 10 ? tr('送出 · 最高 ', 'Submit · Up to ') : state.artGains ? tr('送出 · 答對可得 ', 'Submit · Worth ') : tr('送出 ', 'Submit ')) + pts
     if (state.worth && state.kind === 'art' && $('#player .prize b') && state.artGains) {
       $('#player .prize b').textContent = state.artGains[tier]
     }

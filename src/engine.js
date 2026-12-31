@@ -63,7 +63,7 @@ export function addLatePlayer(g, p) {
 }
 // Saved rooms resume the plan and relay timing in their snapshot.
 export function createParty(players, extra = [], clock = () => performance.now()) {
-  return create(players, extra, clock, 10)
+  return create(players, extra, clock, 11)
 }
 
 export function createNight(players, extra = [], clock = () => performance.now()) {
@@ -80,7 +80,7 @@ export function create(players, extra = [], clock = () => performance.now(), sco
   const party = scoringVersion >= 6
   const extended = scoringVersion >= 7
   const revised = scoringVersion >= 8
-  const warmup = scoringVersion >= 10
+  const warmup = scoringVersion >= 11
   if (warmup) {
     for (const set of [openingOrder(players, shuffle), ...orderSets.slice(1)])
       add('order', 16, orderRound(set, shuffle))
@@ -106,7 +106,7 @@ export function create(players, extra = [], clock = () => performance.now(), sco
     add('cube', sec, { heights, key: sum(heights), hide: !party && i === 3 })
   })
   if (short) add('board', 0)
-  // Budget 140 of the warm-up's 154 seconds across 28 timed questions.
+  // Recover 140 seconds across 28 timed questions to make room for the warm-up.
   deck.side.forEach((q, i) => add('side', warmup ? 30 : revised ? 35 : extended || (short && i === 0) ? 30 : 20, q))
   if (short) add('board', 0)
   for (let i = 0; !short && i < 4; i++) {
@@ -751,6 +751,32 @@ function gain(g, i, v) {
   return card === 'double' ? miss : card === 'insure' ? Math.floor(worth / 2) : 0
 }
 const right = (g, i) => g.answers.has(i) && JSON.stringify(g.answers.get(i)) === JSON.stringify(g.r.key)
+export const roundScore = value => Math.round(value * 100) / 100
+
+// Map insertion order is host receipt order, including after a saved room resumes.
+// Staying keeps the original place. Only actual switches join the new zone's queue.
+function applyAnswerOrder(g) {
+  const seats = g.r.kind === 'port'
+  const order = seats
+    ? [...g.initial.keys()].filter(id => g.initial.get(id) === g.answers.get(id))
+        .concat([...g.answers.keys()].filter(id => g.initial.get(id) !== g.answers.get(id)))
+    : [...g.answers.keys()]
+  const queues = new Map()
+  for (const id of order) {
+    if (!g.gains[id]) continue
+    const zone = seats ? g.answers.get(id) : 0
+    if (!queues.has(zone)) queues.set(zone, [])
+    queues.get(zone).push(id)
+  }
+  for (const ids of queues.values()) {
+    // First gets the current tier ceiling, last gets 85%. Keep hundredths for 40 players.
+    for (let i = 1; i < ids.length; i++) {
+      const id = ids[i]
+      const steps = ids.length - 1
+      g.gains[id] = Math.round(g.gains[id] * (100 * steps - 15 * i) / steps) / 100
+    }
+  }
+}
 // One chapter's scaled score for a player or a team.
 function chapter(g, k, i, extra = 0) {
   const rounds = g.history.filter((h) => h.kind === k)
@@ -758,16 +784,18 @@ function chapter(g, k, i, extra = 0) {
   const most = g.scoringVersion >= 6
     ? sum((k === 'guess' ? g.plan.filter(r => r.kind === 'relay' || r.kind === 'guess') : valid).map(r => r.worth))
     : k === 'guess' ? turns(g) * points[k] : sum(valid.map((r) => r.pays?.[0] ?? points[k]))
-  const score = most ? Math.round(((sum(rounds.map((h) => h.gains[i] || 0)) + extra) * cap[k]) / most) : 0
+  const earned = sum(rounds.map((h) => h.gains[i] || 0)) + extra
+  const scaled = most ? earned * cap[k] / most : 0
+  const score = g.scoringVersion >= 10 ? roundScore(scaled) : Math.round(scaled)
   // Doubled questions can overshoot either end. A chapter never leaves 0 to its cap.
   return Math.min(cap[k], Math.max(0, score))
 }
 function refreshScores(g) {
-  const totals = (i, team) => sum(Object.keys(cap).filter((k) => teamKinds.includes(k) === team).map((k) => chapter(g, k, i)))
+  const totals = (i, team) => roundScore(sum(Object.keys(cap).filter((k) => teamKinds.includes(k) === team).map((k) => chapter(g, k, i))))
   for (const t of g.teams) t.score = totals(t.id, true)
   for (const p of members(g)) {
     p.personal = totals(p.id, false)
-    p.score = p.personal + (g.teams[p.team]?.score || 0)
+    p.score = roundScore(p.personal + (g.teams[p.team]?.score || 0))
   }
 }
 export function seal(g) {
@@ -819,13 +847,14 @@ export function reveal(g, voided = false) {
     const actors = group(g) ? g.teams : g.players
     const previous = actors.map((actor) => actor.score)
     g.gains = actors.map((_, i) => gain(g, i, g.answers.get(i)))
+    if (g.scoringVersion >= 10) applyAnswerOrder(g)
     g.history.push({
       kind, seq: g.seq, gains: g.gains,
       ...(!group(g) ? { answered: [...g.answers.keys()] } : {}),
       ...(r.pays ? { high: r.pays[1] } : {}),
     })
     refreshScores(g)
-    g.awarded = actors.map((actor, i) => actor.score - previous[i])
+    g.awarded = actors.map((actor, i) => roundScore(actor.score - previous[i]))
   }
   if (kind === 'pact') for (const p of g.players) p.pact = g.answers.get(p.id) ?? 'shield'
   if (kind === 'mission') for (const p of g.players) p.mission = g.answers.get(p.id)
@@ -1142,7 +1171,7 @@ export function screen(g, id = null, saveReserve) {
     // Rounding happens once on the cumulative score, so the same tier can pay different teams differently.
     if (g.scoringVersion >= 5 && t && g.phase === 'play' && !g.brief) {
       const earned = chapter(g, k, a)
-      out.artGains = range(8).map(level => chapter(g, k, a, r.worth ? sceneValue(r.worth, level) : 100 - level * 10) - earned)
+      out.artGains = range(8).map(level => roundScore(chapter(g, k, a, r.worth ? sceneValue(r.worth, level) : 100 - level * 10) - earned))
     }
     if (result && r.author) out.author = r.author
     if (g.locks.has(a)) {
@@ -1204,6 +1233,10 @@ export function screen(g, id = null, saveReserve) {
     } else {
       out.gain = out.waiting ? undefined : g.gains[a]
       out.awarded = g.awarded?.[a] ?? out.gain
+      if (g.scoringVersion >= 10 && out.gain > 0) {
+        out.answerRank = 1 + g.gains.filter((v, i) => v > out.gain &&
+          (k !== 'port' || g.answers.get(i) === g.answers.get(a))).length
+      }
       out.value = g.answers.get(a)
       out.correct = k === 'guess' && r.worth ? matches(t.word, out.value) : right(g, a)
     }

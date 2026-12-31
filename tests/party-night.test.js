@@ -82,7 +82,7 @@ test('六關各一百分，題值洗牌後固定，重連、舊房、縮題不�
   assert.equal(g.players[0].score,g.r.worth)
 })
 
-test('每位玩家同時拿到相同提示，尚未公開的線索及答案不傳送，送出時鎖分',()=>{
+test('每位玩家同時拿到相同提示，尚未公開的線索及答案不傳送，送出時鎖定上限並依答對順序給分',()=>{
   const g=room(40)
   go(g,'bible')
   start(g)
@@ -105,7 +105,7 @@ test('每位玩家同時拿到相同提示，尚未公開的線索及答案不�
   assert.equal(submit(g,other,g.r.key),null)
   close(g)
   assert.equal(g.teams[captain.team].score,value)
-  assert.equal(g.teams[other.team].score,Math.round(.6*value))
+  assert.equal(g.teams[other.team].score,Math.round(.6*value)*85/100)
 })
 
 test('完整八人場，內建讀題與解說都有語音，總分最高 600，沒有能力或押分',()=>{
@@ -128,7 +128,9 @@ test('完整八人場，內建讀題與解說都有語音，總分最高 600，�
         if (r.leg) g.deadline-=6100
       }
       if(r.kind==='guess') guesses++
-      for (const p of seats(g)) {
+      // A perfect game requires the same player's team to answer first on every relay.
+      const senders=seats(g).sort((a,b)=>Number(b.team===chosen.team)-Number(a.team===chosen.team))
+      for (const p of senders) {
         const state=screen(g,p.id)
         const value=({first:p.id===0?0:4,port:p.id===0?0:4,draft:r.pick?.ids[0],
           paint:strokes,guess:g.teams[p.team]?.word?.[0]})[r.kind] ?? r.key
@@ -372,7 +374,7 @@ test('本機私人題包以裝置朗讀，缺少中文語音時保留通用預�
 test('新房各區一到四席，E 不限。公布人數後可換一次，按最後人數結算',()=>{
   for (const n of [2,8,40]) {
     const g=room(n)
-    assert.equal(g.scoringVersion,10)
+    assert.equal(g.scoringVersion,11)
     assert.ok(g.plan.filter(r=>r.kind==='side').every(r=>r.options.length===2 && r.options[r.key]))
     go(g,'first')
     start(g)
@@ -387,7 +389,10 @@ test('新房各區一到四席，E 不限。公布人數後可換一次，按最
     if (n===8) assert.equal(submit(g,g.players[1],1),null)
     close(g)
     assert.equal(g.players[0].score,n===8?g.r.pays[0]:0)
-    if(n>2) assert.equal(g.players.at(-1).score,g.r.pays[4])
+    if(n>2) {
+      assert.equal(g.players[2].score,g.r.pays[4])
+      assert.equal(g.players.at(-1).score,g.r.pays[4]*85/100)
+    }
   }
 })
 test('猜謎自動示範三條提示和解答，回座可繼續，不提前公布正式題或收件',()=>{
@@ -501,4 +506,125 @@ test('舊版八號賽程只示範猜謎，回座時不插入新的示範',()=>{
   go(g,'bible')
   assert.ok(openChoices(g))
   assert.equal(screen(g).example,1)
+})
+
+test('六關 43 題都按主持端有效收件順序逐名降分，40 人與 10 隊不因取整並列',()=>{
+  let g=room(40)
+  const counts={}
+  let pairs=0
+  while(g.phase!=='end') {
+    start(g)
+    const r=g.r, k=r.kind
+    if(g.phase==='play') {
+      if(k==='paint' && r.leg) g.deadline-=6100
+      const senders=seats(g).reverse()
+      for(const [index,p] of senders.entries()) {
+        if(k==='port') continue // All keep E in initial order.
+        const value=({first:4,draft:r.pick?.ids[0],paint:strokes,guess:g.teams[p.team]?.word?.[0]})[k] ?? r.key
+        g.deadline-=100
+        assert.equal(submit(g,p,value),null,k)
+        if(k==='cube' && index===19) { g=restore(g); assert.ok(pause(g)) }
+      }
+      close(g)
+      if(['cube','side','port','bible','art','guess'].includes(k)) {
+        counts[k]=(counts[k]||0)+1
+        const gains=senders.map((p,i)=>{
+          const phone=screen(g,p.id)
+          assert.equal(phone.answerRank,i+1)
+          assert.match(mobile(phone,true,{selection:[]}),new RegExp((k==='port'?'Pick':'Correct answer')+' no. '+(i+1)))
+          return phone.awarded
+        })
+        const max=k==='port'?r.pays[4]:r.worth
+        assert.equal(gains[0],max)
+        assert.equal(gains.at(-1),Math.round(max*85)/100)
+        for(let i=1;i<gains.length;i++) {
+          assert.ok(gains[i-1]>gains[i],k+' '+gains)
+          pairs++
+        }
+        for(const p of g.players) {
+          const state=screen(g,p.id)
+          assert.equal(state.awarded,g.gains[p.team<0?p.id:p.team])
+          assert.equal(state.awarded,Number(state.awarded.toFixed(2)))
+          assert.ok(mobile(state,false,{selection:[]}).includes('本題實得'))
+        }
+      }
+    }
+    assert.ok(advance(g,10))
+  }
+  assert.deepEqual(counts,{cube:6,side:10,port:3,bible:8,art:10,guess:6})
+  assert.equal(pairs,957)
+  for(const p of g.players) {
+    const f=screen(g,p.id).final
+    assert.equal(p.score,Number(f.chapters.reduce((sum,row)=>sum+row[1],0).toFixed(2)))
+    assert.ok(p.score<=600)
+  }
+})
+
+test('錯答、漏答、重送不占名次。同一毫秒按收件順序，舊房維持同分',()=>{
+  for(const v of [9,10]) {
+    const g=room(8,(players,extra,clock)=>create(players,extra,clock,v))
+    go(g,'side')
+    start(g)
+    const answer=g.r.key, max=g.r.worth
+    assert.equal(submit(g,g.players[2],1-answer),null)
+    assert.equal(submit(g,g.players[5],answer),null)
+    assert.equal(submit(g,g.players[5],answer),'DUPLICATE')
+    assert.equal(submit(g,g.players[1],answer),null)
+    close(g)
+    assert.equal(screen(g,2).answerRank,undefined)
+    assert.equal(g.awarded[2],0)
+    assert.equal(g.awarded[0],0)
+    assert.equal(g.awarded[5],max)
+    assert.equal(g.awarded[1],v===9?max:85*max/100)
+  }
+})
+
+test('原區保留初選順序，換區按換入順序，超額歸零，復原不改排序',()=>{
+  let g=room()
+  go(g,'first')
+  start(g)
+  for(const [i,v] of [[3,2],[7,0],[5,0],[2,1],[1,3],[4,3],[6,3]])
+    assert.equal(submit(g,g.players[i],v),null)
+  close(g)
+  assert.ok(advance(g))
+  start(g)
+  for(const [i,v] of [[4,2],[1,2],[6,1]]) assert.equal(submit(g,g.players[i],v),null)
+  g=restore(g)
+  assert.ok(pause(g))
+  close(g)
+  assert.equal(g.awarded[3],g.r.pays[2])
+  assert.equal(screen(g,6).answerRank,2)
+  assert.equal(screen(g,3).answerRank,1)
+  assert.equal(screen(g,1).answerRank,3)
+  assert.ok(g.awarded[3]>g.awarded[4] && g.awarded[4]>g.awarded[1])
+  assert.ok(g.awarded[2]>g.awarded[6] && g.awarded[6]>g.awarded[3])
+  for(const id of [0,5,7]) assert.equal(g.awarded[id],0)
+})
+
+test('線索與場景的時間上限和名次一起生效，收題前不洩漏順序，取消題目不影響下一題',()=>{
+  for(const kind of ['bible','art']) {
+    const g=room(40)
+    go(g,kind)
+    start(g)
+    assert.equal(submit(g,seats(g)[0],g.r.key),null)
+    assert.ok(seal(g))
+    assert.ok(reveal(g,true))
+    assert.ok(advance(g,8))
+    start(g)
+    const senders=seats(g).reverse()
+    for(const [i,p] of senders.entries()) {
+      g.deadline=g.duration-(i===0?0:14000+i)
+      assert.equal(submit(g,p,g.r.key),null)
+      const phone=screen(g,p.id)
+      assert.equal(phone.answerRank,undefined)
+      assert.match(mobile(phone,false,{selection:[]}),/結算時依答對順序給分/)
+    }
+    close(g)
+    const max=g.r.worth
+    const last=Math.round(max*(kind==='art' ? .3 : .6))
+    assert.equal(g.gains[senders[0].team],max)
+    assert.equal(g.gains[senders.at(-1).team],last*85/100)
+    const awards=senders.map(p=>screen(g,p.id).awarded)
+    assert.ok(awards.every((v,i)=>v>0 && (!i || v<awards[i-1])))
+  }
 })

@@ -51,7 +51,7 @@ function show(i,phase='play'){
   if(phase==='play') selection=[]
   const demo=i===-1, result=phase==='result', round=rounds[Math.max(0,i)]
   const pick=phase!=='play' ? state?.pick : undefined
-  state={seq:++seq,kind:'order',scoringVersion:10,orderAudio:true,total:1,
+  state={seq:++seq,kind:'order',scoringVersion:11,orderAudio:true,total:1,
     phase,brief:demo,explain:demo,puzzle:round.puzzle,can:!demo && phase==='play',pick,
     solution:result ? round : undefined}
   const slide=timeline(state,round,0,1)

@@ -67,7 +67,7 @@ function sketch(step) {
       ['#166ee8','#e63245','#102239','#ff8318'][i] + '" d="' + d + '"/>').join('') + '</svg>'
 }
 
-function seats(step, en) {
+function seats(step, en, ordered) {
   const moved = step > 1
   const you = '<i class="you">' + (en ? 'You' : '你') + '</i>'
   return '<div class="seat-demo">' + ['A','B'].map((name,i) => {
@@ -76,11 +76,11 @@ function seats(step, en) {
     const shown = step === 2 ? '<span class="old-count">' + (3 - 2*i) + '</span><span class="new-count">' + count + '</span>' : count
     return '<div><b>' + name + '　' + shown + ' / ' + (i+1) + '</b><div>' +
       '<i></i>'.repeat(2-i) + (here ? you : '') + '</div>' +
-      (step < 3 ? '' : '<strong>' + (i ? 21 : 0) + (en ? ' pts each' : ' 分／人') + '</strong>') + '</div>'
+      (step < 3 ? '' : '<strong>' + (i && ordered ? (en ? '21 / 17.85 pts' : '21、17.85 分') : (i ? 21 : 0) + (en ? ' pts each' : ' 分／人')) + '</strong>') + '</div>'
   }).join('') + '</div>'
 }
 
-export function exampleView({kind, example: step}, en = false) {
+export function exampleView({kind, example: step, scoringVersion}, en = false) {
   const lines = examples[kind]
   const last = step === lines.length
   const t = (zh, english) => en ? english : zh
@@ -93,10 +93,11 @@ export function exampleView({kind, example: step}, en = false) {
     if (step === 2) note = t('送出 B → 已收到', 'Submit B → Received')
     if (last) note = t('正解　B', 'Answer　B')
   } else if (kind === 'first') {
-    art = seats(step, en)
+    art = seats(step, en, scoringVersion >= 10)
     note = step === 1 ? t('人數 / 位子　A 區 28 分，B 區 21 分', 'Players / seats　A 28 pts • B 21 pts')
-      : step === 2 ? t('換一次　A → B', 'Switch once　A → B') : t('A 超額　B 剛好坐滿', 'A over capacity • B full')
+      : step === 2 ? t('換一次　A → B', 'Switch once　A → B') : scoringVersion >= 10 ? t('B 區先選 21 分，換入 17.85 分', 'B • First pick 21, switch 17.85') : t('A 超額　B 剛好坐滿', 'A over capacity • B full')
   } else if (kind === 'bible') {
+    if (scoringVersion >= 10 && last) note = t('第二條提示時第一隊答對，可得 8 分', 'First correct on clue 2 earns 8 pts')
     art = '<div class="sample-hints">' + lines.slice(0,Math.min(3,step)).map((line,i) =>
       '<div><b>' + (10-2*i) + t(' 分',' pts') + '</b>' +
       line[+en].replace('示範題，猜一個人。','').replace('Practice • Who am I? ','') + '</div>').join('') + '</div>'

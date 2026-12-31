@@ -8,6 +8,9 @@ const devices = [
   '<path d="M3 17v-1a13 13 0 0 1 26 0v1"/><rect x="2" y="15" width="9" height="14" rx="4"/><rect x="21" y="15" width="9" height="14" rx="4"/>',
 ]
 const symbols = {
+  join: '<circle cx="12" cy="10" r="6"/><path d="M2 28v-3a10 8 0 0 1 20 0v3ZM24 6v10m-5-5h10"/>',
+  burger: '<path d="M3 13a13 10 0 0 1 26 0ZM3 23h26a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5ZM3 17h5l6 4 6-4h9M10 9h1m4-2h1m4 2h1"/>',
+  fish: '<path d="M3 10l7 6-7 6ZM10 16Q20 1 30 16 20 31 10 16Z"/><circle cx="24" cy="15" r="1"/>',
   ticket: '<path d="M13 23V7l14-3v16M13 12l14-3"/><ellipse cx="8.5" cy="24" rx="4.5" ry="3.5"/><ellipse cx="22.5" cy="21" rx="4.5" ry="3.5"/>',
   clock: '<circle cx="16" cy="16" r="13"/><path d="M16 7v10l6 3M16 27v-1M5 16h1M26 16h1"/>',
   family: '<circle cx="16" cy="11" r="6"/><path d="M5 28a11 10 0 0 1 22 0ZM9 10l-3-6 7 2M23 10l3-6-7 2M14 12h.1M18 12h.1"/>',
@@ -17,6 +20,13 @@ const symbols = {
 function icon(theme, name) {
   const artwork = theme === 'gear' ? devices[['AirPods 4','Apple Watch','iPad mini','AirPods Max'].indexOf(name)] : symbols[theme]
   return '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (artwork || '') + '</svg>'
+}
+
+// Nine waves of seventeen fish appear only after the final answer is public.
+function catchGrid() {
+  const row = '<i></i>'.repeat(17)
+  return '<div class="ord-catch" aria-hidden="true">' + Array.from({length:9}, (_,i) =>
+    '<div style="--wave:' + i + '">' + row + '</div>').join('') + '</div>'
 }
 
 function demo(en) {
@@ -35,16 +45,20 @@ export function orderStage(s) {
   const order = r?.key ?? [0,1,2,3]
   const footer = r ? (s.received == null ? '' : s.received ? '<b>' + s.perfect + ' / ' + s.received + ' 人全對</b>　' : '本題沒有人送出。') + esc(r.fact[0])
     : s.phase === 'sealed' ? '收件截止，準備揭曉' : '跟旁邊的人商量一下，再用手機排出你的答案。'
-  return '<div class="order-stage' + (r ? ' revealed' : '') + '">' +
+  return '<div class="order-stage' + (r ? ' revealed' : '') + '" data-theme="' + esc(p.theme) + '">' +
     '<div class="ord-head"><div><small>' + esc(p.basis[0]) + '</small><strong>' + esc(p.title[0]) +
     '</strong></div><span>' + esc(p.direction[0]) + '</span></div><div class="ord-line">' +
     order.map((id,rank) => {
       const c = p.cards[id]
-      return '<div class="ord-ticket" data-card="' + id + '" style="--slot:' + rank + '">' +
+      return '<div class="ord-ticket" data-card="' + id + '" style="--slot:' + rank + ';--from:' + (id-rank) + '">' +
         '<div class="ord-stub"><b>' + letters[id] + '</b>' + icon(p.theme,c[0]) + '</div>' +
-        '<strong>' + esc(c[0]) + '</strong><small>' + esc(c[2]) + '</small>' +
+        '<strong' + (c[0].length>6 && p.theme==='join' ? ' class="long-name"' : '') + '>' + esc(c[0]) + '</strong><small>' + esc(c[2]) + '</small>' +
         '<div class="ord-price">' + (r ? '<i>' + (rank+1) + '</i>' + esc(r.values[rank][0]) : '<i></i>') + '</div></div>'
-    }).join('') + '</div><div class="ord-fact">' + footer + '</div></div>'
+    }).join('') +
+    (r && p.theme === 'fish' ? '<div class="ord-net">' + catchGrid() + '<div>' +
+      order.map((id,i) => '<span data-card="' + id + '"><b>' + letters[id] + '</b>' +
+        esc(p.cards[id][0]) + '<strong>' + esc(r.values[i][0]) + '</strong></span>').join('') +
+      '</div></div>' : '') + '</div><div class="ord-fact">' + footer + '</div></div>'
 }
 
 export function orderPhone(s, en) {
@@ -59,7 +73,7 @@ export function orderPhone(s, en) {
     s.paused ? t('暫停中','Paused') : pick ? t('已收到你的順序','Your order was received') :
     turn ? t('依序點選，點錯再點一次','Tap in order. Tap again to undo.') : t('準備揭曉','Get ready')
   const tag = turn ? 'button' : 'div'
-  return '<div class="order-phone"><small>' + esc(p.basis[l]) + '</small><strong>' + esc(p.title[l]) +
+  return '<div class="order-phone' + (r ? ' revealed' : '') + '" data-theme="' + esc(p.theme) + '"><small>' + esc(p.basis[l]) + '</small><strong>' + esc(p.title[l]) +
     '</strong><div class="ord-direction"><b>' + esc(p.direction[l]) + '</b>' +
     '<small>' + t('不計分','No points') + '</small>' +
     '</div><div class="ord-progress"><span role="status">' + line + '</span>' +
@@ -67,13 +81,13 @@ export function orderPhone(s, en) {
     '</div><div class="ord-picks">' + order.map((id,rank) => {
       const c = p.cards[id]
       const correct = r && pick && pick[rank] === id
-      return '<' + tag + ' class="ord-option" data-card="' + id + '"' + (turn ? ' type="button" aria-pressed="false"' : '') +
+      return '<' + tag + ' class="ord-option" style="--slot:' + rank + '" data-card="' + id + '"' + (turn ? ' type="button" aria-pressed="false"' : '') +
         '><b>' + letters[id] + '</b><span>' + esc(c[l]) + '<small>' + esc(c[l+2]) + '</small></span>' +
         (r ? '<strong>' + esc(r.values[rank][l]) + '</strong>' : '') +
         '<i' + (correct ? ' class="ord-hit"' : '') + '>' + (turn ? '' : correct ? '✓' : pick || r ? rank+1 : '') + '</i></' + tag + '>'
     }).join('') + '</div>' + (turn ? '<button class="ord-submit" id="submit" disabled type="submit">' + t('還差 4 張','Choose 4 more') + '</button>' :
       r && pick ? '<div class="ord-yours">' + t('你排的','Yours') + '　' + pick.map(i => letters[i]).join(' → ') + '</div>' : '') +
-    '<div class="ord-note">' + (r ? esc(r.fact[l]) : t('可以跟旁邊的人討論','Talk it over with a neighbour')) + '</div></div>'
+    (r && p.theme === 'fish' ? catchGrid() : '') + '<div class="ord-note">' + (r ? esc(r.fact[l]) : t('可以跟旁邊的人討論','Talk it over with a neighbour')) + '</div></div>'
 }
 
 export function bindOrder(form, selected, en, send) {

@@ -1,4 +1,4 @@
-import { orderRound, orderSets, orderState } from './order.js'
+import { openingOrder, orderRound, orderSets, orderState } from './order.js'
 import { exampleCount } from './examples.js'
 import { assignValues, matches, nouns, puzzles, stills, stageOf, clueValue, sceneValue } from './party.js'
 import { presentationSeconds, readAloud } from './conductor.js'
@@ -81,7 +81,10 @@ export function create(players, extra = [], clock = () => performance.now(), sco
   const extended = scoringVersion >= 7
   const revised = scoringVersion >= 8
   const warmup = scoringVersion >= 10
-  if (warmup) for (const set of orderSets) add('order', 16, orderRound(set, shuffle))
+  if (warmup) {
+    for (const set of [openingOrder(players, shuffle), ...orderSets.slice(1)])
+      add('order', 16, orderRound(set, shuffle))
+  }
   if (party) add('intro', 12, { scene: 'intro' })
   else show('intro')
   const short = scoringVersion >= 5
@@ -946,7 +949,10 @@ export function screen(g, id = null, saveReserve) {
       if (t && g.locks.has(a)) out.lockedValue = g.locks.get(a).pts
     }
   }
-  if (k === 'order') Object.assign(out, orderState(g, id))
+  if (k === 'order') {
+    Object.assign(out, orderState(g, id))
+    if (host && r.voiced) out.orderAudio = true
+  }
   if (r.scene) out.scene = r.scene
   if (k === 'board') {
     const next = g.plan[nextIndex(g)]?.kind
@@ -992,7 +998,7 @@ export function screen(g, id = null, saveReserve) {
               ? members(g).filter((q) => !waiting(g, q)).length
               : 0
     // Who has answered, never what they chose.
-    if (g.phase === 'play' && out.total && k !== 'draft')
+    if (g.phase === 'play' && out.total && k !== 'draft' && r.puzzle?.theme !== 'join')
       out.crew = group(g)
         ? g.teams
             .filter((t) => (relay ? !t.skipped : k !== 'offer' || t.canDraw))
@@ -1015,6 +1021,7 @@ export function screen(g, id = null, saveReserve) {
       out.waiting = next?.scene === 'draft' || next?.kind === 'rank' ? 'draft' : 'round'
     }
     out.mine = { id, name: p.name, look: lookOf(p), score: r.scene === 'podium' ? p.base : p.score, team: p.team }
+    if (r.puzzle?.theme === 'join' && !result) delete out.mine.id
     if (p.mission !== undefined)
       out.mine.mission =
         typeof p.mission === 'number'

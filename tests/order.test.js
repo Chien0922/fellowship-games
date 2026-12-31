@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { orderSets, orderRound, orderState } from '../src/order.js'
+import clips from '../src/audio/zh.json' with {type:'json'}
+import { announcement } from '../src/commentary.js'
+import { openingOrder, orderVoice, orderSets, orderRound, orderState } from '../src/order.js'
 import { createParty, create, screen, openChoices, receive, seal, reveal, remainingSeconds } from '../src/engine.js'
 import { board, mobile, pageCount } from '../src/views.js'
 import { timeline } from '../src/conductor.js'
@@ -59,7 +61,7 @@ test('排序題不在公開資料裡夾帶答案，六題都能對回四張牌�
     }
   }
 })
-test('六題放在片頭前，說明不收件，舊房維持原賽程，畫面與揭曉不配音',()=>{
+test('六題放在片頭前，說明不收件，舊房維持原賽程，示範和揭曉等待旁白',()=>{
   const g=fixture()
   assert.deepEqual(g.plan.slice(0,8).map(r=>r.kind),[...Array(6).fill('order'),'intro','cube'])
   assert.equal(create(g.players.map(p=>({...p})),[],()=>0,9).r.kind,'intro')
@@ -69,17 +71,19 @@ test('六題放在片頭前，說明不收件，舊房維持原賽程，畫面�
   assert.doesNotMatch(mobile(screen(g,0),false,{}),/id="submit"/)
   const initial=remainingSeconds(g)
   const demo=timeline(screen(g),g.r,0,1)
-  assert.deepEqual(demo.voice,[])
-  assert.equal(demo.ms,10000)
+  assert.deepEqual(demo.voice,[{clip:clips[orderVoice.explain],delay:.2}])
+  assert.ok(demo.ms>=(clips[orderVoice.explain][2]+1.2)*1000)
   assert.ok(openChoices(g))
-  assert.ok(Math.abs(initial-remainingSeconds(g)-10)<.000001)
+  assert.ok(Math.abs(initial-remainingSeconds(g)-demo.ms/1000)<.000001)
   assert.equal(timeline(screen(g),g.r,0,1),undefined)
   assert.equal(g.duration,16000)
   for(const [phase,ms,action] of [['sealed',1000,'reveal'],['result',7000,'next']]){
     const s={...screen(g),phase}
     assert.equal(pageCount(s),1)
     const slide=timeline(s,g.r,0,1)
-    assert.deepEqual([slide.voice,slide.ms,slide.action],[[],ms,action])
+    assert.equal(slide.action,action)
+    assert.equal(slide.ms,ms)
+    assert.deepEqual(slide.voice,phase==='sealed'?[]:[{clip:clips[orderVoice.join[1]],delay:.55}])
   }
 })
 test('破冰題重新整理保留牌序與正確題號',()=>{
@@ -89,4 +93,47 @@ test('破冰題重新整理保留牌序與正確題號',()=>{
   const restored=decodeRoom(raw,()=>0).game
   assert.deepEqual(restored.r,g.r)
   assert.equal(screen(restored).round,'1/6')
+})
+
+test('開局抽四人，首次入房排序不帶時間、原位或私有欄位，離線不足改範例',()=>{
+  const players=['乙','甲','丁','丙','戊','己'].map((name,i)=>({name,online:i!==1,joined:100+i}))
+  const sample=openingOrder(players,a=>a.reverse())
+  assert.deepEqual(sample.cards.map(c=>c[0]),['丁','丙','戊','己'])
+  assert.match(openingOrder(players.slice(0,4),a=>a).basis[0],/範例/)
+  const g=createParty(players,[],()=>0)
+  assert.ok(openChoices(g))
+  const phone=screen(g,2)
+  assert.equal(phone.mine.id,undefined)
+  assert.equal(screen(g).crew,undefined)
+  assert.equal(phone.solution,undefined)
+  assert.equal(phone.players,undefined)
+  assert.ok(phone.puzzle.cards.every(c=>c.length===4 && !c.includes('甲')))
+  assert.deepEqual(g.r.key.map(i=>g.r.puzzle.cards[i][0]),players.filter(p=>g.r.puzzle.cards.some(c=>c[0]===p.name)).map(p=>p.name))
+  assert.equal(announcement(g.r,'play'),orderVoice.join[0])
+})
+
+test('十三段錄音都有片段，解答播完再換題，末題只在揭曉後展開 17 × 9 條魚',()=>{
+  const {plan}=fixture()
+  assert.deepEqual(orderSets.map(x=>x.theme),['join','ticket','gear','burger','books','fish'])
+  const lines=Object.values(orderVoice).flat()
+  assert.equal(new Set(lines.map(text=>clips[text]?.join('/'))).size,13)
+  for(const r of plan.slice(0,6)){
+    const [ask,answer]=orderVoice[r.puzzle.theme]
+    assert.ok(clips[ask][2] > 0 && clips[ask][2]+.25<r.seconds)
+    assert.equal(announcement(r,'play'),ask)
+    const state={kind:'order',scoringVersion:10,phase:'result',puzzle:r.puzzle,solution:r,mine:{name:'A',team:-1,score:0}}
+    const slide=timeline(state,r,0,1)
+    assert.deepEqual(slide.voice,[{clip:clips[answer],delay:.55}])
+    assert.ok(slide.ms>=1000*(clips[answer][2]+.55))
+    if(r.puzzle.theme==='fish'){
+      assert.doesNotMatch(board({...state,phase:'play',solution:undefined}),/ord-catch/)
+      for(const html of [board(state),mobile(state,false,{})]) assert.equal(html.match(/<i><\/i>/g).length,153)
+    }
+    if(r.puzzle.theme==='ticket'){
+      for(const html of [board(state),mobile(state,false,{}),mobile(state,true,{})]){
+        assert.match(html,/113/)
+        for(const card of r.puzzle.cards) assert.ok(html.includes(card[2]))
+      }
+    }
+  }
 })

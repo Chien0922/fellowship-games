@@ -992,7 +992,7 @@ function accept(c) {
       if (msg.type === 'submit') {
         const complete = receipts.total > 0 && receipts.received === receipts.total
         if (game.r.kind === 'offer' && !complete) sound.picked()
-        else if (game.r.kind !== 'order') sound.sent(complete)
+        else if (game.r.kind !== 'order' || game.r.voiced) sound.sent(complete)
       }
       for (const id of game.answers.keys()) $('#stage [data-who="' + id + '"]')?.classList.add('done')
     }

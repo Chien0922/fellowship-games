@@ -116,11 +116,8 @@ test('完整八人場，內建讀題與解說都有語音，總分最高 600，�
     while(g.brief) {
       const host=screen(g), slide=timeline(host,g.r,0,1)
       assert.equal(slide.action,'open')
-      if(g.r.kind==='order') assert.deepEqual(slide.voice,[])
-      else {
-        assert.equal(slide.voice.length,1,g.r.kind)
-        assert.notDeepEqual(slide.voice[0].clip,clips[fallbackLine(false)])
-      }
+      assert.equal(slide.voice.length,1,g.r.kind)
+      assert.notDeepEqual(slide.voice[0].clip,clips[fallbackLine(false)])
       assert.equal(seats(g).length,0)
       openChoices(g)
     }

@@ -1,3 +1,4 @@
+import { orderVoice } from './order.js'
 import { examples } from './examples.js'
 import { chapterFor, chapters, puzzles, stills } from './party.js'
 import { refs, sides } from './deck.js'
@@ -31,6 +32,12 @@ export function reading(r) {
   return prompts[r.kind] ?? (r.q ? tidy(r.q[0]) : '')
 }
 export function announcement(r, phase, version) {
+  if (r.kind === 'order') {
+    if (!r.voiced) return ''
+    if (phase === 'explain') return orderVoice.explain
+    if (phase === 'result' || phase === 'play') return orderVoice[r.puzzle.theme][+(phase === 'result')]
+    return ''
+  }
   if (phase === 'explain') return tutorial(r.kind, version)
   if (phase === 'read') return reading(r)
   if (phase === 'result') {
@@ -55,6 +62,7 @@ export function script() {
   // Append new takes to keep the bank offsets of the existing recordings.
   for (const text of [...Object.values(greetings), tutorial('first', 7), tutorial('side', 7)]) lines.add(text)
   for (const [text] of Object.values(examples).flat()) lines.add(text)
+  for (const text of Object.values(orderVoice).flat()) lines.add(text)
   return [...lines]
 }
 export const fallbackLine = result => result ? prompts.fallbackEnd : prompts.fallback

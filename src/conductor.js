@@ -14,7 +14,6 @@ export function timeline(s, round, page, count) {
   const action = s.brief ? 'open' : s.phase === 'sealed' ? 'reveal' : s.phase === 'retry' ? 'skip'
     : page + 1 < count ? 'more' : 'next'
   const voice = []
-  if (s.kind === 'order') return { key, action, ms: { explain: 10000, sealed: 1000, result: 7000 }[mode], voice }
   let ms = { sealed: 1800, retry: 9000, explain: 6500, read: 2600, result: 5000 }[mode]
   function add(text, delay) {
     if (!text) return
@@ -22,6 +21,11 @@ export function timeline(s, round, page, count) {
     // The private pack only exists on the host. Its text must never go to a network TTS.
     voice.push({ clip, delay, ...(round.source && !clips[text] ? { localText:text } : {}) })
     ms = Math.max(ms, (delay + clip[2]) * 1000 + 1000)
+  }
+  if (s.kind === 'order') {
+    ms = { explain: 10000, sealed: 1000, result: 7000 }[mode]
+    add(announcement(round, mode), mode === 'result' ? .55 : .2)
+    return { key, action, ms: Math.ceil(ms), voice }
   }
   if (s.example) {
     ms = ['bible','art'].includes(s.kind) ? clueStep : 6000

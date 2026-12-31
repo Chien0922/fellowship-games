@@ -7,16 +7,28 @@ export const orderRules = [
 
 export const orderSets = [
   {
-    theme:'ticket', title:['哪場演唱會最傷荷包？','Which concert cost the most?'],
-    basis:['2024 台北場最高票面價','Top face value in Taipei, 2024'],
+    theme:'join', title:['誰最早加入房間？','Who joined the room first?'],
+    basis:['範例名單 · 第一次加入遊戲的順序','Sample names · First time joining the game'],
+    direction:['最早 → 最晚','Earliest → latest'],
+    cards:[
+      ['小禾','Holly','夜貓隊長','Night owl','第 1 位','1st'],
+      ['阿澄','Cheng','球場常客','Hooper','第 2 位','2nd'],
+      ['子晴','Sunny','甜點達人','Baker','第 3 位','3rd'],
+      ['以樂','Joy','吉他好手','Guitarist','第 4 位','4th'],
+    ],
+    fact:['只比這四人第一次加入的先後，重新連線不改變順序。','Only the first join counts for these four. Reconnecting changes nothing.'],
+  },
+  {
+    theme:'ticket', title:['同一區看台，哪場票最貴？','Which concert ticket cost most?'],
+    basis:['台北大巨蛋 B1 看台 113 區 · 全票票面價','Taipei Dome · B1, section 113 · Face value'],
     direction:['便宜 → 貴','Low → high'],
     cards:[
-      ['王心凌','Cyndi Wang','台北小巨蛋','Taipei Arena','NT$4,880'],
-      ['張惠妹','aMEI','台北大巨蛋','Taipei Dome','NT$5,880'],
-      ['周杰倫','Jay Chou','台北大巨蛋','Taipei Dome','NT$6,880'],
-      ['(G)I-DLE','(G)I-DLE','台北小巨蛋','Taipei Arena','NT$6,980'],
+      ['五月天','Mayday','2025/06/27 18:30','2025/06/27 18:30','NT$4,225'],
+      ['張惠妹','aMEI','2024/12/21 19:30','2024/12/21 19:30','NT$4,880'],
+      ['周杰倫','Jay Chou','2024/12/05 19:30','2024/12/05 19:30','NT$5,880'],
+      ['蔡依林','Jolin Tsai','2025/12/30 19:30','2025/12/30 19:30','NT$6,990'],
     ],
-    fact:['只差 100 元！最高票價在小巨蛋。','Just NT$100 apart! The top ticket was at Taipei Arena.'],
+    fact:['同一區看台，最高和最低票價差了 2,765 元！','Same section, NT$2,765 apart!'],
   },
   {
     theme:'gear', title:['一副耳機比平板還貴？','Headphones pricier than a tablet?'],
@@ -31,40 +43,16 @@ export const orderSets = [
     fact:['耳罩式耳機比 iPad mini 貴了 1,090 元。','The headphones cost NT$1,090 more than the iPad mini.'],
   },
   {
-    theme:'clock', title:['誰先到教會搶到前排？','Who gets the front row?'],
-    basis:['同一天早上，出門時間加上路程','Same morning. Add travel time to departure.'],
-    direction:['早到 → 晚到','First → last'],
+    theme:'burger', title:['哪個漢堡熱量最高？','Which burger has the most calories?'],
+    basis:['台灣摩斯漢堡 · 單點一份，不含配餐','MOS Taiwan · One burger without sides'],
+    direction:['低 → 高','Low → high'],
     cards:[
-      ['小安','Ann','09:10 ＋ 8 分','09:10 + 8 min','09:18'],
-      ['阿樂','Leo','08:55 ＋ 25 分','08:55 + 25 min','09:20'],
-      ['小米','Mia','09:17 ＋ 5 分','09:17 + 5 min','09:22'],
-      ['大勇','Ben','09:00 ＋ 24 分','09:00 + 24 min','09:24'],
+      ['蜜汁烤雞堡','BBQ Chicken','烤雞腿肉','Chicken','383.4 大卡','383.4 kcal'],
+      ['海洋珍珠堡','Seafood Rice','海鮮米堡','Seafood','403.5 大卡','403.5 kcal'],
+      ['摩斯漢堡','MOS Burger','原味牛','Original beef','433.9 大卡','433.9 kcal'],
+      ['摩斯鱈魚堡','Fish Burger','鱈魚排','Fish fillet','508 大卡','508 kcal'],
     ],
-    fact:['最早出門的阿樂，反而晚了小安兩分鐘。','Leo left first, but Ann beat him by two minutes.'],
-  },
-  {
-    theme:'family', title:['這一家子誰最年長？','Who was born first?'],
-    basis:['《創世記》記載的出生順序','Birth order in Genesis'],
-    direction:['先出生 → 後出生','Oldest → youngest'],
-    cards:[
-      ['以撒','Isaac','Isaac','以撒','創 21:3','Gen 21:3'],
-      ['以掃','Esau','Esau','以掃','創 25:25','Gen 25:25'],
-      ['雅各','Jacob','Jacob','雅各','創 25:26','Gen 25:26'],
-      ['約瑟','Joseph','Joseph','約瑟','創 30:24','Gen 30:24'],
-    ],
-    fact:['雙胞胎以掃先出生，雅各出來時還抓著哥哥的腳跟。','Esau came first. His twin Jacob followed, holding on to his heel.'],
-  },
-  {
-    theme:'orbit', title:['哪顆星球最會轉？','Which planet spins fastest?'],
-    basis:['自轉一圈大約要花多久？','Approximate time to spin once'],
-    direction:['時間短 → 時間長','Shortest → longest'],
-    cards:[
-      ['木星','Jupiter','Jupiter','木星','9.9 小時','9.9 hours'],
-      ['火星','Mars','Mars','火星','24.6 小時','24.6 hours'],
-      ['水星','Mercury','Mercury','水星','59 天','59 days'],
-      ['金星','Venus','Venus','金星','243 天','243 days'],
-    ],
-    fact:['金星自轉一圈，比它繞太陽一圈還久！','Venus spins once in more time than it takes to orbit the Sun!'],
+    fact:['一份鱈魚堡比蜜汁烤雞堡多了 124.6 大卡。','The fish burger has 124.6 kcal more than the chicken burger.'],
   },
   {
     theme:'books', title:['四卷書，怎麼排回去？','Put these books back in order'],
@@ -78,13 +66,39 @@ export const orderSets = [
     ],
     fact:['這四卷剛好相連，路得記就藏在士師記與撒母耳記上中間。','All four are neighbours. Ruth sits between Judges and 1 Samuel.'],
   },
+  {
+    theme:'fish', title:['這一網，撈起多少條魚？','How many fish were in the net?'],
+    basis:['比較四段經文提到的數量','Compare the counts in these four verses'],
+    direction:['少 → 多','Fewest → most'],
+    cards:[
+      ['大衛的石頭','David’s stones','撒上 17:40','1 Sam 17:40','5 顆','5 stones'],
+      ['迦拿的石缸','Stone jars','約 2:6','John 2:6','6 口','6 jars'],
+      ['剩下的碎餅','Leftover bread','約 6:13','John 6:13','12 籃','12 baskets'],
+      ['網裡的大魚','The catch','約 21:11','John 21:11','153 條','153 fish'],
+    ],
+    fact:['每排 17 條，共 9 排，正好是 153 條大魚！','17 fish in each of 9 rows make 153 fish!'],
+  },
 ]
+
+export function openingOrder(players, shuffle) {
+  const sample = orderSets[0]
+  // The lobby appends a player only on first join. Reconnects reuse the same entry.
+  const online = players.filter(p => p.online && !p.left)
+  if (online.length < 4) return sample
+  const selected = new Set(shuffle(online.slice()).slice(0,4))
+  return {
+    ...sample, basis:['開局名單 · 第一次加入遊戲的順序','Opening roster · First time joining the game'],
+    cards:online.filter(p => selected.has(p)).map((p,i) =>
+      [p.name,p.name,'房間成員','Player',...sample.cards[i].slice(4)]),
+  }
+}
 
 export function orderRound(set, shuffle) {
   const ids = shuffle([0,1,2,3])
   if (ids.every((id,i) => id === i)) ids.push(ids.shift())
   const { cards, fact, ...prompt } = set
   return {
+    voiced: true,
     puzzle: { ...prompt, cards: ids.map(id => cards[id].slice(0,4)) },
     key: cards.map((_,i) => ids.indexOf(i)),
     values: cards.map(c => [c[4], c[5] ?? c[4]]),
@@ -102,4 +116,15 @@ export function orderState(g, id) {
     state.perfect = [...g.answers.values()].filter(list => key.every((v,i) => list[i] === v)).length
   }
   return state
+}
+
+// Only these fixed lines are recorded. Never interpolate names from the room.
+export const orderVoice = {
+  explain: '誰排第一？先看方向，再依序點四張牌。像這題，十元、二十元、五十元、一百元。排好就送出！',
+  join: ['這四位，誰最早加入遊戲房間？從最早排到最晚。', '第一位就是最早加入的人！斷線再回來，順序也不會變。'],
+  ticket: ['同一座大巨蛋，同一區看台。這四場演唱會的票價，從便宜排到貴。', '五月天、張惠妹、周杰倫、蔡依林。最貴和最便宜，差了兩千七百六十五元！'],
+  gear: ['一副耳機，會比平板還貴嗎？把這四款蘋果產品，從便宜排到貴。', '耳罩式耳機排在最後，比迷你平板還貴一千零九十元！'],
+  burger: ['到摩斯漢堡點餐，這四款漢堡的熱量，從低排到高。', '蜜汁烤雞堡最低。鱈魚堡最高，一個就有五百零八大卡！'],
+  books: ['翻開舊約目錄，這四卷書，從前到後怎麼排？', '約書亞記、士師記、路得記、撒母耳記上。這四卷剛好連在一起！'],
+  fish: ['石頭、石缸、籃子，還有魚。照經文裡的數量，從少排到多。', '五顆石頭、六口石缸、十二籃碎餅。最後這一網，一百五十三條大魚！'],
 }

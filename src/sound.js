@@ -1,4 +1,5 @@
 import clips from './audio/zh.json' with { type: 'json' }
+import { orderVoice } from './order.js'
 import { greetings } from './commentary.js'
 import { cubeMaskAt } from './engine.js'
 import { lengths, turns } from './story.js'
@@ -17,7 +18,7 @@ const sceneDb = { intro: 0, solo: -0.2, draft: -2.2, team: -2.1, final: -0.6, po
 
 export const musicNames = ['lobby', 'opening', 'puzzle', 'risk', 'sketch', 'rank', 'award']
 function soundtrack(s) {
-  if (s?.kind === 'order') return
+  if (s?.kind === 'order' && !s.orderAudio) return
   if (s?.phase === 'lobby') return 'lobby'
   if (!(s?.scoringVersion >= 8) || (s.paused && !s.brief) || s.phase === 'end') return
   if (s.scene === 'podium') return 'award'
@@ -29,7 +30,7 @@ function soundtrack(s) {
 }
 
 // Only created after a host gesture. The room clock drives both sound and picture.
-export function soundDesk(muted, elapsed) {
+export function soundDesk(muted, elapsed, embedded) {
   let ctx,
     failed = false,
     state,
@@ -106,9 +107,10 @@ export function soundDesk(muted, elapsed) {
     const timer = setTimeout(() => ctrl.abort(), 20000)
     try {
       // Pages may still cache the previous performance under the same audio URL.
-      const r = await fetch('./audio/' + name + '.mp3', { signal: ctrl.signal, cache: 'no-cache' })
+      const r = await fetch(embedded?.[name] ?? './audio/' + name + '.mp3', { signal: ctrl.signal, cache: 'no-cache' })
       if (!r.ok) throw Error('Audio unavailable')
       buffers.set(name, await ctx.decodeAudioData(await r.arrayBuffer()))
+      if (state?.orderAudio && name.startsWith('zh')) start()
       if (name === state?.scene || name === 'zh' + clips[greetings[state?.scene]]?.[0]) start()
       if (name.startsWith('music-')) music()
     } catch (e) {
@@ -124,9 +126,13 @@ export function soundDesk(muted, elapsed) {
         ctx = new AudioContext({ sampleRate: 24000 })
         bus = ctx.createGain()
         bus.connect(ctx.destination)
-        request('cues')
-        for (const name of musicNames) request('music-' + name)
-        for (const [bank] of Object.values(clips)) request('zh' + bank)
+        if (embedded) {
+          for (const name of Object.keys(embedded)) request(name)
+        } else {
+          request('cues')
+          for (const name of musicNames) request('music-' + name)
+          for (const [bank] of Object.values(clips)) request('zh' + bank)
+        }
         ctx.onstatechange = () => {
           if (ctx.state === 'running') start()
           else { clearSlide(); music() }
@@ -208,6 +214,11 @@ export function soundDesk(muted, elapsed) {
   }
   function start() {
     music()
+    if (state?.orderAudio && !state.paused && state.phase === 'play' && !state.brief && !spoken) {
+      const clip = clips[orderVoice[state.puzzle.theme][0]]
+      const t = elapsed() - .25
+      if (t < clip[2]) speak(clip, Math.max(0,t), Math.max(0,-t))
+    }
     if (state?.scoringVersion >= 8 && state.scene && !spoken && !state.paused && state.phase === 'play') {
       const clip = clips[greetings[state.scene]]
       const t = elapsed() - .35
@@ -278,7 +289,7 @@ export function soundDesk(muted, elapsed) {
   function sync(s, page = 0) {
     const key = [s.seq, s.phase, s.explain, s.example, s.brief, page].join(':')
     if (moment !== key || (s.paused && !s.brief)) { clearSlide(); suspended = false }
-    if (s.kind === 'order') {
+    if (s.kind === 'order' && !s.orderAudio) {
       moment = key
       state = s
       music()
@@ -286,6 +297,12 @@ export function soundDesk(muted, elapsed) {
     }
     if (s.scene && !(s.scoringVersion >= 6)) request(s.scene)
     if (s.scoringVersion >= 6 && moment !== key) {
+      if (s.orderAudio && s.phase === 'result') {
+        cue('card')
+        const notes = [523, 659, 784, 1047]
+        notes.forEach((hz,i) => glass(hz, .8 + .55 * i, .55))
+        if (s.puzzle.theme === 'fish') glass(1318, 4.65, .5)
+      }
       if (s.phase === 'sealed') cue('lock')
       if (s.brief) glass(675, 0, .36)
       if (s.scene && s.phase === 'play') cue('medal')
@@ -295,7 +312,7 @@ export function soundDesk(muted, elapsed) {
       const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
       if (s.kind === 'intro' && s.phase === 'result' && s.scoringVersion >= 5) cue('card')
       if (s.phase === 'play' && !s.brief && !s.paused) {
-        if (['draft', 'bible', 'art', 'paint', 'guess'].includes(s.kind)) {
+        if (['order', 'draft', 'bible', 'art', 'paint', 'guess'].includes(s.kind)) {
           tone(392, 0, .18, .08, 'triangle')
           tone(523, .11, .2, .08, 'triangle')
           tone(784, .22, .28, .08, 'triangle')
@@ -325,7 +342,7 @@ export function soundDesk(muted, elapsed) {
     speak(clips[text], 0, .45)
   }
   function tick(left) {
-    if (state?.phase !== 'play' || state.paused || state.kind === 'order') return
+    if (state?.phase !== 'play' || state.paused || (state.kind === 'order' && !state.orderAudio)) return
     if (state.scene) {
       const t = elapsed()
       if (state.scene === 'intro' && state.scoringVersion >= 6) {

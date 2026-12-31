@@ -1,3 +1,4 @@
+import { chapterFor, sceneValue } from './party.js'
 import { cinema } from './cinema.js'
 import { scenes } from './story.js'
 import { cards as cardText, shortCards, scriptureLinks } from './deck.js'
@@ -5,7 +6,7 @@ import { teamName } from './draft.js'
 import { face, lookOf, cheers } from './looks.js'
 import { riskDelta, cubeMaskAt } from './engine.js'
 import { award } from './report.js'
-import { picture, cubes, pixel } from './graphics.js'
+import { drawingTools, peel, picture, cubes, pixel } from './graphics.js'
 export const esc = (x) =>
   String(x ?? '').replace(
     /[&<>"']/g,
@@ -56,10 +57,10 @@ export const titles = {
   rank: ['個人排名', 'Individual standings'],
   draft: ['隊長選秀', 'Team draft'],
   teams: ['隊伍就位', 'Meet your team'],
-  bible: ['經文解碼', 'Bible clues'],
+  bible: ['聖經線索猜謎', 'Bible riddles'],
   offer: ['能力三選一', 'Pick a card'],
-  art: ['名畫追焦', 'Art in focus'],
-  paint: ['傳畫接力', 'Drawing relay'],
+  art: ['聖經經典場景', 'Bible scenes'],
+  paint: ['你畫我猜', 'Drawing relay'],
   guess: ['猜畫', 'Guess'],
   mix: ['全能挑戰', 'Mixed challenge'],
   standings: ['暫定排名', 'Standings'],
@@ -134,6 +135,7 @@ const prompt = (s) => {
     case 'mission':
       return ['在手機上選一個秘密任務，達成加 60 分。', 'Choose a secret mission for a 60-point bonus.']
     case 'cube':
+      if (s.scoringVersion >= 6) return ['總共有幾顆方塊？記得算背面和底層。','How many cubes? Count the back and base too.']
       return ['共有幾顆方塊？藏起來的也算。', 'How many cubes, including hidden ones?']
     case 'watch':
       return s.mode === 3
@@ -429,11 +431,54 @@ const briefs = {
   }),
 }
 const briefing = (s) => {
+  if (s.scoringVersion >= 6) {
+    if (!s.explain) return '<div class="read-in"><small>準備作答</small>' +
+      heading(s.readPrompt ?? prompt(s)) + '<p>提示音響起後開始</p></div>'
+    const [, title, ...steps] = chapterFor(s.kind)
+    const visual = s.kind === 'draft' ? table(s, s.team) : s.lineup ? lineup(s)
+      : s.kind === 'cube' ? demo.cube : s.kind === 'side' ? demo.phone : ''
+    const beside = ['cube','side'].includes(s.kind)
+    return '<div class="brief' + (beside ? ' beside' : '') + '">' + heading(title) +
+      '<ol>' + steps.map(pair => '<li><span>' + bi(pair) + '</span></li>').join('') + '</ol>' + visual + '</div>'
+  }
   const b = briefs[s.kind](s)
   return (
     '<div class="brief' + (b.beside ? ' beside' : '') + '">' + heading(b.title) + '<ol>' + b.steps.map((x) => '<li><span>' + bi(x) + '</span></li>').join('') + '</ol>' +
     b.visual + (b.example ? '<p class="example">' + bi(b.example) + '</p>' : '') + '</div>'
   )
+}
+export function animateRanks(s, page) {
+  const rows = document.querySelectorAll('#stage :is(.moves,.places) > div')
+  if (!rows.length || !(s.scoringVersion >= 6)) return
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const old = [...s.players].sort((a,b) => (a.was?.[0] ?? 99) - (b.was?.[0] ?? 99))
+  rows.forEach((node, i) => {
+    const p = s.players[page * 10 + i]
+    const delta = (p.was?.[0] ?? p.rank) - p.rank
+    if (delta && !node.querySelector('i')) {
+      const badge = document.createElement('i')
+      badge.className = delta > 0 ? 'up' : 'down'
+      badge.textContent = (delta > 0 ? '▲' : '▼') + Math.abs(delta)
+      node.querySelector('strong').before(badge)
+    }
+    if (reduced || !$('#stage').classList.contains('enter')) return
+    if (delta && node.closest('.places')) {
+      const oldRow = rows[Math.max(0, Math.min(rows.length - 1, old.indexOf(p) - page * 10))]
+      node.animate([{transform:'translate(' + (oldRow.offsetLeft-node.offsetLeft) + 'px,' +
+        (oldRow.offsetTop-node.offsetTop) + 'px)', opacity:.65}, {transform:'none', opacity:1}],
+        { duration:1350, easing:'cubic-bezier(.3,.05,.1,1)' })
+    }
+    if (delta > 0) node.classList.add('climbing')
+    const number = node.querySelector('strong'), start = performance.now()
+    const before = p.was?.[1] ?? 0
+    function frame() {
+      if (!number.isConnected) return
+      const t = Math.max(0, Math.min(1, (performance.now() - start - i * 35) / 1450))
+      number.textContent = Math.round(p.score - (p.score - before) * (1 - t) ** 3)
+      if (t < 1) requestAnimationFrame(frame)
+    }
+    frame()
+  })
 }
 // Everyone starts where they stood last time, then slides to the new place.
 function moves(s, page) {
@@ -516,6 +561,8 @@ export function board(s, page = 0) {
     result = s.phase === 'result',
     q = prompt(s)
   if (s.scene && (k === 'scene' || !result)) return cinema(s)
+  if (k === 'intro' && result && s.scoringVersion >= 6)
+    return '<div class="opening-rules">' + heading(['三關個人戰，三關團隊戰', 'Three solo games, three team games']) + '<p>個人 300 分 ＋ 團隊 300 分</p><strong>總分最高的人獲勝</strong></div>'
   if (k === 'intro' && result && s.scoringVersion >= 5) return playbill
   if (k === 'intro' && result)
     return (
@@ -540,6 +587,7 @@ export function board(s, page = 0) {
   if (s.reading) body = '<div class="passage"><p class="reading">' + esc(refIn(s.reading)) + '</p>' + body + '</div>'
   if (s.brief) body = briefing(s)
   else if (k === 'pact') body += pactCards(result ? s.signed : undefined)
+  else if (s.void && s.scoringVersion >= 6) body = heading(['本題已取消，依有效題目重算。'])
   else if (s.void) body = heading(['本題已取消，能力已退還', 'Question voided. Cards refunded.'])
   else if (k === 'board') body = moves(s, page)
   else if (rankKinds.includes(k)) {
@@ -591,7 +639,10 @@ export function board(s, page = 0) {
       (k === 'teams' && s.minority < s.teams.length
         ? '<p>男女混合上限：' + s.minority + '</p>'
         : '')
-  else if (k === 'cube')
+  else if (k === 'cube' && result && s.worth) {
+    body = '<section class="breakdown"><div><h2>一層一層數</h2><ol id="layers"></ol>' +
+      '<strong id="total-cubes"></strong></div><canvas width="860" height="720"></canvas></section>'
+  } else if (k === 'cube')
     body =
       '<section><div>' +
       (result
@@ -621,7 +672,7 @@ export function board(s, page = 0) {
     body =
       '<section><div>' +
       (result
-        ? resultInfo(s) + '<p class="small">' + esc(s.author) + '，大都會藝術博物館 ' + s.art + '</p>'
+        ? resultInfo(s) + (s.author ? '<p class="small">' + esc(s.author) + '，大都會藝術博物館 ' + s.art + '</p>' : '')
         : s.phase === 'sealed'
           ? heading(['已收題，按各隊送達時間計分。', 'Closed. Scores use each team’s submission time.'])
           : body +
@@ -636,10 +687,15 @@ export function board(s, page = 0) {
       heading([teamName(page) + ' 隊 · ' + chain.word[0], 'Team ' + teamName(page) + ' · ' + chain.word[1]]) +
       '<div class="row chain">' +
       chain.images.map((_, i) => '<figure><canvas width="500" height="500"></canvas>' + (chain.by?.[i]?.name ? '<figcaption>' + people([chain.by[i]]) + ' 畫的</figcaption>' : '') + '</figure>').join('') +
-      '</div><p class="guessed ' + (chain.guess === chain.word ? 'right' : 'wrong') + '">' +
+      '</div><p class="guessed ' + ((chain.correct ?? (chain.guess === chain.word)) ? 'right' : 'wrong') + '">' +
       (chain.skipped ? '本輪略過，0 分' : (chain.by?.[chain.images.length]?.name ? people([chain.by[chain.images.length]]) + ' 猜：' : '') + bi(chain.guess || ['沒有作答', 'No answer']) +
-        (chain.guess === chain.word ? ' ✓' + (chain.points ? ' +' + chain.points : '') : ' ✕')) +
+        ((chain.correct ?? (chain.guess === chain.word)) ? ' ✓' + (chain.points ? ' +' + chain.points : '') : ' ✕')) +
       '</p>'
+  } else if (s.hints) {
+    body = '<div class="shared"><div><h2>' + bi(s.q) + ' <small>提示 ' + s.hints.length + ' / 3</small></h2>' +
+      s.hints.map((x,i) => '<p><b>0' + (i + 1) + '</b>' + bi(x) + '</p>').join('') +
+      '</div><div class="list">' + s.options.map((x,i) => '<div><b>' + letters[i] + '</b><span>' + bi(x) + '</span></div>').join('') +
+      '</div></div>'
   } else if (s.options) {
     body = result
       ? '<section class="verdict"><div>' + resultInfo(s) + '</div>' + votes(s) + '</section>'
@@ -664,7 +720,8 @@ export function board(s, page = 0) {
       '</p>'
   else if (k === 'paint' && s.phase === 'retry')
     body =
-      heading(['以下隊伍缺畫，可重開或略過。', 'Missing drawings. Retry or skip these teams.']) +
+      heading(s.scoringVersion >= 6 ? ['缺畫隊伍將自動略過，本輪零分。', 'Missing drawings will be skipped and score zero.'] :
+        ['以下隊伍缺畫，可重開或略過。', 'Missing drawings. Retry or skip these teams.']) +
       '<p>' +
       s.missing.map(teamName).join(' · ') +
       '</p>'
@@ -701,7 +758,8 @@ export function board(s, page = 0) {
     (chapter(s) ? chapter(s) + ' · ' : '') + titles[k][0] +
     (s.nextChapter ? ' · 下一關 ' + titles[s.nextChapter][0] : '') +
     '</span><b>' +
-    (s.brief ? '玩法說明' : s.round || '') +
+    (s.brief && (!s.worth || s.explain) ? '玩法說明' : s.round || '') +
+    (s.worth && !s.explain ? '<span class="worth">' + (s.currentValue ?? s.worth) + ' 分</span>' : '') +
     (s.unlock ? ' · 抽卡題' : '') +
     '</b><time class="timer"></time></header>' +
     body +
@@ -744,6 +802,10 @@ export function stageGraphics(s, ms, page) {
   if (s.kind === 'cube') {
     const c = $('#stage canvas')
     if (c) {
+      if (result && s.worth) {
+        peel(c, s.heights, ms / 1000, s.revealMs ?? 0)
+        return
+      }
       const clock = $('#stage .cube-clock')
       if (clock && clock.textContent !== cubeClock(ms)) {
         clock.textContent = cubeClock(ms)
@@ -752,7 +814,7 @@ export function stageGraphics(s, ms, page) {
       c.style.visibility = !result && s.hide && ms >= cubeMaskAt ? 'hidden' : 'visible'
       if (result && !c.dataset.reveal) c.dataset.reveal = String(performance.now())
       const split = result ? Math.min(1, (performance.now() - Number(c.dataset.reveal)) / 900) : 0
-      cubes(c, s.heights, ms / 1000, split)
+      cubes(c, s.heights, ms / 1000, split, undefined, s.scoringVersion >= 6)
     }
   }
   if (s.kind === 'intro') {
@@ -766,7 +828,7 @@ export function stageGraphics(s, ms, page) {
   if (s.kind === 'guess' && result && s.chains) {
     document.querySelectorAll('#stage canvas').forEach((c, i) => {
       if (!c.dataset.loaded) {
-        picture(c, s.chains[page].images[i], false)
+        picture(c, s.chains[page].images[i], false, s.scoringVersion >= 6)
         c.dataset.loaded = '1'
       }
     })
@@ -781,7 +843,11 @@ export function stageGraphics(s, ms, page) {
     c.style.height = Math.min(32, 48 / ratio) + 'cqw'
     $('#art').dataset.level = tier
     $('#art').replaceChildren(c)
-    if ($('#pts')) $('#pts').textContent = 100 - tier * 10 + (s.scoringVersion >= 5 ? ' 原始分' : ' 分')
+    if (s.worth && $('#pts')) {
+      const pts = sceneValue(s.worth, tier) + ' 分'
+      $('#pts').textContent = '現在答對可得 ' + pts
+      $('#stage .worth').textContent = pts
+    } else if ($('#pts')) $('#pts').textContent = 100 - tier * 10 + (s.scoringVersion >= 5 ? ' 原始分' : ' 分')
   }
 }
 export function pageCount(s) {
@@ -862,7 +928,7 @@ export function mobile(s, lang, d) {
     (profile.team >= 0 ? '<b class="team">' + esc(teamName(profile.team)) + '</b>' : '') +
     '<span class="who"><strong>' + esc(profile.name) + '</strong><small>' +
     (chapter(s, lang) ? '<span class="chapter-count">' + chapter(s, lang) + '</span>' : '') +
-    local(scenes[s.scene]?.title ?? titles[k]) + (!s.brief && s.round ? ' ' + esc(s.round) : '') +
+    local(s.scoringVersion >= 6 && s.scene === 'podium' ? titles.end : scenes[s.scene]?.title ?? titles[k]) + (!s.brief && s.round ? ' ' + esc(s.round) : '') +
     '</small></span><span class="pts">' + Number(profile.score) + '<small> ' + t('分', 'pts') + '</small></span></div>'
   // Teammates act one at a time, so say plainly when this phone is the one that sends.
   if (turn && !s.brief && (k === 'draft' || k === 'offer' || s.rep || (k === 'paint' || k === 'guess')))
@@ -895,6 +961,20 @@ export function mobile(s, lang, d) {
     if (leg < 0) return t('這輪你當啦啦隊', 'You cheer this time')
     return leg === last ? t('你是最後一棒，負責猜', 'You guess at the end') : t('你是第 ' + (leg + 1) + ' 棒，負責畫', 'You are artist ' + (leg + 1))
   }
+  if (s.worth && !s.done && !s.explain && s.phase === 'play') content += '<p class="prize">' +
+    (s.currentValue || s.artGains ? t('現在答對 ', 'Worth ') : t('本題最高 ', 'Up to ')) +
+    '<b>' + (s.currentValue ?? s.worth) + '</b>' + t(' 分', ' pts') + '</p>'
+  if (s.brief && s.scoringVersion >= 6) {
+    const [,title,...steps] = chapterFor(k)
+    if (s.role) content += '<p class="yours">' + roleText() + '</p>'
+    if (k === 'draft' && s.teams.some(t => t.ids[0] === profile.id))
+      content += '<p class="yours">' + t('你是隊長，請準備選人', 'Captain, get ready to pick') + '</p>'
+    return content + '<div class="lesson">' + (s.explain ? h(title) + steps.map(x => text(x)).join('') : h(s.readPrompt ?? prompt(s))) +
+      '</div>' + line(['提示音響起後開始。', 'Wait for the starting sound.'])
+  }
+  if (s.scene && s.scoringVersion >= 6) return content + h(s.scene === 'podium' ? ['今夜揭榜', 'Final standings'] : ['個人戰 → 選秀 → 團隊戰', 'Solo → Draft → Teams']) +
+    text(['個人分加隊伍分，最高 600 分。', 'Your solo score plus your team score. Up to 600 points.']) + line(['請看大螢幕', 'Watch the screen'])
+  if (s.hints) content += '<aside class="shared-phone">' + s.hints.map(x => text(x)).join('') + '</aside>'
   if (s.brief) {
     // Captains and teammates may look at their three cards early. There is nothing to press yet.
     if (s.offer?.length)
@@ -989,7 +1069,7 @@ export function mobile(s, lang, d) {
         // A host on an older release sends no chapter scores to draw.
         (f.chapters?.length ? '<button type="button" id="keep">' + t('存成戰報圖片', 'Save my card') + '</button>' : '') + '</div>' +
         text(['個人 ' + f.personal + '　團隊 ' + f.team, 'Individual ' + f.personal + '　Team ' + f.team]) +
-        (profile.pact ? '' : text(
+        (profile.pact || s.scoringVersion >= 6 ? '' : text(
           f.amount
             ? [
                 '押了 ' + f.amount + ' 分，' + (f.delta < 0 ? '輸 ' : '贏 ') + Math.abs(f.delta) + ' 分',
@@ -1089,6 +1169,8 @@ export function mobile(s, lang, d) {
         const value = answered ? [String(s.value), String(s.value)] : ['未作答', 'No answer']
         content += fact(['你填的', 'Your count'], value, s.correct ? 'right' : 'wrong')
       }
+      if (k === 'guess' && s.worth && s.value)
+        content += fact(['隊伍答案','Team guess'], [s.value, s.value], s.correct ? 'right' : 'wrong')
       if (Number.isInteger(s.value) && s.options)
         content += fact(['已選', 'Your pick'], s.options[s.value], s.value === s.key ? 'right' : 'wrong')
       content += '</div>'
@@ -1128,10 +1210,12 @@ export function mobile(s, lang, d) {
       else content += text([0, 1].map((i) => hand.map((key) => cards[key][i]).join(' · ')))
     }
     content += doubleAction()
-    return content + line(['等待下一步', 'Waiting for host'], 'wait')
+    return content + line(s.scoringVersion >= 6 ? ['即將自動進入下一段', 'Continuing automatically'] : ['等待下一步', 'Waiting for host'], 'wait')
   }
   if (s.phase !== 'play') return content + line(['已收題，請看大螢幕', 'Closed. Watch the screen.'])
   if (k === 'intro') return content + line(['請看大螢幕', 'Watch the big screen'])
+  if (s.done && s.lockedValue != null)
+    return content + line(['已收到，答對可得 ' + s.lockedValue + ' 分', 'Received. Worth ' + s.lockedValue + ' pts if correct.'], 'check')
   if (s.done && s.pts && s.artGains) {
     const worth = s.artGains[(100 - s.pts) / 10]
     return content + line(['已收到，答對可得 ' + worth + ' 分', 'Received. Worth ' + worth + ' pts if correct.'], 'check')
@@ -1254,14 +1338,21 @@ export function mobile(s, lang, d) {
     return (
       content +
       h(s.prompt ? ['畫出「' + s.prompt[0] + '」', 'Draw: ' + s.prompt[1]] : ['憑記憶重畫', 'Redraw from memory']) +
-      '<canvas width="500" height="500"></canvas><div class="tools"><button type="button" id="undo">' +
+      '<canvas width="500" height="500"></canvas>' + (s.worth ? drawingTools(lang, d) : '') +
+      '<div class="tools"><button type="button" id="undo">' +
       t('復原', 'Undo') +
       '</button><button type="button" id="wipe">' + t('全部清除', 'Clear') + '</button></div><p class="note">' +
-      t('不能寫字、數字或注音', 'No letters or numbers') + '</p>' +
+      t('不能寫字、數字或注音', 'No letters or numbers') + (s.worth ? t('。最後 1.5 秒自動送出。', '. Auto-submit at 1.5s.') : '') + '</p>' +
       submit
     )
   }
   if (s.image) content += '<canvas width="500" height="500"></canvas>'
+  if (s.letters) {
+    const n = s.letters[+lang]
+    return content + '<label class="type-answer">' + t('答案共 ' + n + ' 字', n + ' letters, excluding spaces') +
+      '<input id="guessText" maxlength="48" required autocomplete="off" enterkeyhint="send" placeholder="' +
+      t('輸入你的答案', 'Type your guess') + '" value="' + esc(d.guess ?? '') + '"></label>' + submit
+  }
   content += h(k === 'pact' && d.trap ? ['要對誰設陷阱？', 'Set a trap for whom?'] : ask[k] && !legacy ? ask[k] : prompt(s))
   if (k === 'cube') {
     if (s.hide) content += '<p class="cube-clock">' + cubeClock(s.duration - s.left, lang) + '</p>'

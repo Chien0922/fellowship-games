@@ -1,0 +1,99 @@
+import { shuffle } from './game.js'
+
+const pair = text => text.split('|')
+export const chapters = [
+  [['intro'], ['今晚怎麼玩？', 'How to play'],
+    ['個人先玩三關，分隊後再玩三關。每關 100 分，隊分加給每個人。', 'Play three solo chapters and three team chapters. Each is worth 100 points. Everyone receives their team score.'],
+    ['題目配分隨機，全場相同。選好按送出，看到「已收到」才算完成。', 'Question values vary for everyone together. Submit and wait for “Received”.']],
+  [['cube'], ['透視方塊', 'Count the cubes'],
+    ['跟著旋轉看四面，從最底層開始數。每根柱子都堆滿，背面也要算。', 'Watch all four sides and count from the bottom. Stacks have no gaps. Include the back.'],
+    ['在手機輸入總數。時間到，一起看每一層有幾顆。', 'Enter the total on your phone. When time runs out we will count each layer.']],
+  [['side'], ['聖經選邊站', 'Take a side'],
+    ['自己讀題，選一個答案再送出。', 'Read the question, pick one answer and submit.'],
+    ['留意題目問的是哪一節經文。送出後不能改。', 'Note the specific verse. A submitted answer is final.']],
+  [['first','port'], ['席位爭奪', 'Limited seats'],
+    ['先選一區，沒選就沒有分數。高分區名額少，E 區不限人數。', 'Pick a zone first to participate. High scores have fewer seats. E has unlimited space.'],
+    ['看到人數後，可以換區一次。想留下不用按。超過名額，該區全部零分。', 'After the counts appear, switch once or stay without tapping. Overcrowded zones score zero.']],
+  [['rank','draft','teams'], ['隊長選秀', 'Team draft'],
+    ['隊長輪流在手機選人。連選時，每次選一人，灰色名字已超出分隊名額。', 'Captains take turns. Confirm one person per pick, even on consecutive turns. Grey names would exceed the team quota.'],
+    ['每次八秒，超時自動代選。其他人看大螢幕，選完和隊友坐在一起。', 'Eight seconds per pick, then automatic assignment. Watch for your name and sit with your team.']],
+  [['bible'], ['聖經線索猜謎', 'Bible riddles'],
+    ['全場看到相同的三條提示，每隔七秒多一條。一起討論。', 'Everyone sees the same clues. One more appears every seven seconds. Discuss together.'],
+    ['每題由一位代表送出，越早答對分數越高。答錯零分。', 'One rotating teammate submits. Earlier correct answers earn more. Wrong answers score zero.']],
+  [['art'], ['聖經經典場景', 'Bible scenes'],
+    ['看大螢幕，圖片每兩秒變清楚一點。', 'Watch the big screen. The illustration sharpens every two seconds.'],
+    ['一起猜故事，輪到的代表在手機作答。越早答對分數越高。', 'Discuss the story. Your rotating representative submits. Answer early for more points.']],
+  [['paint','guess'], ['你畫我猜', 'Drawing relay'],
+    ['首棒看名詞畫圖，中間每棒看前一張畫六秒，再憑記憶重畫。禁止文字、數字和注音。', 'Draw the secret noun. Middle players see the previous drawing for six seconds, then redraw it. No letters, numbers or characters.'],
+    ['末棒看圖和字數，打字猜答案。請保密，猜完一起看各隊的畫。', 'The last player gets the picture and length, then types a guess. Keep it secret until the replay.']],
+  [['end'], ['今夜揭榜', 'Final standings'],
+    ['個人分加隊伍分，最高六百分。同分並列。', 'Solo plus team points, up to 600. Ties share a rank.'],
+    ['手機可以下載自己的戰報。', 'Save your own scorecard on your phone.']],
+]
+export const chapterFor = kind => chapters.find(([kinds]) => kinds.includes(kind))
+export const nouns = [
+  ['方舟|ark|挪亞方舟|諾亞方舟|noah’s ark|noahs ark','彩虹|rainbow','綿羊|sheep|羊','獅子|lion','葡萄|grapes|grape','駱駝|camel','橄欖樹|olive tree','鴿子|dove|鴿|pigeon','魚網|fishing net|漁網|net','王冠|crown|皇冠','石版|tablets|石板|stone tablets','號角|horn|角號|trumpet'],
+  ['雨傘|umbrella|傘','長頸鹿|giraffe','珍珠奶茶|bubble tea|珍奶|波霸奶茶|boba|milk tea','冰淇淋|ice cream|冰激凌|霜淇淋','紅綠燈|traffic light|交通號誌|traffic lights','腳踏車|bicycle|單車|自行車|bike','直升機|helicopter|直昇機','西瓜|watermelon','消防車|fire engine|fire truck','向日葵|sunflower|太陽花','摩天輪|Ferris wheel','電風扇|fan|風扇|electric fan'],
+].map(group => group.map(pair))
+const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[\s’'\-]/gu, '')
+export const matches = (word, answer) => typeof answer === 'string' && word.some(s => normalize(s) === normalize(answer))
+
+// Each scene has an opaque filename. Only the host draws from the bank.
+export const sceneBank = [
+  ['s81','摩西分紅海|Crossing the Red Sea','出埃及記 14:21–22 · Exodus 14:21–22','海水分開，以色列人走過乾地。|The Israelites crossed on dry ground.'],
+  ['s16','大衛與歌利亞|David and Goliath','撒母耳記上 17:49 · 1 Samuel 17:49','大衛用機弦甩出一顆石頭，擊倒歌利亞。|David struck Goliath with a stone from his sling.'],
+  ['s72','但以理在獅子坑|Daniel in the lions’ den','但以理書 6:22 · Daniel 6:22','上帝差遣使者封住獅子的口。|God sent an angel to shut the lions’ mouths.'],
+  ['s43','五餅二魚|Feeding the five thousand','約翰福音 6:9–13 · John 6:9–13','耶穌把餅和魚分給眾人，大家都吃飽了。|Jesus shared the bread and fish until everyone was full.'],
+  ['s95','耶穌平靜風浪|Jesus calms the storm','馬可福音 4:39 · Mark 4:39','耶穌斥責風，風浪就平靜了。|Jesus rebuked the wind and the lake grew calm.'],
+  ['s28','約拿與大魚|Jonah and the great fish','約拿書 1:17 · Jonah 1:17','約拿在大魚腹中三天三夜。|Jonah spent three days and nights inside the fish.'],
+  ['s37','挪亞方舟|Noah’s ark','創世記 7:7–9 · Genesis 7:7–9','動物成雙成對，跟著挪亞進入方舟。|The animals entered the ark in pairs.'],
+  ['s54','耶穌在水面行走|Jesus walks on water','馬太福音 14:25–27 · Matthew 14:25–27','耶穌在海面上走向門徒，叫他們不要害怕。|Jesus walked toward the disciples and told them not to fear.'],
+  ['s69','撒該爬樹|Zacchaeus climbs a tree','路加福音 19:4–5 · Luke 19:4–5','撒該爬上桑樹，為了看見耶穌。|Zacchaeus climbed a sycamore tree to see Jesus.'],
+  ['s03','浪子回頭|The lost son returns','路加福音 15:20 · Luke 15:20','父親遠遠看見兒子，跑過去抱住他。|The father saw his son far away and ran to embrace him.'],
+]
+const riddles = [
+  ['人物|person','西拉|Silas/彼得|Peter/約翰|John/馬可|Mark','使徒行傳 16:25 · Acts 16:25','那時是半夜。|It was midnight.','囚犯在聽我唱詩。|Prisoners heard me sing.','我和保羅一起禱告。|I prayed with Paul.'],
+  ['動物|animal','烏鴉|Raven/鴿子|Dove/麻雀|Sparrow/老鷹|Eagle','列王紀上 17:4–6 · 1 Kings 17:4–6','我常常飛到溪旁。|I flew to a brook.','早晚各送一次食物。|I brought food morning and evening.','我送餅和肉給以利亞。|I fed Elijah bread and meat.'],
+  ['地點|place','伯利恆|Bethlehem/拿撒勒|Nazareth/迦拿|Cana/耶利哥|Jericho','路加福音 2:4–7 · Luke 2:4–7','一對夫婦來這裡登記戶籍。|A couple came here to register.','這裡又叫大衛的城。|It is called the city of David.','馬利亞在這裡生下耶穌。|Mary gave birth to Jesus here.'],
+  ['物品|object','機弦|Sling/弓箭|Bow/刀劍|Sword/長矛|Spear','撒母耳記上 17:49 · 1 Samuel 17:49','我能打中遠方的目標。|I hit distant targets.','一個牧羊少年使用我。|A young shepherd used me.','我把石頭甩向歌利亞。|I hurled a stone at Goliath.'],
+  ['人物|person','約拿|Jonah/約瑟|Joseph/以利亞|Elijah/摩西|Moses','約拿書 1:1–3、17 · Jonah 1:1–3,17','我曾搭船出海。|I sailed away.','我想逃避去尼尼微的任務。|I fled my assignment to Nineveh.','一條大魚吞了我。|A great fish swallowed me.'],
+  ['物品|object','彩虹|Rainbow/雲柱|Cloud pillar/方舟|Ark/石版|Tablets','創世記 9:13–16 · Genesis 9:13–16','我是立約的記號。|I signify a covenant.','挪亞看過我。|Noah saw me.','我在雨後的雲中有許多顏色。|My many colours span the clouds.'],
+  ['地點|place','耶利哥|Jericho/巴別|Babel/伯利恆|Bethlehem/撒馬利亞|Samaria','約書亞記 6:15–20 · Joshua 6:15–20','有人繞著我的城牆走。|People marched around my walls.','第七天他們繞了七次。|On day seven they circled seven times.','號角和呼喊聲中，城牆倒塌了。|My walls fell at the trumpet and shout.'],
+  ['事件|event','五餅二魚|Feeding the crowd/迦拿婚宴|Wedding at Cana/最後晚餐|Last Supper/平靜風浪|Calming the storm','約翰福音 6:9–13 · John 6:9–13','很多人坐在草地上。|Many sat on the grass.','一個孩子帶來食物。|A child brought food.','最後收了十二籃碎屑。|Twelve baskets were left over.'],
+]
+export function puzzles() {
+  return riddles.map(([what, choices, citation, ...hints]) => {
+    const [zh, en] = pair(what), [answer, ...rest] = choices.split('/').map(pair)
+    const options = shuffle([answer, ...rest])
+    const clues = hints.map(pair)
+    return { q: ['猜' + zh, 'Guess the ' + en], clues, citation, options, key: options.indexOf(answer), why: clues[2] }
+  })
+}
+export function stills() {
+  return sceneBank.map(([id, title, citation, why]) => {
+    const options = shuffle([title, ...shuffle(sceneBank.filter(x => x[0] !== id)).slice(0, 3).map(x => x[1])])
+    return { id, q: ['這是哪個故事？', 'Which story is this?'], citation, why: pair(why), key: options.indexOf(title), options: options.map(pair) }
+  })
+}
+
+export const clueStep = 7000
+export const stageOf = ms => Math.max(0, Math.min(2, Math.floor(ms / clueStep)))
+export const clueValue = (max, step) => Math.round(max * [1, .8, .6][step])
+export const sceneValue = (max, step) => Math.round(max * (10 - step) / 10)
+
+// Draw all values before anyone answers. Reallocate shortened chapters in whole points.
+export function assignValues(plan, only) {
+  for (const kind of ['cube','side','port','bible','art','guess']) {
+    if (only && only !== kind) continue
+    const rounds = plan.filter(r => (r.kind === 'relay' ? 'guess' : r.kind) === kind && !r.void)
+    const weights = shuffle(({ 1:[100], 2:[45,55], 3:[28,33,39], 4:[18,22,28,32], 5:[14,17,20,23,26] })[rounds.length] ?? [])
+    rounds.forEach((r, i) => {
+      r.worth = weights[i]
+      if (kind === 'port') {
+        const first = plan[plan.indexOf(r) - 1]
+        first.worth = r.worth
+        first.pays = r.pays = [1,.75,.6,.4,.2].map(f => Math.round(f * r.worth))
+      }
+    })
+  }
+}

@@ -32,7 +32,7 @@ try {
     await page.click('#rules')
     const dialog = page.locator('dialog')
     const n = await dialog.locator('option').count()
-    assert.equal(n, 11)
+    assert.equal(n, 9)
     for (let i = 0; i < n; i++) {
       await dialog.locator('select').selectOption(String(i))
       const dims = await dialog.evaluate((d) => {
@@ -49,8 +49,10 @@ try {
       )
       const text = await dialog.innerText()
       assert.doesNotMatch(text, /港口|船員|選港|全港|safe harbor|draft your crew/i)
-      if (i === 4) assert.match(text, width === 320 ? /Limited seats/i : /席位爭奪/)
-      if (i === 4) await page.screenshot({ path: 'output/rules/seats-' + width + '.png' })
+      assert.doesNotMatch(text, /密約|押分|抽卡|名畫|wager|pact|ability card/i)
+      if (i === 6) assert.match(text, width === 320 ? /Bible riddles/i : /聖經線索猜謎/)
+      if (i === 3) assert.match(text, width === 320 ? /Limited seats/i : /席位爭奪/)
+      if (i === 3) await page.screenshot({ path: 'output/rules/seats-' + width + '.png' })
     }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })

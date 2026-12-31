@@ -1,3 +1,6 @@
+import { rememberPhoto, clearPhotos, pickPhoto, showPhotos, portrait } from './photos.js'
+import { sceneBank, stageOf } from './party.js'
+import { timeline } from './conductor.js'
 import { chart } from './observatory.js'
 import { runCinema } from './cinema.js'
 import { award, drawReport } from './report.js'
@@ -11,7 +14,7 @@ import { watchChannel } from './connection.js'
 import { Relay } from './relay.js'
 import QRCode from 'qrcode'
 import {
-  createNight,
+  createParty,
   cubeMaskAt,
   entryOpen,
   addLatePlayer,
@@ -34,7 +37,7 @@ import {
 import { privatePack, art as paintings } from './deck.js'
 import { sizes, teamName } from './draft.js'
 import { prepare, picture, pixel } from './graphics.js'
-import { $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, stageGraphics, cubeClock, pageCount, icons, titles } from './views.js'
+import { animateRanks, $, esc, art, emblem, mark, titleBlock, board, receiptLabel, mobile, cheerBar, stageGraphics, cubeClock, pageCount, icons, titles } from './views.js'
 
 const app = $('#app'),
   prefix = 'chosen-night-v2-',
@@ -230,7 +233,7 @@ function home(saved, backups) {
     '<article class="home" id="stage"><div class="poster"><div>' +
     campus +
     titleBlock +
-    '<p class="invitation">一場靠眼力、默契與膽量的積分賽。</p>' +
+    '<p class="invitation">先比眼力，再組隊解謎、畫圖猜題。</p>' +
     '<div class="actions">' +
     (rooms.length
       ? '<div class="restore">' +
@@ -263,14 +266,14 @@ function hostRules() {
     pause(game)
     publish()
   }
-  const kind = game?.scoringVersion >= 5 && game.r.kind === 'intro' ? 'intro' : scenes[game?.r.scene]?.chapter ?? game?.r.kind
+  const kind = game?.scoringVersion >= 6 && game.r.scene === 'podium' ? 'end' : game?.scoringVersion >= 5 && game.r.kind === 'intro' ? 'intro' : scenes[game?.r.scene]?.chapter ?? game?.r.kind
   const upcoming = game?.plan.slice(nextIndex(game)).find((r) => r.kind !== 'board')
   const next =
     game?.phase === 'result' && !['rank', 'draft', 'end'].includes(kind)
       ? (scenes[upcoming?.scene]?.chapter ?? upcoming?.kind)
       : null
   showRules(kind === 'board' ? 'board' : next === 'relay' ? 'paint' : (next ?? kind),
-    null, playing, game ? game.scoringVersion || 1 : 5, kind === 'board' ? titles[next] : null)
+    null, playing, game ? game.scoringVersion || 1 : 6, kind === 'board' ? titles[next] : null)
 }
 // The bar keeps one large action. Everything the audience does not need sits in the options menu.
 const primary = (id, zh, { quiet = false, disabled = false } = {}) =>
@@ -293,6 +296,7 @@ function shell(body, { left = '', tools = '', main = '', menu = '', note = '' })
     '<div id="menu" hidden><p>' + note + '</p><p>空白鍵：主要按鈕　P：暫停</p>' + menu +
     button('rules', '玩法') + button('full', '全螢幕') + button('sound', '聲音') +
     button('react', cheersOn ? '玩家表情 開' : '玩家表情 關') + '</div></footer>'
+  showPhotos(app)
   sound.bind((off) => remember('night-muted', off ? '1' : null))
   click('options', () => showMenu(!menuOpen, true))
   click('react', () => {
@@ -433,12 +437,44 @@ function start() {
     players.splice(players.indexOf(p), 1)
     seats.delete(p)
   }
-  game = createNight(players, extra)
+  game = createParty(players, extra)
   game.excluded = excluded
   startAt = performance.now()
   publish()
 }
 let revealUntil = 0
+let auto, lastClue = ''
+function runAuto(now) {
+  if (!auto) return false
+  const elapsed = Math.max(0, now - auto.last)
+  auto.last = now
+  const blocked = auto.held || !connected().length || !!$('dialog[open]') || menuOpen || showInvite ||
+    (game.r.kind === 'rank' && (drop || absent().length > 0))
+  if (blocked) {
+    if (!auto.blocked) sound.stop()
+  } else if (sound.narrate(auto.voice, auto.elapsed)) {
+    auto.elapsed += elapsed
+  }
+  auto.blocked = blocked
+  const label = $('#autoLeft')
+  if (label) {
+    const remaining = Math.ceil((auto.ms - auto.elapsed) / 1000)
+    label.textContent = blocked ? '自動暫停' : remaining <= 0 ? '講解中' :
+      remaining + ' 秒後' + ({ open:'開始', more:'翻頁', reveal:'揭曉', next:'前進', skip:'略過' })[auto.action]
+  }
+  if (auto.elapsed < auto.ms || blocked || sound.speaking(auto.voice,auto.elapsed)) return false
+  if (auto.action === 'skip') {
+    if (retryPaint(game, true)) publish()
+    return true
+  }
+  const button = $('#' + auto.action)
+  if (!button || button.disabled) return false
+  const previous = auto
+  button.click()
+  // A depleted team or other exception may open a confirmation dialog.
+  if (previous === auto) auto.held = true
+  return true
+}
 let page = 0,
   revision = 0,
   startAt = 0,
@@ -476,9 +512,12 @@ function hostView() {
     k = s.kind,
     playing = s.phase === 'play'
   const prior = $('#stage')?.dataset
-  const changed = prior?.seq !== String(s.seq) || prior?.phase !== s.phase || prior?.brief !== String(!!s.brief)
+  const changed = prior?.seq !== String(s.seq) || prior?.phase !== s.phase || prior?.brief !== String(!!s.brief) || prior?.explain !== String(!!s.explain)
   const count = pageCount(s)
-  page = Math.min(page, count - 1)
+  page = changed ? 0 : Math.min(page, count - 1)
+  const timing = timeline(s, game.r, page, count)
+  if (!timing) auto = null
+  else if (auto?.key !== timing.key) auto = { ...timing, elapsed: 0, last: performance.now(), held: false }
   if (s.online === s.present) drop = false
   const n = drop ? s.online : s.present
   let options = ''
@@ -522,8 +561,8 @@ function hostView() {
   let main = ''
   let tools = ''
   if (s.brief)
-    main = k === 'draft' ? primary('open', '開始選秀 →')
-      : ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →') : primary('open', '開放選擇 →')
+    main = s.explain && k !== 'draft' ? primary('open', '讀題 →') : k === 'draft' ? primary('open', '開始選秀 →')
+      : s.scoringVersion >= 6 || ['side', 'cube', 'bible', 'art'].includes(k) ? primary('open', '開始作答 →') : primary('open', '開放選擇 →')
   else if (playing) {
     // While paused, Resume is the one thing the host needs. Closing early stays a quieter choice.
     const zh =
@@ -548,7 +587,7 @@ function hostView() {
   }
   if (s.phase === 'result') {
     const next = game.plan[nextIndex(game)]
-    const label = next?.scene ? scenes[next.scene].title : titles[next?.kind]
+    const label = s.scoringVersion >= 6 && next?.scene === 'podium' ? ['今夜揭榜'] : next?.scene ? scenes[next.scene].title : titles[next?.kind]
     // The two halves of Limited Seats and Flash Memory are one round to the players.
     const same = k === next?.kind || (k === 'port' && next?.kind === 'first') || (k === 'memory' && next?.kind === 'watch')
     main =
@@ -565,6 +604,7 @@ function hostView() {
   const target = trimTarget(game)
   const unit = target?.kind === 'paint' ? '輪' : '題'
   if (target) extras += button('trim', '縮減' + titles[target.kind][0] + ' 1 ' + unit)
+  if (auto) tools += '<span id="autoLeft"></span>' + button('holdAuto', auto.held ? '繼續' : '暫停')
   if (count > 1) tools += button('prev', '‹') + '<span class="page">' + (page + 1) + ' / ' + count + '</span>' + button('more', '›')
   // The next hand replaces the whole stage. Measure the moving name before that happens.
   const animate = changed && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -582,6 +622,12 @@ function hostView() {
     main,
     menu: extras,
     note: '<span id="elapsed"></span>',
+  })
+  click('holdAuto', () => {
+    auto.held = !auto.held
+    auto.last = performance.now()
+    $('#holdAuto').textContent = auto.held ? '繼續' : '暫停'
+    if (auto.held) sound.stop()
   })
   click('join-code', toggleInvite)
   for (const [team, start] of handoff) {
@@ -610,10 +656,11 @@ function hostView() {
     ], { duration: 1450, delay: 300 })
   }
   displayInvite()
-  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief), page })
+  Object.assign($('#stage').dataset, { kind: k, phase: s.phase, seq: s.seq, scene: s.scene ?? '', brief: String(!!s.brief), explain: String(!!s.explain), page })
   // Each team's drawings play back in order when the host turns to them.
-  if (!changed && s.chains && prior?.page !== String(page)) $('#stage').classList.add('enter')
+  if (!changed && (s.chains || s.scoringVersion >= 6) && prior?.page !== String(page)) $('#stage').classList.add('enter')
   if (changed && (!s.paused || s.brief)) $('#stage').classList.add('enter')
+  animateRanks(s, page)
   // A presence update can rebuild the footer during the same reveal.
   if (changed) revealUntil = s.phase === 'result' && !s.void && ['side', 'cube', 'memory', 'port', 'bible', 'art', 'guess', 'mix'].includes(k)
     ? performance.now() + (k === 'guess' && s.chains ? 4300 : s.options ? 2600 : 1500) : 0
@@ -628,7 +675,14 @@ function hostView() {
       forward.removeAttribute('aria-label')
     }, remaining)
   }
-  sound.sync(s)
+  sound.sync(s, page)
+  if (s.hints && !s.paused) {
+    lastClue = s.seq + ':' + s.hints.length
+    if (changed || prior?.hints !== String(s.hints.length) || prior?.paused === 'true')
+      sound.clue(s.hints.at(-1)[0])
+  }
+  $('#stage').dataset.hints = String(s.hints?.length ?? 0)
+  $('#stage').dataset.paused = String(s.paused)
   if ($('#delegate'))
     $('#delegate').onchange = (e) => {
       if (e.target.value === '') return
@@ -676,7 +730,7 @@ function hostView() {
     ask(s.scene ? '確定略過這段演出？' : '確定立即收題？未送出的答案不計分。', closeRound)
   })
   click('void', () => {
-    ask('取消這題並返還能力？', () => {
+    ask(s.scoringVersion >= 6 ? '取消這題並重新換算本關分數？' : '取消這題並返還能力？', () => {
       if (!reveal(game, true)) return ask('必須保留任務所需回合。')
       publish()
     })
@@ -744,6 +798,7 @@ function hostView() {
   function finish() {
     closing = true
     sound.stop()
+    clearPhotos()
     clearTimeout(presenceTimer)
     clearCopy(roomKey)
     for (const c of peers.values()) send(c, { phase: 'finished' })
@@ -755,7 +810,7 @@ function hostView() {
   }
   click('finish', () => ask('確認關閉房間？成績不會保存。', finish))
   if ($('#cinema')) runCinema(s, secondsPlayed)
-  else stageGraphics(s, game.duration - time(game), page)
+  else stageGraphics({ ...s, revealMs: auto?.elapsed }, game.duration - time(game), page)
 }
 function closeRound() {
   if (!seal(game)) return
@@ -764,7 +819,6 @@ function closeRound() {
   if (['intro', 'offer', 'pact'].includes(k)) reveal(game)
   if (k === 'scene') {
     reveal(game)
-    // Timed questions always wait for the host to press Next.
     if (!['solo', 'team'].includes(game.r.scene)) advance(game)
     page = 0
   }
@@ -863,6 +917,7 @@ function accept(c) {
       }
       clearTimeout(timeout)
       const old = peers.get(p)
+      rememberPhoto(p.name, msg.photo)
       peers.set(p, c)
       if (msg.heartbeat === true) unanswered.set(c, 0)
       p.online = true
@@ -959,7 +1014,7 @@ async function host(source) {
   sound = soundDesk(recall('night-muted') === '1', secondsPlayed)
   app.innerHTML = '<h2>準備中</h2>'
   try {
-    await prepare(paintings.map((a) => a[0]))
+    await prepare((source ? [...sceneBank, ...paintings] : sceneBank).map((a) => a[0]))
   } catch (e) {
     return showError('圖片載入失敗')
   }
@@ -1121,8 +1176,8 @@ function frame(inner, entrance = false) {
     inner +
     '</aside>'
   click('rules', () => {
-    const kind = state?.nextChapter ? 'board' : scenes[state?.scene]?.chapter ?? state?.kind
-    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 5, titles[state?.nextChapter])
+    const kind = state?.scoringVersion >= 6 && state.scene === 'podium' ? 'end' : state?.nextChapter ? 'board' : scenes[state?.scene]?.chapter ?? state?.kind
+    showRules(kind, en, false, state?.kind ? state.scoringVersion || 1 : 6, titles[state?.nextChapter])
   })
   click('language', setLang)
 }
@@ -1132,7 +1187,12 @@ function joinForm() {
   if (validLook(Number(recall('night-look') ?? NaN))) look = Number(recall('night-look'))
   frame(
     '<form><div class="pick-look"><i id="face" class="named face"' + face(look) + '></i>' +
-      button('nextAnimal', tr('換動物', 'Animal')) + button('nextColor', tr('換顏色', 'Colour')) + '</div><label>' +
+      button('nextAnimal', tr('換動物', 'Animal')) + button('nextColor', tr('換顏色', 'Colour')) + '</div>' +
+      '<div class="photo-choice"><input hidden id="selfie" data-photo type="file" accept="image/*" capture="user">' +
+      '<input hidden id="album" data-photo type="file" accept="image/*">' +
+      '<button type="button" data-pick="selfie">' + tr('拍照', 'Camera') + '</button>' +
+      '<button type="button" data-pick="album">' + tr('選擇照片', 'Photo library') + '</button></div>' +
+      '<p class="note">' + tr('頭貼會投影給全場看。也可以用動物。', 'Your photo appears on the big screen. Animals work too.') + '</p><label>' +
       tr('房號', 'Room code') +
       '<input name="room" required maxlength="6" value="' +
       code +
@@ -1157,8 +1217,10 @@ function joinForm() {
     true,
   )
   const f = $('form')
+  pickPhoto(f, en, warning)
   f.nick.value = nick
   const turnLook = (animal, colour) => {
+    clearPhotos()
     const n = animals.length
     look = ((look + animal) % n) + n * ((Math.floor(look / n) + colour) % colors.length)
     remember('night-look', String(look))
@@ -1247,6 +1309,7 @@ function connect() {
       else current.destroy()
     }
     const quit = (message) => {
+      clearPhotos()
       finished = true
       stop()
       warning()
@@ -1296,7 +1359,7 @@ function connect() {
           clearTimeout(limit)
           limit = setTimeout(retry, Math.min(15000, until - Date.now()))
         }
-        send(c, { kind: 'hello', name: nick, gender, look, room: code, seat, heartbeat: true })
+        send(c, { kind: 'hello', name: nick, gender, look, photo: portrait()?.src, room: code, seat, heartbeat: true })
       })
       c.on('error', retry)
       c.on('close', retry)
@@ -1362,7 +1425,7 @@ function connect() {
           readyToSend = true
           stayAwake()
         }
-        const changed = s.seq !== state?.seq || s.phase !== state?.phase || !!s.brief !== !!state?.brief
+        const changed = s.seq !== state?.seq || s.phase !== state?.phase || !!s.brief !== !!state?.brief || !!s.explain !== !!state?.explain
         if (changed) {
           if (state && !lobby) $('dialog.rules')?.close()
           pending = null
@@ -1386,7 +1449,7 @@ function connect() {
           !state.done &&
           !s.done &&
           s.used === state.used &&
-          ((s.kind === 'cube' && $('#value')) || (s.kind === 'paint' && !s.image && $('#undo')))
+          (!!$('#guessText') || (s.kind === 'cube' && $('#value')) || (s.kind === 'paint' && !s.image && $('#undo')))
         const spent = !changed && !first && !state.used && s.used && s.kind === 'art'
         state = s
         if (s.paused) clearTimeout(ackTimer)
@@ -1426,7 +1489,7 @@ document.addEventListener('visibilitychange', () => {
 async function saveReport(s) {
   const f = s.final, canvas = document.createElement('canvas')
   drawReport(canvas, {
-    look: s.mine.look, name: s.mine.name, rank: f.rank, total: s.players.length, score: s.mine.score, en,
+    photo: portrait(), look: s.mine.look, name: s.mine.name, rank: f.rank, total: s.players.length, score: s.mine.score, en,
     team: s.teams.length > 1 ? teamName(s.mine.team) : '',
     title: award(f.chapters)[+en],
     rows: f.chapters.map(([k, n, max]) => [titles[{ port: 'first', guess: 'paint' }[k] ?? k][+en], n, max]),
@@ -1484,7 +1547,7 @@ function drawMobile() {
         ' ' +
         tr('人已加入', 'joined') +
         '</div><p class="hold" data-icon="wait">' +
-        tr('先自己答，再組隊解謎，最後押分。留在這頁等開場！', 'Play solo, team up, then wager points. Stay here for the start!') +
+        tr('個人戰後組隊，最後一起玩你畫我猜。留在這頁等開場！', 'Play solo, then team up for a drawing relay. Stay here for the start!') +
         '</p>' + (canCheer ? cheerBar : '') + '</form>',
       true,
     )
@@ -1517,6 +1580,7 @@ function drawMobile() {
       esc(feedback) +
       '</p>' + (canCheer && !s.paused && !pending && !answering(content) ? cheerBar : '') + '</form>',
   )
+  showPhotos(app, s.mine?.name)
   bindCheers()
   const form = $('form')
   const fresh = was?.seq !== String(s.seq) || was?.phase !== s.phase || was?.brief !== String(!!s.brief)
@@ -1572,6 +1636,14 @@ function drawMobile() {
       update()
     }
   update()
+  const guess = $('#guessText')
+  if (guess) {
+    guess.oninput = () => {
+      draft.guess = guess.value
+      $('#submit').disabled = !guess.value.trim()
+    }
+    guess.oninput()
+  }
   if ($('#value')) $('#value').oninput = (e) => (draft.number = e.target.value)
   for (const b of document.querySelectorAll('[data-step]'))
     b.onclick = () => {
@@ -1579,9 +1651,9 @@ function drawMobile() {
       $('#value').value = draft.number = String(n)
     }
   if ($('canvas')) {
-    if (s.image) picture($('canvas'), s.image, false)
+    if (s.image) picture($('canvas'), s.image, false, s.scoringVersion >= 6)
     else {
-      picture($('canvas'), draft.lines, true)
+      picture($('canvas'), draft.lines, true, s.scoringVersion >= 6, draft)
       $('#submit').disabled = !draft.lines.length
     }
   }
@@ -1590,7 +1662,7 @@ function drawMobile() {
     if (!$('#submit') || $('#submit').disabled) return
     transmit(
       'submit',
-      s.kind === 'paint'
+      guess ? guess.value.trim() : s.kind === 'paint'
         ? draft.lines
         : s.kind === 'cube'
           ? Number($('#value').value)
@@ -1628,6 +1700,7 @@ function tick() {
     }
   }
   if (game) {
+    if (runAuto(now)) return
     if (game.phase === 'play' && game.paused === null && time(game) <= 0) {
       closeRound()
       return
@@ -1652,8 +1725,17 @@ function tick() {
     // The sample pile keeps turning while the host explains.
     if (game.brief && game.r.kind === 'cube') stageGraphics({ kind: 'cube', brief: true, phase: 'play' }, now)
     if (game.paused !== null) return
+    if (game.scoringVersion >= 6 && game.phase === 'play' && game.r.kind === 'bible' &&
+        lastClue !== game.seq + ':' + (stageOf(ms) + 1)) return publish()
+    if (auto && game.r.kind === 'cube' && game.phase === 'result' && !game.void) {
+      const level = Math.floor((auto.elapsed - 1200) / 1000)
+      if (level >= 0 && level < Math.max(...game.r.heights) && auto.level !== level) {
+        auto.level = level
+        sound.glass(460 + 95 * level)
+      }
+    }
     sound.tick(left)
-    if (!game.r.scene && ['intro', 'cube', 'art'].includes(game.r.kind)) stageGraphics(screen(game), ms, page)
+    if (!game.r.scene && ['intro', 'cube', 'art'].includes(game.r.kind)) stageGraphics({ ...screen(game), revealMs: auto?.elapsed }, ms, page)
     if (game.r.kind === 'art' && game.phase === 'play' && Math.floor(ms / 2000) !== mediaLevel) {
       mediaLevel = Math.floor(ms / 2000)
       for (const [p, c] of peers)
@@ -1677,6 +1759,9 @@ function tick() {
     if (state.kind === 'art' && !(state.scoringVersion >= 3))
       remaining = state.pts ? state.answerLeft - ms : left - 5000
     else if (state.kind === 'art' && $('#submit')) $('#submit').textContent = (state.artGains ? tr('送出 · 答對可得 ', 'Submit · Worth ') : tr('送出 ', 'Submit ')) + pts
+    if (state.worth && state.kind === 'art' && $('#player .prize b') && state.artGains) {
+      $('#player .prize b').textContent = state.artGains[tier]
+    }
     if (state.kind === 'art' && elapsed >= 14000) {
       const focus = $('[data-use=focus]')
       if (focus) focus.disabled = true
@@ -1697,6 +1782,11 @@ function tick() {
     }
     const timer = $('dialog.rules time')
     if (timer) timer.textContent = Math.max(0, Math.ceil(remaining / 1000)) + tr(' 秒', 's')
+    if (state.scoringVersion >= 6 && state.kind === 'paint' && remaining > 0 && remaining < 1500 &&
+        !pending && !draft.autoSent && draft.lines.length && $('#undo') && !$('#submit').disabled) {
+      draft.autoSent = true
+      transmit('submit', draft.lines)
+    }
     if (remaining <= 0 && $('#submit')) $('#submit').disabled = true
     if ($('#player time')) {
       $('#player time').classList.toggle('urgent', remaining <= 5000)
@@ -1718,7 +1808,7 @@ document.addEventListener('keydown', (e) => {
   )
     return
   if (e.key === 'Escape' && showInvite) toggleInvite()
-  if (e.key.toLowerCase() === 'p') $('#pause')?.click()
+  if (e.key.toLowerCase() === 'p') ($('#holdAuto') || $('#pause'))?.click()
   if (e.key === ' ') {
     e.preventDefault()
     ;($('#next') || $('#reveal') || $('#open') || $('#close'))?.click()

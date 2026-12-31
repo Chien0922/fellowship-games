@@ -1,13 +1,14 @@
 import { chromium, webkit } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { create, createNight, openChoices, screen, advance, submit, eligible, seal, reveal } from '../src/engine.js'
+import { create, createParty, createNight, openChoices, screen, advance, submit, eligible, seal, reveal } from '../src/engine.js'
 import { hans } from '../src/hans.js'
 import { drawHans } from '../src/deck.js'
 import { mobile, board, pageCount, mark } from '../src/views.js'
 const browser = process.env.WEBKIT ? await webkit.launch({ executablePath: process.env.WEBKIT }) : await chromium.launch({ channel: process.env.CHANNEL || 'chrome' })
 const p = await browser.newPage({ reducedMotion: 'reduce' })
-const start = process.argv.includes('--short') ? createNight : create
+const party = process.argv.includes('--party')
+const start = party ? createParty : process.argv.includes('--short') ? createNight : create
 const g = start(
   Array.from({ length: 40 }, (_, i) => ({
     online: true,
@@ -34,7 +35,8 @@ function collect() {
 while (true) {
   collect()
   if (g.phase === 'end') break
-  if (openChoices(g)) collect()
+  while (openChoices(g)) collect()
+  if (party && g.r.kind === 'bible') { g.deadline -= 14100; collect() }
   if (g.phase === 'play') {
     if (g.r.kind === 'paint' && g.r.leg) g.deadline -= 10000
     for (const p of g.players.filter((p) => eligible(g, p))) {
@@ -50,11 +52,12 @@ while (true) {
           offer: t?.offer?.[0],
           paint: [
             [
+              ...(party ? [[2,9]] : []),
               [1, 2],
               [3, 4],
             ],
           ],
-          guess: 0,
+          guess: party ? t?.word?.[0] : 0,
           stake: 0,
         }[r.kind] ?? r.key
       assert(submit(g, p.id, { type: 'submit', value, seq: g.seq, uid: 'test' + g.seq }))

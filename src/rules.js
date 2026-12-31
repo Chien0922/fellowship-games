@@ -1,3 +1,4 @@
+import { chapters as partyChapters } from './party.js'
 // The projector shows Chinese. A phone uses its selected language.
 const fullChapters = [
   [
@@ -320,7 +321,7 @@ const shortChapters = ['intro', 'pact', 'cube', 'side', 'first', 'rank', 'bible'
 })
 
 export function showRules(kind, lang, paused, version = 5, nextTitle) {
-  const chapters = version >= 5 ? [...shortChapters] : [...fullChapters]
+  const chapters = version >= 6 ? [...partyChapters] : version >= 5 ? [...shortChapters] : [...fullChapters]
   if (kind === 'board' && nextTitle) chapters.unshift([
     ['board'], ['目前個人排名', 'Current standings'],
     ['按個人累計分數排名，同分並列。這一頁不用作答。', 'Ranked by total solo points. Ties share a rank. No action needed.'],

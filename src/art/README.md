@@ -1,4 +1,8 @@
-# 名畫影像來源
+# 聖經經典場景
+
+新房使用本專案以 ImageGen 原創的十幅動畫風格插圖。遊戲檔為 JPEG，原畫直接轉檔。中英文名稱、出處、故事說明及檔名對照見 `src/party.js` 的 `sceneBank`。不以檔名提供答案。
+
+## 舊房保留的名畫影像來源
 
 The Metropolitan Museum of Art [Open Access](https://www.metmuseum.org/policies/image-resources)，下列館藏的 Collection API 回傳 isPublicDomain=true。採用原始 primaryImageSmall JPEG（CC0）。館藏編號即檔名。中英題名、作者與經文對照見 ../deck.js。
 

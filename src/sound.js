@@ -1,3 +1,4 @@
+import clips from './audio/zh.json' with { type: 'json' }
 import { cubeMaskAt } from './engine.js'
 import { lengths, turns } from './story.js'
 
@@ -24,6 +25,19 @@ export function soundDesk(muted, elapsed) {
     lastPick = -Infinity
   const buffers = new Map()
   const active = new Set()
+  const pending = new Map()
+  let spoken = false, localSpeech
+  function cancelLocal() {
+    if (localSpeech) {
+      localSpeech.onend = localSpeech.onerror = null
+      window.speechSynthesis.cancel()
+      localSpeech = undefined
+    }
+  }
+  function request(name) {
+    if (!pending.has(name)) pending.set(name, load(name))
+    return pending.get(name)
+  }
   function label() {
     const b = document.querySelector('#sound')
     if (!b) return
@@ -58,8 +72,9 @@ export function soundDesk(muted, elapsed) {
     if (muted || (failed && !ctx)) return
     try {
       if (!ctx) {
-        ctx = new AudioContext()
-        for (const name of [...Object.keys(lengths), 'cues']) load(name)
+        ctx = new AudioContext({ sampleRate: 24000 })
+        request('cues')
+        for (const [bank] of Object.values(clips)) request('zh' + bank)
         ctx.onstatechange = () => {
           if (ctx.state === 'running') start()
           else stop()
@@ -73,6 +88,8 @@ export function soundDesk(muted, elapsed) {
   function stop() {
     for (const source of active) source.stop()
     active.clear()
+    spoken = false
+    cancelLocal()
     track = null
   }
   function play(name, offset, length, gain, delay = 0) {
@@ -88,7 +105,45 @@ export function soundDesk(muted, elapsed) {
     active.add(source)
     return source
   }
+  // Use audio time within a slide for resume and for the second line of a cube reveal.
+  function speak(clip, offset = 0, delay = 0) {
+    if (!clip || muted || !ctx || ctx.state !== 'running') return
+    const [bank, start, duration] = clip
+    if (play('zh' + bank, start + offset, duration - offset, 1, delay)) spoken = true
+  }
+  function narrate(lines, ms) {
+    if (muted || !ctx) return true
+    if (!failed && lines.some(({clip}) => !buffers.has('zh' + clip[0]))) return false
+    const text = lines[0]?.localText
+    if (!spoken && text && window.speechSynthesis) {
+      const voices = speechSynthesis.getVoices().filter(v => v.localService && /^zh[-_]/i.test(v.lang))
+      const voice = voices.find(v => /TW/i.test(v.lang)) ?? voices[0]
+      if (voice) {
+        const u = localSpeech = new SpeechSynthesisUtterance(text)
+        u.voice = voice
+        u.lang = voice.lang
+        u.rate = 1.08
+        u.onend = () => { localSpeech = undefined }
+        u.onerror = e => { localSpeech = undefined; warn(e) }
+        spoken = true
+        speechSynthesis.speak(u)
+      }
+    }
+    if (!spoken) for (const {clip, delay} of lines) {
+      const offset = ms / 1000 - delay
+      if (offset < clip[2]) speak(clip, Math.max(0, offset), Math.max(0, -offset))
+    }
+    return true
+  }
+  function speaking(lines, elapsedMs) {
+    if (localSpeech && elapsedMs > 5000 + (lines[0]?.localText?.length ?? 0) * 500) {
+      cancelLocal()
+      warn(new Error('Narration timeout'))
+    }
+    return !!localSpeech
+  }
   function start() {
+    if (state?.scoringVersion >= 6) return
     if (!track && state?.scene && !state.paused && state.phase === 'play') {
       const offset = Math.max(0, elapsed())
       track = play(state.scene, offset, lengths[state.scene], 10 ** ((sceneDb[state.scene] ?? 0) / 20))
@@ -150,10 +205,16 @@ export function soundDesk(muted, elapsed) {
   function joined() {
     glass(620)
   }
-  function sync(s) {
-    // Opening a briefing for choices is its own moment, so the card cue plays then.
-    const key = s.seq + ':' + s.phase + (s.brief ? ':brief' : '')
-    if (moment !== key || s.paused) stop()
+  function sync(s, page = 0) {
+    const key = [s.seq, s.phase, s.explain, s.brief, page].join(':')
+    if (moment !== key || (s.paused && !s.brief)) stop()
+    if (s.scene && !(s.scoringVersion >= 6)) request(s.scene)
+    if (s.scoringVersion >= 6 && moment !== key) {
+      if (s.phase === 'sealed') cue('lock')
+      if (s.brief) glass(675, 0, .36)
+      if (s.scene && s.phase === 'play') cue('medal')
+      if (['board','rank','end'].includes(s.kind)) glass(740, 1.45, .7)
+    }
     if (moment && moment !== key && !s.paused) {
       const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
       if (s.kind === 'intro' && s.phase === 'result' && s.scoringVersion >= 5) cue('card')
@@ -183,11 +244,22 @@ export function soundDesk(muted, elapsed) {
     state = s
     start()
   }
+  function clue(text) {
+    glass(860, 0, .42)
+    speak(clips[text], 0, .45)
+  }
   function tick(left) {
     if (state?.phase !== 'play' || state.paused) return
     if (state.scene) {
       const t = elapsed()
-      if (state.scene === 'intro') {
+      if (state.scene === 'intro' && state.scoringVersion >= 6) {
+        const sec = Math.ceil(left / 1000)
+        if ([9,6,3,2,1].includes(sec) && lastSecond !== sec) {
+          lastSecond = sec
+          if (sec > 3) glass(700)
+          else cue(sec === 1 ? 'lock' : 'tick')
+        }
+      } else if (state.scene === 'intro') {
         const beat = turns.findIndex(at => t >= at && t < at + .3)
         if (beat >= 0 && lastSecond !== beat) {
           lastSecond = beat
@@ -233,5 +305,5 @@ export function soundDesk(muted, elapsed) {
     }
   }
   unlock()
-  return { bind, sync, tick, picked, ability, sent, joined, stop, unlock }
+  return { bind, sync, tick, narrate, speaking, clue, glass, picked, ability, sent, joined, stop, unlock }
 }

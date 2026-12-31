@@ -59,7 +59,7 @@ export function decodeRoom(raw, clock = () => performance.now()) {
       throw Error('Invalid round')
     data.r ??= data.plan[data.pos]
     // Keep the elapsed position on the new soundtrack when resuming a pre-cut prologue.
-    if (data.r.scene === 'intro' && data.r.seconds !== lengths.intro) {
+    if (!(data.scoringVersion >= 6) && data.r.scene === 'intro' && data.r.seconds !== lengths.intro) {
       const elapsed = data.duration - left
       data.plan[data.pos].seconds = data.r.seconds = lengths.intro
       data.duration = lengths.intro * 1000
@@ -83,7 +83,7 @@ export function decodeRoom(raw, clock = () => performance.now()) {
     // Earlier releases refunded the cards but kept the effects on the voided round.
     if (data.void) data.used.clear()
     // Guess scoring compares the bilingual option by reference.
-    for (const t of data.teams) if (t.word) t.word = t.options.find((pair) => pair[0] === t.word[0])
+    for (const t of data.teams) if (t.word && t.options) t.word = t.options.find((pair) => pair[0] === t.word[0])
     const game = convertDrawings(data, expand)
     Object.assign(game, { players: room.players, clock, deadline: clock() + left })
     if (game.phase === 'play') game.paused = left

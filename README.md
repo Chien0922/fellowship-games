@@ -2,9 +2,11 @@
 
 [現場主持速查](HOST.md) · [投影與手機操作對照](CONTROLS.md) · [玩法與雙端規格](GAME.md) · [驗收紀錄](STATUS.md) · [投影與手機樣機](prototypes/v2/index.html) · [操作規範](AGENTS.md)
 
-電腦投影，手機選繁中或英文，前半個人競賽，後半由隊長選隊員。**個人榜確認分隊前都可加入。** 最終名單 8–40 人進行選秀，2–7 人同隊試玩。預留約 65 分鐘，依現場討論調整。這個分支可直接建置連線版。公開站使用的版本另見 [STATUS](STATUS.md)。
+電腦投影，手機選繁中或英文，前半個人競賽，後半由隊長選隊員。**個人榜確認分隊前都可加入。** 最終名單 8–40 人進行選秀，2–7 人同隊試玩。按一次開始即可自動帶完六關。需要討論或換座時按 P 暫停。這個分支可直接建置連線版。公開站使用的版本另見 [STATUS](STATUS.md)。
 
-## A 版「極光觀星台」與 B 版本機比較
+## 既有原型比較工具
+
+舊版雙機比較工具會占用本機 8789 埠，與下方的本機中繼擇一執行。
 
 **Mac 主持，iPhone 作答。** 使用下段的兩個工作樹，USB 連接一支已配對、啟用開發者模式且解鎖的 iPhone。雙擊 [iPhone 試玩](prototypes/compare/iPhone試玩.command) 選版本。保留終端機視窗，Safari 會自動開啟玩家頁。切換上方兩個席位，用不同暱稱加入，Mac 端按開始。換版本先關閉主持視窗再重開。連線只走已配對裝置的 USB 開發通道，不用掃 QR。iPhone 拔線或重新鎖定後若通道變更請重新開房。
 
@@ -29,23 +31,18 @@ npm start
 
 同機測試開 [主持頁](http://127.0.0.1:4173/)，按「主持開房」。點大廳房號會另開玩家頁，用兩個獨立分頁加入。**127.0.0.1 只能供本機測試，手機掃這個 QR 會連到手機自己。**
 
-1. 投影顯示房號及 QR。手機可掃碼或輸入六碼，選語言、暱稱、分隊性別。要更正性別，開局前在原分頁重整，保留暱稱再加入。主持人想玩也用手機加入。請保持主持電腦喚醒。
-2. **有人晚到時**，按投影底列的六碼房號展開 QR，再按一次收起，倒數照走。只要還沒完成「確認分隊」且未滿 40 人，都可加入。個人賽從下一個完整回合開始，不補分。席位從下一輪初選開始。個人榜才進房也能參加分隊。
-3. 投影看故事、題面與人數。空白鍵收題、揭曉或前進，P 暫停與繼續，也可按畫面下方按鈕。收題前要留意已收人數和在線人數。個人題的應收人數包含原本有資格但暫時離線的人，途中加入的人從下一個完整回合才算。改選只計本輪已初選者。已封存的一般題可以在揭曉前取消，會返還該題用掉的卡並重算比重。
-4. 個人榜先核對「待回座」的暱稱。排除離線前會顯示剩餘人數與隊數，排除後無法回原座。系統依最終名單重算可選隊數與男女分配。「確認分隊」成功後，只接受原玩家回座。
-5. 隊長優先從個人賽至少兩關交卷的玩家中選出。答錯也算，作廢題不算，同一關只算一次。人數不足先補一關，再補零關。各組低分優先，同分抽籤。隊長每手 8 秒，逾時從合法人選補位。團隊輪流作答，投影下方可換代表。抽卡題答對後由隊長選一張。其餘隊隨機獲得一張。每隊僅一張卡，猜名畫時由當題代表使用。
-6. 最後每人自行決定投入積分。已收到的投入即使斷線仍有效，未收到按 0%。用左右翻頁鈕看榜與回放，手機看個人明細。結束房間前自行截圖。多人同時斷線，先按 P 暫停。手機留在原分頁等待自動回座。投影在線人數恢復後再按 P 繼續。不要分享仍在使用的房號。
+1. 投影開房。手機使用 QR 或輸入六碼，填暱稱與分隊性別。可用動物，或拍照、選照片後裁切頭貼。照片會顯示在大螢幕，縮圖經同房通道送給主持端，不寫入房間備份。
+2. 主持人按「開始遊戲」。每關首次有說明，讀題完才開放送件。到時自動收題、講解、換題。按 P 可停留，空白鍵可提早執行中央動作。
+3. 個人榜鎖定前可再展開 QR 加人。晚到玩家從下一個完整回合開始，席位從下一輪初選開始。分隊前確認人數與隊數，有離線玩家時須先處理。確認後只接受原玩家回座。
+4. 團隊分數同額加給每個人。最終同分並列。請在關房前用手機下載自己的戰報。操作和時間見 [現場主持速查](HOST.md)。
 
 主機在瀏覽器記憶體判定與計分。Cloudflare Worker 為每房分配獨立的 Durable Object，經加密 WebSocket 轉送訊息。中繼可處理傳輸中的資料，只持久保存主持驗證摘要，不寫入名單、題目、作答或成績。預設只在主持分頁使用 sessionStorage 暫存本場。題庫隨前端公開，適合團契聚會。請用暱稱並避免在畫裡透露個資。
 
 ## 現場帶法
 
-開場用「玩法」的第一頁講勝負。先說每人可得 300 分，分隊後每人再加上所屬隊伍的得分，最多 300 分。等到個人榜再講選秀，抽卡題出現才講能力，最後公布暫定榜再解釋投入比例。完整規則見 [GAME.md](GAME.md)。
+前半各自玩透視方塊、選邊站、席位爭奪，後半組隊玩聖經線索猜謎、聖經經典場景和你畫我猜。每關 100 分，題值開場洗牌，全場相同。規則與計分見 [GAME.md](GAME.md)。
 
-- **投影演出**由主持電腦播放 25 秒開場、四段過場與 25 秒頒獎，含中文旁白、中文字幕和配樂。手機只顯示提示。右下「選項」可切換聲音。按 P 暫停或繼續，片頭結束可重播。見[帶場口播稿](HOST.md#演出口播)。
-- **主持人**的底列中央只有一顆大按鈕，推進時按它或空白鍵。其他功能收在右下「選項」。可在上一關結算時打開「玩法」預告下一關，投影只顯示中文，英文只出現在選了英文的手機上。遊戲中開啟會暫停，關閉後要另外按「繼續」。可用下拉選單切換 13 頁說明。
-- **玩家**可在自己手機看目前關卡的說明，保留草選，倒數照走。先確認誰的手機能送出，再一起討論。抽卡題有標記，答對的隊由隊長三選一，沒答對的隊隨機拿一張。「加倍」要在上一題揭曉後宣告。投影底部出現「隊可宣告加倍」時，主持人先問一聲再按下一步。
-- **調整時間**在關卡開始前從「選項」按「縮減…1 題」並確認。保留抽卡、分散線索及私人題。縮題不改變關卡上限。已經開始的關卡只能在收題後、揭曉前取消有爭議的題目。
+大螢幕由主持電腦播放音效及中文語音，選項可靜音。私人題包只選裝置上的中文語音，缺少時播放通用提示，請自行補讀。投影為中文，手機可切換中英文。玩家在手機看玩法時，計時照走。
 
 ## 斷線或誤按重新整理
 
@@ -93,7 +90,12 @@ relay/worker.js           Cloudflare WebSocket 入口與房間身分核對
 wrangler.jsonc            獨立 Worker 的綁定與部署設定
 src/engine.js、draft.js    房間判定、分隊、計分、個人資料篩選
 questions.json、src/content.js   原稿與資料入口
-src/hans.js、deck.js、art/  雙語題庫、抽題、名畫與來源
+src/hans.js、deck.js、art/  雙語題庫、抽題、場景插圖與舊房來源
+src/party.js              六關規則、配分、三段提示、名詞與場景
+src/conductor.js          讀題、揭曉與自動翻頁時間
+src/photos.js             選圖、裁切、記憶體頭貼
+src/commentary.js         內建中文語音台詞與解說
+voice-build.mjs           用 macOS 語音及 ffmpeg 重建語音檔和索引
 src/rules.js              投影和手機的分關玩法說明
 src/looks.js、report.js    頭像、表情與手機端戰報圖片
 src/story.js、cinema.js、stage-art.js  雙語字幕、頒獎順序與投影動畫
@@ -102,7 +104,7 @@ src/views.js、graphics.js  投影與手機畫面、方塊、繪圖、馬賽克
 src/index.html、style.css  網站入口與響應式排版
 prototypes/v2/            主圖、共用舞台樣式與 17 幕離線樣機
 prototypes/night.html     舊星盤稿
-tests/                    規則與瀏覽器流程，show.mjs 驗證字幕、聲音、略過和回座
+tests/                    規則與瀏覽器驗收，party-night.mjs 跑新房整場
 build.js                  建置 dist 並附授權資料
 .claude/settings.json     Claude Code 開始工作階段時核對作者
 .github/claude-author.js   只為已核對的帳號及目前工作樹設定作者
@@ -113,51 +115,24 @@ src/game.js、island.svg    前版檔案，沿用洗牌與畫筆驗證
 
 ## 重跑瀏覽器測試
 
-保持本機 Worker 和 npm start 執行，另開終端機。30 人為同機多個隔離瀏覽器。連線測試預設使用本地的真實 WebSocket。指定 `--local-signal` 時改用同一份路由程式模擬異常。resilience.mjs 一律使用本機模擬。測試輸出在 output/。
+一般建置直接使用已附的語音檔。內建題目或台詞變更後，在安裝 Meijia 中文語音與 ffmpeg 的 Mac 執行 `node voice-build.mjs`，再執行 `npm test` 與 `npm run build`。題目與音檔不同步會使測試失敗。照片和私人題包不參與建置。
 
-正式服務只允許 GitHub Pages 的來源。Worker 有改動時先驗證與部署 Worker，再發布相容的前端。正式服務不提供網頁，開房網址維持不變。部署前確認 Wrangler 的 Cloudflare 帳號、服務名稱與免費額度，不啟用付費。
-
-~~~sh
-node tests/worker.mjs
-node tests/layout.mjs --short
-node tests/layout.mjs
-node tests/rules.mjs http://127.0.0.1:4173/
-node --test tests/late-entry.test.js
-node tests/late-entry.mjs http://127.0.0.1:4173/ --local-signal
-# 聚會前另測離頁、遺失關閉通知與無回應。WEBKIT 指向 Playwright 的 WebKit 執行檔。
-WEBKIT="$(node -p "require('playwright').webkit.executablePath()")" node tests/late-entry.mjs http://127.0.0.1:4173/ --local-signal --defer-close
-WEBKIT="$(node -p "require('playwright').webkit.executablePath()")" node tests/late-entry.mjs http://127.0.0.1:4173/ --local-signal --defer-close --no-pagehide
-WEBKIT="$(node -p "require('playwright').webkit.executablePath()")" node tests/late-entry.mjs http://127.0.0.1:4173/ --local-signal --silent
-WEBKIT="$(node -p "require('playwright').webkit.executablePath()")" node tests/late-entry.mjs http://127.0.0.1:4173/ --local-signal --freeze
-node tests/party.mjs http://127.0.0.1:4173/
-node tests/live.mjs 2 http://127.0.0.1:4173/
-node tests/live.mjs 30 http://127.0.0.1:4173/
-node tests/live.mjs 30 http://127.0.0.1:4173/ heavy
-CHANNEL=chrome node --test tests/preview.mjs
-node tests/party.mjs http://127.0.0.1:4173/ --local-signal
-node tests/live.mjs 2 http://127.0.0.1:4173/ normal --local-signal --recover
-node tests/live.mjs 2 http://127.0.0.1:4173/ normal --local-signal --recover --backup
-node tests/live.mjs 8 http://127.0.0.1:4173/ normal --local-signal --recover --backup
-BASE_URL=http://127.0.0.1:4173/ node --test tests/resilience.mjs
-BASE_URL=http://127.0.0.1:4173/ node --test tests/show.mjs
-node tests/live.mjs 8 http://127.0.0.1:4173/ heavy --local-signal --play-scenes
-node tests/live.mjs 30 http://127.0.0.1:4173/ heavy --recover
-node tests/live.mjs 30 http://127.0.0.1:4173/ heavy --local-signal --recover
-~~~
-
-若本機三十人重整時靜態檔出現 `ERR_CONNECTION_RESET`，可用下列方式提高本機 HTTP 等候佇列。於專案根目錄先執行 `npm run build`，依序測兩場，結束時按 Ctrl+C。只監聽本機，不使用公網配對。
+以下使用本機靜態服務與 Playwright Chromium。40 個隔離的分頁會同時載入字型，先把本機服務的等候佇列調大。
 
 ~~~sh
-# 終端機一
-python3 -c 'import http.server as h, functools; h.ThreadingHTTPServer.request_queue_size=128; h.ThreadingHTTPServer(("127.0.0.1",4216),functools.partial(h.SimpleHTTPRequestHandler,directory="dist")).serve_forever()'
-
-# 終端機二
-node tests/live.mjs 30 http://127.0.0.1:4216/ heavy --local-signal --recover --backup
-node tests/live.mjs 30 http://127.0.0.1:4216/ normal --local-signal --recover --backup
+npm run build
+python3 -c 'import http.server as h, functools; h.ThreadingHTTPServer.request_queue_size=128; h.ThreadingHTTPServer(("127.0.0.1",4248),functools.partial(h.SimpleHTTPRequestHandler,directory="dist")).serve_forever()'
 ~~~
 
-加上 `--play-scenes` 會等六段演出自然結束，檢查主持音軌、手機靜音、冠軍和結尾。預設略過演出，另驗略過後的場景。八人場搭配 `--local-signal --recover` 且未加 `--play-scenes` 時，在頒獎亮出第一筆名次後重整主持頁，對照重整前、復原後及略過後的結算。
+在另一個終端機執行下列指令。整場測試加速主持端時間，手機看圖和自動交畫保留實際計時。`--real` 另跑兩席開場到第二題，所有倒數用正常速度。預設以同一份本機路由模擬連線，若已啟動本機 Worker，可加 `--worker` 走實際 WebSocket。
 
-加上 `--backup` 會在大廳啟用本機備份並核對結束清除。加上 `--recover` 會讓所有玩家同時加入，在選邊站與經文解碼重整主持頁，核對已收答案、草稿、重連與排名。搭配 `--local-signal` 時會刻意中斷主持人和每五名玩家第一輪的配對。
+~~~sh
+export CHANNEL=chromium BASE_URL=http://127.0.0.1:4248/
+node tests/layout.mjs --party
+node tests/rules.mjs "$BASE_URL"
+node tests/party-night.mjs 2 --real
+node tests/party-night.mjs 8
+node tests/party-night.mjs 40
+~~~
 
-離線樣機直接開 `prototypes/v2/index.html`。樣機可跳幕，不開真實房間。原版另見 [v0.1.1 的操作說明](https://github.com/Chien0922/fellowship-games/blob/v0.1.1/README.md)。
+舊房的畫面與記分保存在 `tests/layout.mjs --short`、`tests/layout.mjs` 和單元測試。舊版的 `tests/live.mjs`、`tests/show.mjs` 依賴舊賽程及過場，供對照原版本使用。

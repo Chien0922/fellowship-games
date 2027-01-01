@@ -2269,3 +2269,19 @@ body { background:#020e15 }
   #player form:is([data-kind=first],[data-kind=port],[data-kind=art]) .choices-live:not(.offers,.numpad) .option { min-height: 44px; padding-block: 2px }
   #player form:has(.choices-live) .hud .chapter-count { display: none }
 }
+
+/* The host can see readiness and team coverage without pausing the show. */
+footer .media-stack { display: grid; gap: 3px; min-width: 0; font-size: clamp(12px, 1vw, 16px); font-variant-numeric: tabular-nums; }
+footer .media-stack small { font-size: inherit; color: var(--blue); line-height: 1.3; }
+footer .media-stack #mediaStatus { color: var(--signal); }
+footer #liveTeams span { display: inline-block; white-space: nowrap; }
+footer #liveTeams .short { color: #ffac8a; }
+footer #preload { max-width: 25em; }
+footer .main:has(#hostPick), footer .main:has(#shorten) { display: flex; align-items: center; gap: 8px; }
+footer #subPick { max-width: 13em; }
+footer #retryMedia[hidden] { display: none; }
+@media (max-width: 1140px) {
+  #app footer .main:has(#shorten) .primary { min-width: 130px; }
+  #app footer .main:has(#shorten) button { padding-inline: 6px; }
+  footer .media-stack { font-size: 12px; }
+}

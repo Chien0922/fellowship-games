@@ -9,6 +9,7 @@ export const scorePages = n => Math.ceil(n / 10)
 // The projector alone runs the show. Only published stage changes travel to phones.
 export function timeline(s, round, page, count) {
   if (!(s.scoringVersion >= 6) || s.phase === 'end' || (s.phase === 'play' && !s.brief)) return
+  if (s.scoringVersion >= 12 && s.phase === 'retry') return
   const mode = s.explain ? 'explain' : s.brief ? 'read' : s.phase
   const key = [s.seq, mode, page, s.example].join(':')
   const action = s.brief ? 'open' : s.phase === 'sealed' ? 'reveal' : s.phase === 'retry' ? 'skip'
@@ -35,7 +36,11 @@ export function timeline(s, round, page, count) {
     if (s.kind === 'rank') ms = action === 'next' ? 15000 : 6000
     if (s.kind === 'teams') ms = Math.max(ms, s.scoringVersion >= 7 && s.teams.length > 1 ? 75000 : 15000)
     if (s.kind === 'guess') ms = Math.max(ms, 7000)
-    if (s.kind === 'cube' && !s.void) add(cubeTotal(round.key), 1.6 + Math.max(...round.heights))
+    if (s.kind === 'cube' && !s.void) {
+      const layers = Math.max(...round.heights)
+      add(cubeTotal(round.key), 1.6 + layers)
+      if (s.scoringVersion >= 12) ms = Math.max(ms, 4200 + (layers - 1) * 1000)
+    }
   }
   return { key, action, ms, voice }
 }
@@ -66,7 +71,7 @@ export function presentationSeconds(g, future, players, teams, page, briefed) {
     }
     seen.add(kind)
     if (readAloud.includes(kind) && (!now || g.brief)) add('read')
-    if (now && g.phase === 'retry') add('retry')
+    if (now && g.phase === 'retry' && !(g.scoringVersion >= 12)) add('retry')
     if (['draft','paint','first'].includes(kind)) continue
     if (r.seconds && kind !== 'intro' && (!now || g.phase !== 'result')) add('sealed')
     const count = kind === 'guess' ? teams.length : ['rank','board'].includes(kind) ? scorePages(players) : 1

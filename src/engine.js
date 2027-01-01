@@ -5,7 +5,7 @@ import { presentationSeconds, readAloud } from './conductor.js'
 import { lengths, winners } from './story.js'
 import { shuffle, validDrawing } from './game.js'
 import { roundDeck, paintings, words, cards, refs } from './deck.js'
-import { assign, captains, turn, sizes } from './draft.js'
+import { assign, balanceOnline, captains, turn, sizes } from './draft.js'
 import { lookOf } from './looks.js'
 const random = (a) => a[Math.floor(Math.random() * a.length)]
 const sum = (a) => a.reduce((a, b) => a + b, 0)
@@ -62,15 +62,15 @@ export function addLatePlayer(g, p) {
   return null
 }
 // Saved rooms resume the plan and relay timing in their snapshot.
-export function createParty(players, extra = [], clock = () => performance.now()) {
-  return create(players, extra, clock, 11)
+export function createParty(players, extra = [], clock = () => performance.now(), bank) {
+  return create(players, extra, clock, 12, bank)
 }
 
 export function createNight(players, extra = [], clock = () => performance.now()) {
   return create(players, extra, clock, 5)
 }
 
-export function create(players, extra = [], clock = () => performance.now(), scoringVersion = 4) {
+export function create(players, extra = [], clock = () => performance.now(), scoringVersion = 4, bank) {
   if (players.length < 2 || players.length > 40) throw Error('2–40 players')
   const plan = []
   function add(kind, seconds, props = {}) {
@@ -134,9 +134,9 @@ export function create(players, extra = [], clock = () => performance.now(), sco
   if (!party) show('draft')
   add('rank', 0)
   if (party) {
-    for (const q of shuffle(puzzles()).slice(0, extended ? 8 : 4)) add('bible', warmup ? 40 : revised ? 45 : extended ? 30 : 25, q)
+    for (const q of bank?.puzzles ?? shuffle(puzzles()).slice(0, extended ? 8 : 4)) add('bible', warmup ? 40 : revised ? 45 : extended ? 30 : 25, q)
     add('board', 0)
-    for (const q of shuffle(stills()).slice(0, extended ? 10 : 4)) add('art', warmup ? 30 : revised ? 35 : extended ? 25 : 20, q)
+    for (const q of bank?.stills ?? shuffle(stills()).slice(0, extended ? 10 : 4)) add('art', warmup ? 30 : revised ? 35 : extended ? 25 : 20, q)
     add('board', 0)
     if (extended) {
       for (const kind of ['cube', 'side', 'port', 'bible', 'art']) {
@@ -211,15 +211,20 @@ function relayLine(t, ids, count) {
 const relayCount = n => 24 / Math.max(2, Math.min(n, 4))
 function paintPlan(g, batch, skipShort) {
   const sizes = g.teams.map((t) => online(g, t).length)
-  const count = Math.min(4, ...sizes.filter((n) => !skipShort || n >= 2))
+  if (!skipShort && sizes.some(n => n < 2)) return []
+  const count = g.scoringVersion >= 12 ? Math.min(4, Math.max(2, ...sizes))
+    : Math.min(4, ...sizes.filter((n) => !skipShort || n >= 2))
   if (count < 2) return []
   for (const t of g.teams) {
     const ids = online(g, t)
     t.skipped = ids.length < 2
     const offset = batch % Math.max(1, ids.length)
-    t.line = t.skipped ? [] : g.scoringVersion >= 7
-      ? ids.slice(offset).concat(ids.slice(0, offset)).slice(0, count)
-      : relayLine(t, ids, count)
+    const rotated = ids.slice(offset).concat(ids.slice(0, offset))
+    if (g.scoringVersion >= 12) {
+      t.appearances ??= {}
+      const chosen = [...rotated].sort((a, b) => (t.appearances[a] ?? 0) - (t.appearances[b] ?? 0)).slice(0, count)
+      t.line = t.skipped ? [] : rotated.filter(id => chosen.includes(id))
+    } else t.line = t.skipped ? [] : g.scoringVersion >= 7 ? rotated.slice(0, count) : relayLine(t, ids, count)
     if (batch === 0) t.firstRelaySenders = []
     t.substitutes = new Map()
     t.images = []
@@ -246,6 +251,8 @@ function relayRounds(g, batch, count, batches = turns(g)) {
   const plan = [{ kind: 'paint', seconds: draw || (extended ? 60 : 45), leg: 0, batch }]
   for (let i = 1; i < count - 1; i++) plan.push({ kind: 'paint', seconds: draw ? draw + 6 : extended ? 56 : 41, leg: i, batch })
   plan.push({ kind: 'guess', seconds: draw ? 60 : extended ? 40 : g.scoringVersion >= 6 ? 30 : 20, leg: count - 1, batch })
+  if (g.scoringVersion >= 12)
+    for (const leg of plan) leg.seconds = leg.kind === 'guess' ? 30 : leg.leg ? 51 : 55
   if (extended && batch % 2 === 1 && batch + 1 < batches) plan.push({ kind: 'board', seconds: 0, midway: true })
   return plan
 }
@@ -329,6 +336,7 @@ function begin(g, r) {
   }
   if (g.brief) g.paused = g.duration
   g.answers = new Map()
+  if (g.scoringVersion >= 12) g.viewUntil = new Map()
   g.used = new Map()
   g.misses = new Map()
   g.locks = new Map()
@@ -393,7 +401,7 @@ export function remainingSeconds(g, k, drop = false, page = 0) {
     const counts = g.teams.length && g.r.kind !== 'draft' ? g.teams.map((t) => online(g, t).length) : [n]
     const available = counts.filter((count) => count >= 2)
     if (available.length) {
-      const count = Math.min(4, ...available)
+      const count = g.scoringVersion >= 12 ? Math.min(4, Math.max(...available)) : Math.min(4, ...available)
       const batches = g.scoringVersion === 7 && !g.teams.length ? relayCount(n) : turns(g)
       const pending = range(batches - relays[0].batch).flatMap(i => relayRounds(g, relays[0].batch + i, count, batches))
       future.splice(future.indexOf(relays[0]), relays.length, ...pending)
@@ -425,7 +433,8 @@ export function advance(g, k, drop = false, skipShort = false) {
       begin(g, { kind: 'draft', seconds: pickSeconds, pick, lastTeam, consecutive: picksAgain(g, pick) })
       return true
     }
-    begin(g, { kind: 'teams', seconds: 0 })
+    const moved = g.scoringVersion >= 12 ? balanceOnline(g) : undefined
+    begin(g, { kind: 'teams', seconds: 0, moved })
     return true
   }
   const from = g.pos
@@ -441,6 +450,9 @@ export function advance(g, k, drop = false, skipShort = false) {
     g.plan.splice(g.pos, 1, ...plan)
   }
   if (g.r?.kind === 'guess') for (const t of g.teams) t.images = []
+  // A shortened route may leave no team drawing the final leg.
+  if (g.scoringVersion >= 12)
+    while (g.plan[g.pos].kind === 'paint' && !g.teams.some(t => due(g, t, g.plan[g.pos]))) g.pos++
   // If every team sat out, record one zero without waiting through empty legs.
   if (['paint', 'guess'].includes(g.plan[g.pos].kind) && g.teams.every((t) => t.skipped)) {
     while (g.plan[g.pos].kind === 'paint') g.pos++
@@ -521,9 +533,70 @@ export function pause(g) {
   }
   return true
 }
+function draftTurn(g) {
+  const { ids, index } = g.r.pick
+  const picker = online(g, g.teams[index])[0]
+  const available = ids.filter(id => g.players[id].online)
+  return { picker, available, host: picker === undefined || !available.length }
+}
+export function hostDraft(g, id) {
+  if (!(g.scoringVersion >= 12) || g.r.kind !== 'draft' || g.phase !== 'play' || g.brief || g.answers.size) return false
+  const { host, available } = draftTurn(g)
+  if (!host || !(available.length ? available : g.r.pick.ids).includes(id)) return false
+  g.answers.set(-1, id)
+  if (g.paused !== null) pause(g)
+  return true
+}
+function due(g, t, r = g.r) {
+  return !t.skipped && (!(g.scoringVersion >= 12) || r.kind === 'guess' || r.leg < t.line.length - 1)
+}
+export function relayComplete(g) {
+  if (!(g.scoringVersion >= 12) || g.phase !== 'play' || g.brief || !['paint','guess'].includes(g.r.kind)) return false
+  const teams = g.teams.filter(t => due(g, t))
+  return teams.length > 0 && teams.every(t => g.answers.has(t.id))
+}
+// Once every submission is locked, display a fresh three seconds even if
+// the last image arrived via auto-submit just before the original deadline.
+export function startHandoff(g) {
+  if (g.paused !== null || g.handoffSeq === g.seq || !relayComplete(g)) return false
+  const now = g.clock()
+  g.handoffSeq = g.seq
+  g.duration = elapsed(g) + 3000
+  g.deadline = now + 3000
+  return true
+}
+function relayLeg(g, t) {
+  return g.r.kind === 'guess' ? t.line.length - 1 : g.r.leg
+}
+function replacement(g, t) {
+  if (!due(g, t)) return
+  const leg = relayLeg(g, t)
+  if (g.answers.has(t.id)) return t.artists[leg]
+  const planned = t.line[leg]
+  if (g.players[planned].online) return planned
+  const available = online(g, t).sort((a, b) => (t.appearances[a] ?? 0) - (t.appearances[b] ?? 0))
+  const reserve = available.find(i => !t.line.includes(i) &&
+    (!t.substitutes.has(i) || (g.r.kind === 'paint' && t.substitutes.get(i) === leg)))
+  if (reserve !== undefined) return reserve
+  if (g.r.kind === 'guess') {
+    // A redrawer saw a picture, never the answer. Even a disconnected
+    // artist who only viewed the word must not receive the guessing form.
+    return available.find(i => t.substitutes.get(i) !== 0)
+  }
+  // Keep the final guesser free and shorten just this team's path.
+  return t.line.slice(leg + 1, -1).find(i => g.players[i].online)
+}
+function takeLeg(g, t, id) {
+  const leg = relayLeg(g, t)
+  if (t.line[leg] === id) return
+  const later = t.line.indexOf(id, leg + 1)
+  if (later !== -1) t.line.splice(later, 1)
+  t.line[leg] = id
+}
 function rep(g, t) {
   if (g.r.kind === 'offer') return leader(g, t)
   if (['paint', 'guess'].includes(g.r.kind)) {
+    if (g.scoringVersion >= 12) return replacement(g, t)
     if (t.skipped) return undefined
     const id = t.line[g.r.leg]
     if (g.players[id].online) return id
@@ -543,7 +616,11 @@ export function eligible(g, p) {
   if (!p?.online || p.left || g.phase !== 'play' || waiting(g, p)) return false
   const r = g.r
   if (['watch', 'intro', 'scene'].includes(r.kind)) return false
-  if (r.kind === 'draft') return p.id === leader(g, g.teams[r.pick.index])
+  if (r.kind === 'draft') {
+    if (!(g.scoringVersion >= 12)) return p.id === leader(g, g.teams[r.pick.index])
+    const { host, picker } = draftTurn(g)
+    return !host && p.id === picker && !g.answers.size
+  }
   if (r.kind === 'port') return g.initial.has(p.id)
   if (group(g)) {
     const t = g.teams[p.team]
@@ -622,11 +699,11 @@ function valid(g, p, v) {
     case 'port':
       return between(v, 5)
     case 'draft':
-      return r.pick.ids.includes(v)
+      return r.pick.ids.includes(v) && (!(g.scoringVersion >= 12) || g.players[v].online)
     case 'offer':
       return t.offer.includes(v)
     case 'paint':
-      return (!r.leg || elapsed(g) >= (g.used.get(t.id) === 'replay' ? 9000 : 6000)) && drawingOK(g, v)
+      return (!r.leg || elapsed(g) >= (g.viewUntil?.get(p.id) ?? (g.used.get(t.id) === 'replay' ? 9000 : 6000))) && drawingOK(g, v)
     case 'guess':
       if (g.scoringVersion >= 6) return typeof v === 'string' && v.length <= 48 && v.trim().length > 0 && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(v)
       return between(v, 4)
@@ -720,7 +797,13 @@ function applyCommand(g, p, msg) {
       if (['bible', 'mix', 'art'].includes(r.kind)) t.sender = p.id
       if (r.batch === 0 && (r.kind === 'paint' || r.kind === 'guess')) t.firstRelaySenders?.push(p.id)
       if (r.kind === 'paint') t.substitutes.set(p.id, r.leg)
-      if (['paint', 'guess'].includes(r.kind)) (t.artists ??= [])[r.leg] = p.id
+      if (['paint', 'guess'].includes(r.kind)) {
+        if (g.scoringVersion >= 12) {
+          takeLeg(g, t, p.id)
+          t.appearances[p.id] = (t.appearances[p.id] ?? 0) + 1
+          t.artists[relayLeg(g, t)] = p.id
+        } else (t.artists ??= [])[r.leg] = p.id
+      }
     }
   } else return 'INVALID'
   return null
@@ -790,6 +873,20 @@ function chapter(g, k, i, extra = 0) {
   // Doubled questions can overshoot either end. A chapter never leaves 0 to its cap.
   return Math.min(cap[k], Math.max(0, score))
 }
+// A later void changes the denominator. Replay each prefix with the final
+// chapter weights so that rounding and rescaling agree with the final board.
+export function roundPoints(g) {
+  const replay = { ...g, history: [] }
+  const last = new Map()
+  return g.history.map(h => {
+    replay.history.push(h)
+    const before = last.get(h.kind)
+    const actors = teamKinds.includes(h.kind) ? g.teams : g.players
+    const current = actors.map((_, i) => chapter(replay, h.kind, i))
+    last.set(h.kind, current)
+    return current.map((score, i) => roundScore(score - (before?.[i] ?? 0)))
+  })
+}
 function refreshScores(g) {
   const totals = (i, team) => roundScore(sum(Object.keys(cap).filter((k) => teamKinds.includes(k) === team).map((k) => chapter(g, k, i))))
   for (const t of g.teams) t.score = totals(t.id, true)
@@ -806,23 +903,40 @@ export function seal(g) {
       if (sender !== undefined) t.queue.push(...t.queue.splice(t.queue.indexOf(sender), 1))
     }
   if (g.r.kind === 'port') for (const [id, v] of g.initial) if (!g.answers.has(id)) g.answers.set(id, v)
-  if (g.r.kind === 'paint' && g.teams.some((t) => !t.skipped && !g.answers.has(t.id))) {
+  if (g.scoringVersion >= 12 && g.r.kind === 'draft' && !g.answers.size && draftTurn(g).host) {
+    g.paused = g.duration
+    return true
+  }
+  if ((g.r.kind === 'paint' && missing(g).length) ||
+      (g.scoringVersion >= 12 && g.r.kind === 'guess' && missing(g).some(t => rep(g, t) === undefined))) {
     g.phase = 'retry'
     return true
   }
   g.phase = 'sealed'
   return true
 }
+const missing = g => g.teams.filter(t => due(g, t) && !g.answers.has(t.id))
+function canShorten(g) {
+  return g.scoringVersion >= 12 && g.phase === 'retry' && g.r.kind === 'paint' &&
+    g.r.leg > 0 && missing(g).every(t => t.images.length)
+}
+export function shortenPaint(g) {
+  if (!canShorten(g)) return false
+  for (const t of missing(g)) t.line.splice(g.r.leg, t.line.length - 1 - g.r.leg)
+  g.phase = 'sealed'
+  return reveal(g) && advance(g)
+}
 export function retryPaint(g, skipMissing = false) {
   if (g.phase !== 'retry') return false
   const sent = g.answers
   for (const [id, key] of g.used) if (!sent.has(id)) g.teams[id].cards.push(key)
   if (skipMissing) {
-    for (const t of g.teams) if (!sent.has(t.id)) t.skipped = true
+    for (const t of missing(g)) t.skipped = true
     g.phase = 'sealed'
-    return reveal(g) && advance(g)
+    return reveal(g) && (g.r.kind === 'guess' || advance(g))
   }
   begin(g, g.r)
+  if (g.scoringVersion >= 12) g.explain = false
   g.answers = sent
   return true
 }
@@ -861,10 +975,20 @@ export function reveal(g, voided = false) {
   if (kind === 'first') g.initial = new Map(g.answers)
   if (kind === 'draft') {
     const pick = r.pick
-    assign(g, g.answers.get(leader(g, g.teams[pick.index])) ?? random(pick.ids), pick.index)
+    const chosen = g.scoringVersion >= 12
+      ? g.answers.values().next().value ?? random(draftTurn(g).available)
+      : g.answers.get(leader(g, g.teams[pick.index])) ?? random(pick.ids)
+    assign(g, chosen, pick.index)
     g.turn++
   }
-  if (kind === 'paint') for (const t of g.teams) if (!t.skipped) t.images.push(g.answers.get(t.id))
+  if (kind === 'paint') for (const t of g.teams) if (due(g, t)) t.images.push(g.answers.get(t.id))
+  if (kind === 'guess' && g.scoringVersion >= 12) {
+    // An online guesser who ran out of time still played this turn.
+    for (const t of missing(g)) {
+      const id = rep(g, t)
+      if (id !== undefined) t.appearances[id] = (t.appearances[id] ?? 0) + 1
+    }
+  }
   if (['bible', 'mix', 'art'].includes(kind)) {
     const drawing = g.plan[g.pos + 1]
     for (const t of g.teams) {
@@ -1007,20 +1131,37 @@ export function screen(g, id = null, saveReserve) {
     if (host && !result)
       out.lineup = g.teams
         .filter((t) => !t.skipped)
-        .map((t) => ({
-          id: t.id, leg: r.leg, done: g.answers.has(t.id),
-          line: t.line.map((i, leg) => who(leg === r.leg && g.phase === 'play' ? (rep(g, t) ?? i) : (t.artists?.[leg] ?? i))),
-        }))
-    if (t && !t.skipped) out.role = { leg: t.line.indexOf(id), last: t.line.length - 1 }
+        .map((t) => {
+          const leg = due(g, t) ? relayLeg(g, t) : -1
+          const actor = g.phase === 'play' ? rep(g, t) : undefined
+          const line = t.line.slice()
+          if (g.scoringVersion >= 12 && actor !== undefined) takeLeg(g, { line }, actor)
+          return {
+            id: t.id, leg, done: g.answers.has(t.id),
+            line: line.map((i, j) => who(j === leg ? actor ?? t.artists?.[j] ?? i : t.artists?.[j] ?? i)),
+            ...(g.scoringVersion >= 12 ? {
+              stored: leg < 0,
+              offline: leg >= 0 && !g.answers.has(t.id) && actor === undefined,
+              bench: t.ids.filter(i => !line.includes(i)).map(who),
+            } : {}),
+          }
+        })
+    if (t && !t.skipped) {
+      out.role = { leg: t.line.indexOf(id), last: t.line.length - 1 }
+      if (!due(g, t)) out.stored = true
+      else if (out.can && g.scoringVersion >= 12) out.role.leg = relayLeg(g, t)
+    }
   }
   if (host) {
-    if (g.phase === 'retry')
-      out.missing = g.teams.filter((t) => !t.skipped && !g.answers.has(t.id)).map((t) => t.id)
+    if (g.phase === 'retry') {
+      out.missing = missing(g).map(t => t.id)
+      out.canShorten = canShorten(g)
+    }
     out.total =
       k === 'draft'
         ? 1
         : group(g)
-          ? g.teams.filter((t) => (relay ? !t.skipped : k !== 'offer' || t.canDraw)).length
+          ? g.teams.filter((t) => (relay ? due(g, t) : k !== 'offer' || t.canDraw)).length
           : k === 'port'
             ? g.initial.size
             : g.phase === 'play' && !['watch', 'intro', 'scene'].includes(k)
@@ -1030,7 +1171,7 @@ export function screen(g, id = null, saveReserve) {
     if (g.phase === 'play' && out.total && k !== 'draft' && r.puzzle?.theme !== 'join')
       out.crew = group(g)
         ? g.teams
-            .filter((t) => (relay ? !t.skipped : k !== 'offer' || t.canDraw))
+            .filter((t) => (relay ? due(g, t) : k !== 'offer' || t.canDraw))
             .map((t) => ({ ...sender(g, t), done: g.answers.has(t.id) }))
         : members(g)
             .filter((q) => (k === 'port' ? g.initial.has(q.id) : !waiting(g, q)))
@@ -1094,7 +1235,15 @@ export function screen(g, id = null, saveReserve) {
         ...(k === 'reveal' || k === 'end' ? { base: q.base, delta: q.delta, bonus: q.bonus } : {}),
       }))
       .sort((a, b) => a.rank - b.rank)
-    out.teams = g.teams.map((s) => ({ id: s.id, score: s.score, ids: s.ids.slice() }))
+    out.teams = g.teams.map((s) => ({
+      id: s.id, score: s.score, ids: s.ids.slice(),
+      ...(g.scoringVersion >= 12 ? { online: online(g, s).length } : {}),
+    }))
+    if (k === 'teams' && g.scoringVersion >= 12) {
+      out.moved = r.moved
+      const sizes = out.teams.map(t => t.online)
+      out.uneven = Math.max(...sizes) - Math.min(...sizes) > 1
+    }
   }
   if (k === 'mission' && p)
     out.targets = members(g)
@@ -1121,11 +1270,17 @@ export function screen(g, id = null, saveReserve) {
     const total = out.players.length - g.teams.length
     out.round = (total - r.pick.free.length + 1) + '/' + total
     if (r.lastTeam === out.team) out.justJoined = g.teams[out.team].ids.at(-1)
+    if (g.scoringVersion >= 12 && host && g.phase === 'play' && !g.brief) {
+      const { host: hostPick, available, picker } = draftTurn(g)
+      out.hostPick = hostPick
+      if (hostPick) out.hostCandidates = available.length ? available : r.pick.ids.slice()
+      else if (picker !== g.teams[out.team].ids[0]) out.deputy = g.players[picker].name
+    }
     if (out.can && !g.brief) {
       // Only the acting captain needs the quota reason, never a roster of genders.
       const blocked = r.pick.free.find(id => !r.pick.ids.includes(id))
       if (blocked !== undefined) out.blockedGender = g.players[blocked].gender
-      out.legal = r.pick.ids.slice()
+      out.legal = g.scoringVersion >= 12 ? draftTurn(g).available : r.pick.ids.slice()
       out.free = r.pick.free.slice()
     }
   }
@@ -1185,13 +1340,22 @@ export function screen(g, id = null, saveReserve) {
     out.leg = r.leg
     if (out.can && !out.done && g.phase === 'play' && !out.paused) {
       // A reserve who sees a drawing prompt must not become the guesser after a crash.
-      if (!t.substitutes.has(id)) {
+      if (g.scoringVersion >= 12) {
+        const takeover = t.line[r.leg] !== id
+        if (takeover) takeLeg(g, t, id)
+        if (r.leg && !g.viewUntil.has(id)) g.viewUntil.set(id, 6000 + (takeover ? elapsed(g) : 0))
+        if (!t.substitutes.has(id)) {
+          t.substitutes.set(id, r.leg)
+          saveReserve?.()
+        }
+        out.role = { leg: r.leg, last: t.line.length - 1 }
+      } else if (!t.substitutes.has(id)) {
         t.substitutes.set(id, r.leg)
         if (!t.line.includes(id)) saveReserve?.()
       }
       if (!r.leg) out.prompt = t.word.slice(0, 2)
       else {
-        out.viewUntil = out.used === 'replay' ? 9000 : 6000
+        out.viewUntil = g.viewUntil?.get(id) ?? (out.used === 'replay' ? 9000 : 6000)
         if (elapsed(g) < out.viewUntil) out.image = t.images.at(-1)
       }
     }

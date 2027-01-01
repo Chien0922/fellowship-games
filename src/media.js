@@ -45,6 +45,15 @@ export function downloads(limit, changed) {
     failed(name) {
       return name ? jobs.get(name)?.state === 'failed' : [...jobs.values()].some(j => j.state === 'failed')
     },
+    pending() {
+      return [...jobs.values()].filter(j => j.state !== 'ready').map(j => j.name)
+    },
+    complete() {
+      return [...jobs.values()].every(j => j.state === 'ready')
+    },
+    failureCount() {
+      return [...jobs.values()].filter(j => j.state === 'failed').length
+    },
     progress() {
       return [...jobs.values()].filter(j => j.state === 'ready').length + '/' + jobs.size
     },

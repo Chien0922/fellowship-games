@@ -16,12 +16,13 @@ const tab = async () => {
 }
 try {
   const host = await tab()
-  let release, images = 0, audio = 0, blocked = true
+  let delayed, release, images = 0, audio = 0, blocked = true
   const gate = new Promise(resolve=>{ release = resolve })
   await host.route('**/art/s*.jpg*', async route=>{
+    delayed ??= route.request().url()
     images++
     await gate
-    if (blocked && route.request().url().includes('s03.jpg')) return route.fulfill({status:503})
+    if (blocked && route.request().url() === delayed) return route.fulfill({status:503})
     return route.continue()
   })
   await host.route('**/audio/cues.mp3*', route=>++audio === 1 ? route.abort() : route.continue())
@@ -46,6 +47,7 @@ try {
   await host.waitForSelector('#retryMedia:visible',{timeout:18000})
   assert.equal(audio,2)
   assert.equal(images,12)
+  assert.match(await host.innerText('#preload'),/場景圖片/)
   assert.match(await host.locator('#mediaStatus').innerText(),/圖片 9\/10/)
   blocked = false
   await host.click('#retryMedia')

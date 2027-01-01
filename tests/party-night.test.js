@@ -165,13 +165,16 @@ test('完整八人場，內建讀題與解說都有語音，總分最高 600，�
   assert.equal(timeline(screen(g),g.r,0,1),undefined)
 })
 
-test('2–40 人每種合法隊數皆排在 70–90 分鐘，六關配分完整，同場名詞不重複',()=>{
+test('2–40 人依棒次估時，22 人五隊約 71 分鐘，六關配分完整，同場名詞不重複',()=>{
   for (let n=2;n<=40;n++) {
     const g=room(n)
     for(const k of sizes(n)) {
       const minutes=remainingSeconds(g,k)/60
       const instantPicks=minutes-(k===1 ? 0 : 8*(n-k)/60)
-      assert.ok(instantPicks>=70 && minutes<=90, n+' 人 '+k+' 隊 '+minutes)
+      if (n===22 && k===5) assert.ok(minutes>=68 && minutes<=74, minutes)
+      const legs=Math.min(4,n)
+      const drawing=(55+(legs-2)*51+30)*6/60
+      assert.ok(instantPicks-drawing>=40 && minutes-drawing<=62, n+' 人 '+k+' 隊 '+minutes)
     }
     for(const [kind,count] of Object.entries({cube:6,side:10,first:3,port:3,bible:8,art:10,relay:6})) {
       const rows=g.plan.filter(r=>r.kind===kind)
@@ -313,7 +316,7 @@ test('彩色畫作、畫家順序與名詞在主持頁重整後仍保留，答�
   assert.equal(screen(g).chains[p.team].points,g.r.worth)
 })
 
-test('缺圖可略過，保留已送出的隊伍。全數缺圖時可繼續',()=>{
+test('缺圖停等主持人確認略過，保留已送出的隊伍。全數缺圖時可繼續',()=>{
   for(const partial of [true,false]) {
     const g=room()
     go(g,'paint')
@@ -321,7 +324,7 @@ test('缺圖可略過，保留已送出的隊伍。全數缺圖時可繼續',()=
     const p=seats(g)[0]
     if (partial) assert.equal(submit(g,p,strokes),null)
     assert.ok(seal(g))
-    assert.equal(timeline(screen(g),g.r,0,1).action,'skip')
+    assert.equal(timeline(screen(g),g.r,0,1),undefined)
     assert.ok(retryPaint(g,true))
     if (partial) assert.deepEqual(g.teams[p.team].images,[strokes])
     else {
@@ -350,7 +353,7 @@ test('內建題庫、線索、圖檔、數量與分頁計時全部覆蓋',()=>{
   }
   for (const bank of new Set(Object.values(clips).map(v=>v[0])))
     assert.ok(readFileSync('src/audio/zh'+bank+'.mp3').length>10000)
-  assert.equal(sceneBank.length,10)
+  assert.equal(sceneBank.length,20)
   for(const [id] of sceneBank) assert.equal(readFileSync('src/art/'+id+'.jpg').readUInt16BE(),0xffd8)
   const g=room(40)
   go(g,'board')
@@ -374,7 +377,7 @@ test('本機私人題包以裝置朗讀，缺少中文語音時保留通用預�
 test('新房各區一到四席，E 不限。公布人數後可換一次，按最後人數結算',()=>{
   for (const n of [2,8,40]) {
     const g=room(n)
-    assert.equal(g.scoringVersion,11)
+    assert.equal(g.scoringVersion,12)
     assert.ok(g.plan.filter(r=>r.kind==='side').every(r=>r.options.length===2 && r.options[r.key]))
     go(g,'first')
     start(g)
@@ -629,30 +632,23 @@ test('線索與場景的時間上限和名次一起生效，收題前不洩漏�
   }
 })
 
-test('當棒的人斷線且無人遞補，隊友手機提示請他重連，不顯示空白名字', () => {
-  const g = createParty(Array.from({ length: 4 }, (_, i) => ({ name: 'P' + i, gender: i % 2 ? 'm' : 'f', online: true })), [], () => 0)
-  while (g.r.kind !== 'paint' || g.brief) {
-    if (g.brief) assert(openChoices(g))
-    else {
-      if (g.phase === 'play') seal(g)
-      if (g.phase === 'sealed') reveal(g)
-      assert(advance(g, 1))
-    }
-  }
-  const [team] = g.teams
-  const waiting = team.line[1]
-  assert.match(mobile(screen(g, waiting), false, {}), /還沒輪到你/)
-  g.players[team.line[0]].online = false
-  g.players[waiting].online = true
-  // The first artist has gone and every teammate already has a leg of their own.
-  const done = team.line[0]
-  for (const lang of [false, true])
-    for (const id of team.line.filter((i) => i !== done))
-      assert.doesNotMatch(mobile(screen(g, id), lang, {}), /undefined/)
-  while (g.r.leg === 0) { g.players[done].online = true; receive(g, done, { type: 'submit', uid: 'a', seq: g.seq, value: [[[2, 9], [1, 2], [3, 4]]] }); seal(g); reveal(g); advance(g, 1); openChoices(g) }
-  g.players[waiting].online = false
-  assert.match(mobile(screen(g, done), false, {}), /這一棒的隊友斷線了/)
-  assert.match(mobile(screen(g, done), true, {}), /offline/)
+test('舊房四人隊沒有候補時仍提醒重連，原計時與缺圖流程不變', () => {
+  const g=room(4,(players,extra,clock)=>create(players,extra,clock,11))
+  go(g,'paint')
+  start(g)
+  assert.deepEqual(g.plan.slice(g.pos,g.pos+4).map(r=>r.seconds),[80,86,86,60])
+  const [team]=g.teams
+  const [done,waiting]=team.line
+  assert.match(mobile(screen(g,waiting),false,{}),/還沒輪到你/)
+  assert.equal(submit(g,g.players[done],strokes),null)
+  close(g)
+  assert.ok(advance(g))
+  start(g)
+  g.players[waiting].online=false
+  assert.match(mobile(screen(g,done),false,{}),/這一棒的隊友斷線了/)
+  assert.match(mobile(screen(g,done),true,{}),/offline/)
+  assert.ok(seal(g))
+  assert.equal(timeline(screen(g),g.r,0,1).action,'skip')
 })
 
 test('二選一的新房在投影、手機與下一關提示都用同一個關卡名稱', () => {

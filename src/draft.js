@@ -71,3 +71,55 @@ export function turn(g) {
   }
   throw Error('選秀無可行組合')
 }
+
+// Once, before announcing the final roster. Keep captains and absent players
+// in their seats. Of all balanced rosters, move the fewest other players.
+export function balanceOnline(g) {
+  const k = g.teams.length
+  const pool = g.players.filter(p => !p.left)
+  const men = pool.filter(p => p.gender === 'm').length
+  const total = pool.length
+  const online = pool.filter(p => p.online).length
+  const allowed = n => [...new Set([Math.floor(n / k), Math.ceil(n / k)])]
+  const counts = g.teams.map(t => t.ids.filter(id => g.players[id].online).length)
+  if (Math.max(...counts) - Math.min(...counts) <= 1) return 0
+
+  // The state only needs the total seats and male seats allocated so far.
+  let plans = new Map([[0, { n: 0, m: 0, moves: 0, rows: [] }]])
+  const movable = (id, i) => i > 0 && g.players[id].online
+  for (const t of g.teams) {
+    const next = new Map()
+    const absent = t.ids.length - counts[t.id]
+    for (const m of allowed(men)) for (const f of allowed(total - men)) {
+      if (!allowed(total).includes(m + f) || !allowed(online).includes(m + f - absent)) continue
+      const keep = { m, f }
+      const remove = []
+      for (const id of t.ids.filter((id, i) => !movable(id, i))) keep[g.players[id].gender]--
+      if (keep.m < 0 || keep.f < 0) continue
+      for (const id of t.ids.filter(movable)) {
+        const gender = g.players[id].gender
+        if (keep[gender]) keep[gender]--
+        else remove.push(id)
+      }
+      for (const prev of plans.values()) {
+        const n = prev.n + m + f, boys = prev.m + m
+        const key = n * (total + 1) + boys
+        const moves = prev.moves + remove.length
+        if (!next.has(key) || next.get(key).moves > moves)
+          next.set(key, { n, m: boys, moves, rows: [...prev.rows, { t, remove, keep }] })
+      }
+    }
+    plans = next
+  }
+  const best = plans.get(total * (total + 1) + men)
+  if (!best) return null
+  const open = { m: [], f: [] }
+  for (const { t, remove } of best.rows) {
+    t.ids = t.ids.filter(id => !remove.includes(id))
+    for (const id of remove) open[g.players[id].gender].push(id)
+  }
+  for (const { t, keep } of best.rows)
+    for (const gender of ['m', 'f'])
+      for (let i = 0; i < keep[gender]; i++) assign(g, open[gender].pop(), t.id)
+  return best.moves
+}

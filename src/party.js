@@ -42,11 +42,50 @@ export const previousChapters = chapters.map(row => {
 export const chapterFor = (kind, version = 8) =>
   (version >= 8 ? chapters : previousChapters).find(([kinds]) => kinds.includes(kind))
 export const nouns = [
-  ['方舟|ark|挪亞方舟|諾亞方舟|noah’s ark|noahs ark','彩虹|rainbow','綿羊|sheep|羊','獅子|lion','葡萄|grapes|grape','駱駝|camel','橄欖樹|olive tree','鴿子|dove|鴿|pigeon','魚網|fishing net|漁網|net','王冠|crown|皇冠','石版|tablets|石板|stone tablets','號角|horn|角號|trumpet'],
-  ['雨傘|umbrella|傘','長頸鹿|giraffe','珍珠奶茶|bubble tea|珍奶|波霸奶茶|boba|milk tea','冰淇淋|ice cream|冰激凌|霜淇淋','紅綠燈|traffic light|交通號誌|traffic lights','腳踏車|bicycle|單車|自行車|bike','直升機|helicopter|直昇機','西瓜|watermelon','消防車|fire engine|fire truck','向日葵|sunflower|太陽花','摩天輪|Ferris wheel','電風扇|fan|風扇|electric fan'],
-  ['太陽眼鏡|sunglasses|墨鏡','鬧鐘|alarm clock','望遠鏡|telescope|binoculars','手電筒|flashlight|torch','背包|backpack|書包|後背包','牙刷|toothbrush','安全帽|helmet','剪刀|scissors','鑰匙|key','吉他|guitar','手錶|watch|腕錶','相機|camera|照相機'],
-  ['章魚|octopus','蝸牛|snail','蝴蝶|butterfly','袋鼠|kangaroo','大象|elephant|象','企鵝|penguin','烏龜|turtle|tortoise|海龜','螃蟹|crab','恐龍|dinosaur','蜜蜂|bee','兔子|rabbit|兔|bunny','鯨魚|whale|鯨'],
-  ['漢堡|hamburger|burger|漢堡包','甜甜圈|donut|doughnut','鳳梨|pineapple|菠蘿','玉米|corn|玉米棒','披薩|pizza|比薩','蛋糕|cake|生日蛋糕','草莓|strawberry','香蕉|banana','蘑菇|mushroom|香菇','蘋果|apple','胡蘿蔔|carrot|紅蘿蔔','荷包蛋|fried egg|煎蛋'],
+  [
+    '方舟|ark|挪亞方舟|諾亞方舟|挪亞的方舟|諾亞的方舟|noah’s ark', '彩虹|rainbow|虹',
+    '綿羊|sheep|綿羊羔|小綿羊', '獅子|lion|獅|雄獅|母獅|lions|lioness',
+    '葡萄|grapes|grape|一串葡萄|bunch of grapes', '駱駝|camel|單峰駱駝|雙峰駱駝|camels',
+    '橄欖樹|olive tree|olive trees', '鴿子|dove|鴿|白鴿|pigeon|doves|pigeons',
+    '魚網|fishing net|漁網|捕魚網|fishnet|fishing nets', '王冠|crown|皇冠|金冠|crowns',
+    '石版|stone tablets|石板|十誡石版|十誡石板|stone tablet', '號角|horn|角號|號筒|羊角號|shofar|trumpet',
+  ],
+  [
+    '雨傘|umbrella|傘|折疊傘|折傘|umbrellas', '長頸鹿|giraffe|giraffes',
+    '珍珠奶茶|bubble tea|珍奶|波霸奶茶|粉圓奶茶|珍珠鮮奶茶|boba|boba tea|bubble milk tea|boba milk tea|pearl milk tea',
+    '冰淇淋|ice cream|冰激凌|冰激淋|甜筒冰淇淋|ice cream cone',
+    '紅綠燈|traffic light|交通號誌燈|交通燈|紅黃綠燈|traffic lights|stoplight',
+    '腳踏車|bicycle|單車|自行車|鐵馬|bike|bicycles|bikes', '直升機|helicopter|直昇機|直升飛機|helicopters|chopper',
+    '西瓜|watermelon|大西瓜|watermelons', '消防車|fire engine|救火車|滅火車|fire truck|fire engines|fire trucks',
+    '向日葵|sunflower|太陽花|向陽花|sunflowers', '摩天輪|Ferris wheel|大摩天輪|觀覽車|Ferris wheels',
+    '電風扇|electric fan|風扇|電扇|電動風扇|立扇|桌扇|electric fans',
+  ],
+  [
+    '太陽眼鏡|sunglasses|墨鏡|太陽鏡|shades', '鬧鐘|alarm clock|alarm clocks',
+    '望遠鏡|telescope|雙筒望遠鏡|單筒望遠鏡|天文望遠鏡|binoculars|telescopes',
+    '手電筒|flashlight|手電|電筒|torch|flashlights',
+    '背包|backpack|後背包|雙肩包|雙肩背包|rucksack|backpacks', '牙刷|toothbrush|電動牙刷|toothbrushes',
+    '安全帽|helmet|頭盔|安全頭盔|工地安全帽|hard hat|helmets', '剪刀|scissors|剪子|一把剪刀|pair of scissors',
+    '鑰匙|key|鎖匙|鑰匙串|keys', '吉他|guitar|結他|木吉他|電吉他|guitars|acoustic guitar|electric guitar',
+    '手錶|watch|腕錶|手表|腕表|wristwatch|watches', '相機|camera|照相機|數位相機|cameras|digital camera',
+  ],
+  [
+    '章魚|octopus|八爪魚|八爪章魚|octopuses', '蝸牛|snail|小蝸牛|snails',
+    '蝴蝶|butterfly|蝶|彩蝶|butterflies', '袋鼠|kangaroo|大袋鼠|kangaroos',
+    '大象|elephant|象|非洲象|亞洲象|elephants', '企鵝|penguin|小企鵝|皇帝企鵝|penguins',
+    '烏龜|turtle|龜|陸龜|海龜|tortoise|turtles|sea turtle', '螃蟹|crab|蟹|crabs',
+    '恐龍|dinosaur|暴龍|霸王龍|dino|dinosaurs', '蜜蜂|bee|小蜜蜂|honeybee|bees',
+    '兔子|rabbit|兔|小白兔|小兔子|bunny|rabbits', '鯨魚|whale|鯨|藍鯨|whales',
+  ],
+  [
+    '漢堡|hamburger|漢堡包|起司漢堡|burger|cheeseburger|hamburgers|burgers',
+    '甜甜圈|donut|doughnut|donuts|doughnuts', '鳳梨|pineapple|菠蘿|pineapples',
+    '玉米|corn|玉米棒|玉米棒子|玉蜀黍|苞米|maize|corn on the cob',
+    '披薩|pizza|比薩|披薩餅|比薩餅|pizzas', '蛋糕|cake|生日蛋糕|birthday cake|cakes',
+    '草莓|strawberry|士多啤梨|strawberries', '香蕉|banana|一串香蕉|bananas',
+    '蘑菇|mushroom|洋菇|白蘑菇|mushrooms', '蘋果|apple|紅蘋果|青蘋果|apples',
+    '胡蘿蔔|carrot|紅蘿蔔|紅蘿卜|胡蘿卜|carrots', '荷包蛋|fried egg|煎蛋|煎荷包蛋|太陽蛋|sunny side up egg|fried eggs',
+  ],
 ].map(group => group.map(pair))
 const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[\s’'\-]/gu, '')
 export const matches = (word, answer) => typeof answer === 'string' && word.some(s => normalize(s) === normalize(answer))
@@ -63,6 +102,16 @@ export const sceneBank = [
   ['s54','耶穌在水面行走|Jesus walks on water','馬太福音 14:25–27 · Matthew 14:25–27','耶穌在海面上走向門徒，叫他們不要害怕。|Jesus walked toward the disciples and told them not to fear.'],
   ['s69','撒該爬樹|Zacchaeus climbs a tree','路加福音 19:4–5 · Luke 19:4–5','撒該爬上桑樹，為了看見耶穌。|Zacchaeus climbed a sycamore tree to see Jesus.'],
   ['s03','浪子回頭|The lost son returns','路加福音 15:20 · Luke 15:20','父親遠遠看見兒子，跑過去抱住他。|The father saw his son far away and ran to embrace him.'],
+  ['s02','雅各夢見天梯|Jacob’s dream','創世記 28:12 · Genesis 28:12','雅各夢見天使在通往天上的梯子上往來。|Jacob saw angels going up and down a stairway to heaven.'],
+  ['s13','摩西與燃燒的荊棘|Moses and the burning bush','出埃及記 3:1–5 · Exodus 3:1–5','荊棘在燃燒，卻沒有燒掉。上帝從荊棘中呼喚摩西。|The bush was on fire but did not burn up. God called to Moses from it.'],
+  ['s24','法老的女兒發現摩西|Pharaoh’s daughter finds Moses','出埃及記 2:3–6 · Exodus 2:3–6','法老的女兒打開河邊的蒲草箱，看見了小嬰兒。|Pharaoh’s daughter opened the basket from the reeds and saw a baby.'],
+  ['s35','耶穌為門徒洗腳|Jesus washes his disciples’ feet','約翰福音 13:4–9 · John 13:4–9','耶穌拿毛巾束腰，倒水為門徒洗腳。|Jesus tied a towel around his waist and poured water to wash his disciples’ feet.'],
+  ['s46','牧人尋回迷羊|The lost sheep','路加福音 15:4–6 · Luke 15:4–6','牧人找到了走失的羊，歡歡喜喜地把牠扛在肩上。|The shepherd found the lost sheep and joyfully carried it on his shoulders.'],
+  ['s57','迦拿婚宴|The wedding at Cana','約翰福音 2:1–11 · John 2:1–11','婚宴上的酒用完了，耶穌把水變成酒。|When the wine ran out at a wedding, Jesus turned water into wine.'],
+  ['s68','好撒馬利亞人|The good Samaritan','路加福音 10:30–35 · Luke 10:30–35','撒馬利亞人為傷者包紮，還把他送到旅店。|The Samaritan bandaged the wounded man and took him to an inn.'],
+  ['s79','耶穌受洗|The baptism of Jesus','馬太福音 3:13–17 · Matthew 3:13–17','耶穌受洗後，看見上帝的靈像鴿子降下。|After his baptism, Jesus saw the Spirit of God descend like a dove.'],
+  ['s80','拉撒路復活|Lazarus raised to life','約翰福音 11:43–44 · John 11:43–44','耶穌大聲呼喚拉撒路，他就裹著布走了出來。|Jesus called out to Lazarus, who came out wrapped in strips of linen.'],
+  ['s91','掃羅在路上遇見主|Saul on the Damascus road','使徒行傳 9:1–6 · Acts 9:1–6','掃羅快到大馬士革時，天上忽然有光照著他。|A light from heaven flashed around Saul as he neared Damascus.'],
 ]
 const riddles = [
   ['人物|person','西拉|Silas/彼得|Peter/約翰|John/馬可|Mark','使徒行傳 16:25 · Acts 16:25','那時是半夜。|It was midnight.','囚犯在聽我唱詩。|Prisoners heard me sing.','我和保羅一起禱告。|I prayed with Paul.'],
@@ -73,13 +122,21 @@ const riddles = [
   ['物品|object','彩虹|Rainbow/雲柱|Cloud pillar/方舟|Ark/石版|Tablets','創世記 9:13–16 · Genesis 9:13–16','我是立約的記號。|I signify a covenant.','挪亞看過我。|Noah saw me.','我在雨後的雲中有許多顏色。|My many colours span the clouds.'],
   ['地點|place','耶利哥|Jericho/巴別|Babel/伯利恆|Bethlehem/撒馬利亞|Samaria','約書亞記 6:15–20 · Joshua 6:15–20','有人繞著我的城牆走。|People marched around my walls.','第七天他們繞了七次。|On day seven they circled seven times.','號角和呼喊聲中，城牆倒塌了。|My walls fell at the trumpet and shout.'],
   ['事件|event','五餅二魚|Feeding the crowd/迦拿婚宴|Wedding at Cana/最後晚餐|Last Supper/平靜風浪|Calming the storm','約翰福音 6:9–13 · John 6:9–13','很多人坐在草地上。|Many sat on the grass.','一個孩子帶來食物。|A child brought food.','最後收了十二籃碎屑。|Twelve baskets were left over.'],
+  ['人物|person','路得|Ruth/以斯帖|Esther/哈拿|Hannah/利百加|Rebekah','路得記 1:16–22 · Ruth 1:16–22','我離開了家鄉。|I left my homeland.','我決定跟著婆婆走。|I chose to go with my mother-in-law.','我從摩押陪拿俄米回到伯利恆。|I went with Naomi from Moab to Bethlehem.'],
+  ['物品|object','嗎哪|Manna/無酵餅|Unleavened bread/葡萄乾|Raisins/麥穗|Wheat','出埃及記 16:14–15、31 · Exodus 16:14–15,31','人們在曠野吃我。|People ate me in the wilderness.','清晨露水散去，就看得見我。|I appeared as the morning dew lifted.','我像白色的芫荽籽，吃起來像蜜餅。|I looked like white coriander seed and tasted like honey wafers.'],
+  ['地點|place','約旦河|Jordan/尼羅河|Nile/幼發拉底河|Euphrates/底格里斯河|Tigris','列王紀下 5:9–14 · 2 Kings 5:9–14','有人嫌我的水比不上家鄉的河水。|A visitor preferred the rivers back home.','先知吩咐他來這裡洗澡。|A prophet told him to wash here.','乃縵在我這裡浸了七次就得了醫治。|Naaman dipped in me seven times and was healed.'],
+  ['人物|person','撒母耳|Samuel/大衛|David/約瑟|Joseph/以撒|Isaac','撒母耳記上 3:1–10 · 1 Samuel 3:1–10','那晚，燈還沒有熄滅。|The lamp was still burning that night.','有人一再叫我的名字。|Someone kept calling my name.','上帝呼喚我，我卻跑去找以利。|God called me, but I ran to Eli.'],
+  ['物品|object','芥菜種|Mustard seed/麥粒|Wheat grain/葡萄籽|Grape seed/無花果|Fig','馬太福音 13:31–32 · Matthew 13:31–32','有人把我種在田裡。|Someone planted me in a field.','我長大後，飛鳥能在枝頭築巢。|Birds could nest in my branches once I grew.','耶穌用我這顆小小的種子比喻天國。|Jesus compared the kingdom of heaven to this tiny seed.'],
+  ['人物|person','所羅門|Solomon/大衛|David/掃羅|Saul/希西家|Hezekiah','列王紀上 3:5–12 · 1 Kings 3:5–12','上帝在夢裡向我顯現。|God appeared to me in a dream.','我沒有求財富或長壽。|I asked for neither wealth nor long life.','我求智慧，好為百姓分辨是非。|I asked for wisdom to judge my people fairly.'],
+  ['事件|event','五旬節|Pentecost/逾越節|Passover/住棚節|Tabernacles/普珥節|Purim','使徒行傳 2:1–4 · Acts 2:1–4','那一天，大家聚在一起。|Everyone gathered in one place that day.','屋裡響起一陣像強風吹過的聲音。|A sound like a strong wind filled the house.','眾人被聖靈充滿，說起別的語言。|Filled with the Holy Spirit, they spoke in other languages.'],
+  ['人物|person','多馬|Thomas/彼得|Peter/安得烈|Andrew/腓力|Philip','約翰福音 20:24–28 · John 20:24–28','那天，其他門徒見到了主。|The other disciples saw the Lord that day.','我當時不在場，聽了也不信。|I was away and doubted their story.','耶穌邀我查看祂手上的釘痕。|Jesus invited me to see the nail marks in his hands.'],
 ]
 export function puzzles() {
-  return riddles.map(([what, choices, citation, ...hints]) => {
+  return riddles.map(([what, choices, citation, ...hints], i) => {
     const [zh, en] = pair(what), [answer, ...rest] = choices.split('/').map(pair)
     const options = shuffle([answer, ...rest])
     const clues = hints.map(pair)
-    return { q: ['猜' + zh, 'Guess the ' + en], clues, citation, options, key: options.indexOf(answer), why: clues[2] }
+    return { id: 'r' + (i + 1), q: ['猜' + zh, 'Guess the ' + en], clues, citation, options, key: options.indexOf(answer), why: clues[2] }
   })
 }
 export function stills() {
@@ -87,6 +144,18 @@ export function stills() {
     const options = shuffle([title, ...shuffle(sceneBank.filter(x => x[0] !== id)).slice(0, 3).map(x => x[1])])
     return { id, q: ['這是哪個故事？', 'Which story is this?'], citation, why: pair(why), key: options.indexOf(title), options: options.map(pair) }
   })
+}
+
+// Existing riddle IDs follow append-only source order, before any shuffle.
+export function chooseBank(previous) {
+  const draw = (all, count, last) => {
+    const used = new Set(Array.isArray(last) ? last : [])
+    const pool = shuffle(all)
+    return [...pool.filter(q => !used.has(q.id)), ...pool.filter(q => used.has(q.id))].slice(0, count)
+  }
+  const clues = draw(puzzles(), 8, previous?.puzzles)
+  const art = draw(stills(), 10, previous?.stills)
+  return { puzzles: clues, stills: art, ids: { puzzles: clues.map(q => q.id), stills: art.map(q => q.id) } }
 }
 
 export const clueStep = 7000

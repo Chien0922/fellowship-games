@@ -95,8 +95,9 @@ export function peel(canvas, heights, elapsed, ms) {
       if (step === i) label.className = 'counting'
       rows.append(label)
     }
-    document.getElementById('total-cubes').textContent = terms.length
-      ? terms.length === 1 ? '目前 ' + terms[0] + ' 顆' : terms.join(' + ') + ' = ' + terms.reduce((a,b) => a+b) : ''
+    const total = heights.reduce((a,b) => a+b, 0)
+    document.getElementById('total-cubes').textContent = terms.length < count
+      ? '共 ' + total + ' 顆' : terms.join(' + ') + ' = ' + total
   }
   const progress = reduced ? 1 : 1 - Math.pow(1 - Math.min(1, ms / 1100), 3)
   cubes(canvas, heights, elapsed, 0, { progress, step, count })

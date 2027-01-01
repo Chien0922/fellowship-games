@@ -104,12 +104,16 @@ function chapter(s, en = false) {
 }
 const rankKinds = ['rank', 'standings', 'reveal', 'end']
 // Team cards. The first name in each card is the captain.
+const availability = (t, en = false) => t.online == null ? '' :
+  '<small>' + (en ? 'Online ' : '在線 ') + t.online + '/' + t.ids.length +
+  (en ? ' · Relay ' : ' · 可接棒 ') + Math.min(4, t.online) +
+  (en ? ' · Offline ' : ' · 待回座 ') + (t.ids.length - t.online) + '</small>'
 const table = (s, picking) =>
   '<div class="roster" style="--cols:' + (s.teams.length > 5 ? Math.ceil(s.teams.length / 2) : s.teams.length) +
   '" data-rows="' + (s.teams.length > 5 ? 2 : 1) + '">' +
   s.teams.map((t) => '<div' + (picking === t.id ? ' class="now"' : '') + '><b>' + teamName(t.id) + '</b>' +
-    t.ids.map((id) => s.players.find((p) => p.id === id)).map((p) => '<bdi class="named" data-seat="' + p.id + '"' + face(lookOf(p)) + '>' + esc(p.name) + '</bdi>').join('') +
-    '</div>').join('') +
+    t.ids.map((id) => s.players.find((p) => p.id === id)).map((p) => '<bdi class="named" data-seat="' + p.id + '"' + face(lookOf(p)) + '>' + (s.scoringVersion >= 12 && !p.online ? '待回座 · ' : '') + esc(p.name) + '</bdi>').join('') +
+    availability(t) + '</div>').join('') +
   '</div>'
 const card = '<i class="card">' + emblem + '</i>'
 const deck = '<div class="deck" aria-hidden="true">' + card.repeat(3) + '</div>'
@@ -282,11 +286,12 @@ const guide =
 const rounds = (s) => s.round.split('/')[1]
 // Who draws, who redraws and who guesses, with the current leg lit.
 const lineup = (s) =>
-  '<div class="lineup" data-many="' + (s.lineup.length > 5) + '">' +
+  '<div class="lineup" data-many="' + (s.lineup.length > 5 || s.scoringVersion >= 12 && s.explain && s.lineup.length === 5) + '">' +
   s.lineup
     .map((t) => '<div data-who="' + t.id + '" class="' + (t.done ? 'done' : '') + '"><b>' + teamName(t.id) + ' 隊</b>' +
       t.line.map((p, i) => '<span class="' + (s.brief ? '' : i < t.leg ? 'past' : i === t.leg ? 'now' : '') + '"><small>' + (i === t.line.length - 1 ? '猜' : i + 1) + '</small><bdi class="named"' + face(p.look) + '>' + esc(p.name) + '</bdi></span>').join('') +
-      (s.brief ? '' : '<strong class="state"></strong>') + '</div>')
+      (t.bench?.length ? '<span><small>未輪到</small>' + people(t.bench) + '</span>' : '') +
+      (s.brief ? '' : t.stored ? '<strong>已封存</strong>' : t.offline ? '<strong>待回座</strong>' : '<strong class="state"></strong>') + '</div>')
     .join('') +
   '</div>'
 // [icon, name, phone note, projector detail]
@@ -644,8 +649,13 @@ export function board(s, page = 0) {
   } else if (k === 'draft' || k === 'teams')
     body +=
       table(s, k === 'draft' ? s.team : undefined) +
+      (s.hostPick ? '<p>請主持人代選，待回座者需手動確認。</p>' :
+        s.deputy ? '<p>隊長待回座，由 ' + esc(s.deputy) + ' 代選。</p>' : '') +
+      (s.uneven ? '<p>' + (s.moved === null ? '保留原席與男女名額後，無法平衡各隊在線人數。' : '公布分隊後在線人數有變，保留原席。') + '</p>' :
+        s.moved ? '<p>為平衡在線人數，已調整 ' + s.moved + ' 名隊員。請依上方名單入座。</p>' : '') +
       (k === 'draft' && !result
-        ? '<div class="pool" data-size="' + (s.players.length > 20 ? 's' : 'l') + '"><strong>' + bi(pool(s)) + '</strong>' + people(s.players.filter((p) => p.team < 0)) + '</div>'
+        ? '<div class="pool" data-size="' + (s.players.length > 20 ? 's' : 'l') + '"><strong>' + bi(pool(s)) + '</strong>' + people(s.players.filter(p => p.team < 0).map(p =>
+          s.scoringVersion >= 12 && !p.online ? { ...p, name: '待回座 · ' + p.name } : p)) + '</div>'
         : '') +
       (k === 'teams' && s.minority < s.teams.length
         ? '<p>男女混合上限：' + s.minority + '</p>'
@@ -729,6 +739,12 @@ export function board(s, page = 0) {
             ],
       ) +
       '</p>'
+  else if ((k === 'paint' || k === 'guess') && s.phase === 'retry' && s.scoringVersion >= 12)
+    body = heading(k === 'guess'
+      ? ['末棒缺人，等待主持人處理。', 'Missing guesser. Waiting for the host.']
+      : ['第 ' + (s.leg + 1) + ' 棒缺畫，已交畫作保留。', 'Drawing missing on leg ' + (s.leg + 1) + '. Received drawings are safe.']) +
+      '<p>' + s.missing.map(teamName).join('、') + ' 隊 · 等待回座或重開未交棒' +
+      (s.canShorten ? '，也可沿用上一張畫' : '') + '</p>'
   else if (k === 'paint' && s.phase === 'retry')
     body =
       heading(s.scoringVersion >= 6 ? ['缺畫隊伍將自動略過，本輪零分。', 'Missing drawings will be skipped and score zero.'] :
@@ -1045,6 +1061,10 @@ export function mobile(s, lang, d) {
       text(['個人戰 → 選秀分隊 → 團隊戰 → 各自押分。保留個人分，隊分同額加給每位隊員。', 'Solo → Team draft → Team play → Wager. Keep your solo points. Each teammate adds the same team score.']) + '</div>' +
       line(['先看大螢幕，現在不用作答。', 'Watch the screen. No action yet.'])
   if (s.scene) return content + line(['請看大螢幕', 'Watch the big screen'])
+  if (s.stored) return content + line(['畫作已封存，等各隊一起猜。', 'Drawing saved. All teams guess together.'], 'wait')
+  if (s.phase === 'retry' && s.scoringVersion >= 12)
+    return content + line(s.done ? ['已收到，請等候其他隊伍。', 'Received. Waiting for the other teams.']
+      : ['這一棒尚未收到，請等候主持人處理。', 'Missing submission. Wait for the host.'], 'wait')
   if (s.skipped)
     return content + line(['本隊略過這輪傳畫，得 0 分。', 'Your team skipped this relay and scored 0.']) + doubleAction()
   if (s.void) return content + line(['本題已取消', 'Question voided']) + doubleAction()
@@ -1135,6 +1155,7 @@ export function mobile(s, lang, d) {
       content +
       '<div class="crest" aria-hidden="true">' + esc(teamName(profile.team)) + '</div>' +
       h(['你在 ' + teamName(profile.team) + ' 隊', 'You are on team ' + teamName(profile.team)]) +
+      availability(s.teams[profile.team], lang) +
       '<p>' + t('隊長排第一位，請坐在一起。個人分保留，每人都加上同樣的隊分。', 'Captain first. Sit together. Keep solo points and add the same team score.') + '</p><ul class="mates">' +
       s.teams[profile.team].ids.map((i) => '<li' + (i === profile.id ? ' class="me"' : '') + '><bdi class="named"' + face(lookOf(s.players.find((p) => p.id === i))) + '>' + esc(namesById(i)) + '</bdi></li>').join('') +
       '</ul>'
@@ -1472,7 +1493,8 @@ export function mobile(s, lang, d) {
     const limit = s.blockedGender === 'm' ? t('男生名額已滿', 'Male slots full')
       : s.blockedGender === 'f' ? t('女生名額已滿', 'Female slots full') : t('比例限制', 'Balance limit')
     items = s.free.map((i) => ({
-      ...plain(i, namesById(i), s.legal.includes(i) ? '' : limit),
+      ...plain(i, namesById(i), s.scoringVersion >= 12 && !s.players.find(p => p.id === i).online
+        ? t('待回座', 'Offline') : s.legal.includes(i) ? '' : limit),
       off: !s.legal.includes(i),
       look: lookOf(s.players.find((p) => p.id === i)),
     }))

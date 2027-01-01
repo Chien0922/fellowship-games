@@ -1,7 +1,8 @@
 import { rememberPhoto, clearPhotos, pickPhoto, showPhotos, portrait } from './photos.js'
 import { bindOrder } from './order-view.js'
 import { exampleCount } from './examples.js'
-import { sceneBank, stageOf } from './party.js'
+import { sessionLog, downloadRecap } from './recap.js'
+import { chooseBank, stageOf } from './party.js'
 import { timeline } from './conductor.js'
 import { chart } from './observatory.js'
 import { runCinema } from './cinema.js'
@@ -14,9 +15,13 @@ import { encodeRoom } from './room.js'
 import { checkpoints } from './checkpoints.js'
 import { watchChannel } from './connection.js'
 import { Relay } from './relay.js'
+import { seatRecovery } from './recovery.js'
 import QRCode from 'qrcode'
 import {
   createParty,
+  hostDraft,
+  relayComplete, startHandoff,
+  shortenPaint,
   cubeMaskAt,
   entryOpen,
   addLatePlayer,
@@ -147,13 +152,40 @@ function remember(key, v) {
     warning()
   }
 }
-let sound, pictures, audio
+let sound, pictures, audio, bank
+let recap = sessionLog()
+const playedMs = () => game ? Math.round(performance.now() - startAt) : 0
+const noteEvent = (type,id) => recap.note(game, type, id, playedMs())
+const bankKey = 'night-last-questions'
+function nextBank() {
+  try {
+    return chooseBank(JSON.parse(localStorage.getItem(bankKey) || 'null'))
+  } catch (e) {
+    console.warn('No previous question set', e.name)
+    return chooseBank()
+  }
+}
+// Voice banks can contain more than one chapter. Keep this list in sync with zh.json.
+const mediaLabels = {
+  zh0:'共用講解', zh1:'二選一', zh2:'二選一', zh3:'二選一、猜謎、場景',
+  zh4:'方塊、場景', zh5:'方塊、示範', zh6:'破冰', zh7:'猜謎、場景', cues:'音效',
+}
 const mediaStatus = '<span id="mediaStatus" role="status"></span><button type="button" id="retryMedia" hidden>重試素材</button>'
 const waitingArt = () => game?.r.kind === 'art' && !game.explain && !game.void && !images.has(game.r.id)
 function updateMedia() {
   const status = $('#mediaStatus')
   if (!status) return
-  status.textContent = '圖片 ' + pictures.progress() + ' · 音訊 ' + audio.progress()
+  const failures = pictures.failureCount() + audio.failureCount()
+  const image = pictures.progress(), voice = audio.progress()
+  recap.media(playedMs(), image, voice, failures)
+  status.textContent = '圖片 ' + image + ' · 音訊 ' + voice + (failures ? ' · 待重試 ' + failures : '')
+  const preload = $('#preload')
+  if (preload) {
+    const missing = new Set(audio.pending().flatMap(name => (mediaLabels[name] ?? '配樂').split('、')))
+    if (!pictures.complete()) missing.add('場景圖片')
+    preload.textContent = missing.size ? '待載入 · ' + [...missing].join('、') :
+      voice === '0/0' ? '聲音關閉，未下載音訊' : '本場素材已就緒'
+  }
   const retry = $('#retryMedia')
   retry.hidden = !(pictures.failed() || audio.failed())
   $('#options').toggleAttribute('data-media-error', !retry.hidden)
@@ -176,10 +208,13 @@ function uuid() {
     '',
   )
 }
-function showError(msg) {
+function showError(msg, recover = false) {
   app.innerHTML =
-    '<section><h2>' + esc(msg) + '</h2>' + button('again', tr('重新連線', 'Reconnect')) + '</section>'
+    '<section class="pairing"><h2>' + esc(msg) + '</h2>' +
+    (recover ? button('recover', tr('取回原座位', 'Recover my seat')) : '') +
+    button('again', tr('重新連線', 'Reconnect')) + '</section>'
   click('again', () => location.reload())
+  click('recover', () => connect(true))
 }
 const saves = checkpoints(window)
 let roomKey = saves.tab,
@@ -216,6 +251,8 @@ function save() {
       roomKey,
       encodeRoom({
         game,
+        recap: recap.data,
+        bank: game ? undefined : bank,
         players,
         seats,
         code,
@@ -315,6 +352,7 @@ function shell(body, { left = '', tools = '', main = '', menu = '', note = '' })
     '</div><div class="tools">' + tools +
     '</div><button type="button" id="options" aria-expanded="false" aria-controls="menu"><i aria-hidden="true"></i>選項</button>' +
     '<div id="menu" hidden><p>' + note + '</p><p>空白鍵：主要按鈕　P：暫停</p>' + menu +
+    button('manageSeats', '回座管理') + (game ? button('exportRecap', '下載匿名戰報') : '') +
     button('rules', '玩法') + button('full', '全螢幕') + button('sound', '聲音') +
     button('react', cheersOn ? '玩家表情 開' : '玩家表情 關') + '</div></footer>'
   showPhotos(app)
@@ -324,8 +362,11 @@ function shell(body, { left = '', tools = '', main = '', menu = '', note = '' })
     cheersOn = !cheersOn
     $('#react').textContent = cheersOn ? '玩家表情 開' : '玩家表情 關'
   })
+  click('manageSeats', () => recovery.manage())
+  click('exportRecap', () => downloadRecap(recap.report(game, playedMs())))
   showMenu(menuOpen)
   updateMedia()
+  recovery.refresh()
 }
 // Capture runs before the item redraws the bar, so the new menu starts closed.
 document.addEventListener(
@@ -402,9 +443,9 @@ function lobby() {
     {
       left: '<span>' + (n < 2 ? '至少 2 人才能開始' : n < 8 ? '小場試玩 · 同隊' : '個人戰後選秀') +
         (extra.length ? '　✓ 已載入私人題 ' + extra.length + ' 題' : '') + '</span>',
-      tools: mediaStatus,
+      tools: '<div class="media-stack">' + mediaStatus + '<small id="preload"></small></div>',
       main: primary('start', '開始遊戲', { disabled: n < 2 || loading }),
-      note: '全程約 70–90 分鐘 · 同分頁可重整',
+      note: '全員交齊可提前換棒 · 同分頁可重整',
       menu:
         button('backup', roomKey === saves.tab ? '本機備份：關' : '本機備份：開 ✓') +
         button('pack', '私人題包 ' + extra.length) +
@@ -461,23 +502,46 @@ function start() {
     players.splice(players.indexOf(p), 1)
     seats.delete(p)
   }
-  game = createParty(players, extra)
+  game = createParty(players, extra, undefined, bank)
+  try {
+    localStorage.setItem(bankKey, JSON.stringify(bank.ids))
+  } catch (e) {
+    console.warn('Could not remember last question set', e.name)
+    warning('瀏覽器無法記住上場題目，下一場可能重複')
+  }
   game.excluded = excluded
   startAt = performance.now()
   publish()
 }
+function isBreakdown() {
+  return game.r.kind === 'cube' && game.phase === 'result' && !game.void && game.scoringVersion >= 12
+}
+function cubeMinimum() {
+  return 4200 + 1000 * (Math.max(...game.r.heights) - 1)
+}
+document.addEventListener('visibilitychange', () => {
+  if (game && auto && isBreakdown()) auto.last = performance.now()
+})
 let revealUntil = 0
 let auto, lastClue = ''
 function runAuto(now) {
   if (!auto) return false
   const elapsed = Math.max(0, now - auto.last)
   auto.last = now
-  const blocked = waitingArt() || auto.held || !connected().length || !!$('dialog[open]') || menuOpen || showInvite ||
+  const blocked = (isBreakdown() && document.hidden) || waitingArt() || auto.held || !connected().length || !!$('dialog[open]') || menuOpen || showInvite ||
     (game.r.kind === 'rank' && (drop || absent().length > 0))
   if (blocked) {
     if (!auto.blocked) sound.stop()
-  } else if (sound.narrate(auto.voice, auto.elapsed)) {
+  } else if (sound.narrate(auto.voice, auto.elapsed) || isBreakdown()) {
     auto.elapsed += elapsed
+    recap.progress(page, elapsed)
+  }
+  if (isBreakdown()) {
+    const next = $('#next')
+    if (next) {
+      next.disabled = auto.elapsed < cubeMinimum()
+      if (!next.disabled) next.removeAttribute('aria-label')
+    }
   }
   if (game.r.kind === 'order' && auto.blocked !== blocked)
     $('#stage .order-stage, #stage .ord-demo')?.classList.toggle('frozen', blocked)
@@ -608,13 +672,20 @@ function hostView() {
   }
   if (playing && !s.scene && !s.online)
     main = primary(s.brief ? 'open' : 'pause', '全員離線，等待回座', { disabled: true })
+  if (s.hostPick && !s.brief) {
+    main = '<select id="subPick" aria-label="主持代選隊員">' + s.hostCandidates.map(id =>
+      '<option value="' + id + '">' + esc(players[id].name) + (players[id].online ? '' : '（待回座）') + '</option>').join('') +
+      '</select>' + button('hostPick', '主持代選')
+    tools = ''
+  }
   if (s.phase === 'sealed') {
     main = primary('reveal', '揭曉答案')
     if (['cube', 'side', 'memory', 'port', 'bible', 'art', 'mix'].includes(k)) extras += button('void', '取消本題')
   }
   if (s.phase === 'retry') {
-    main = primary('retry', '重開未交棒')
-    tools = button('skipMissing', '略過缺畫隊伍')
+    main = primary('retry', k === 'guess' ? '重開未交猜題' : '重開未交棒')
+    if (s.canShorten) main += button('shorten', '沿用上張畫，縮短缺棒隊伍')
+    tools = button('skipMissing', k === 'guess' ? '略過未猜隊伍' : '略過缺畫隊伍')
   }
   if (s.phase === 'result') {
     const next = game.plan[nextIndex(game)]
@@ -647,12 +718,25 @@ function hostView() {
     : null
   const playerSelector = picked && '[data-seat="' + picked.id + '"]'
   const from = picked && $('.pool ' + playerSelector).getBoundingClientRect()
+  const activeTeams = game.teams.map(t => {
+    const n = t.ids.filter(id => players[id].online).length
+    return '<span' + (n < t.ids.length ? ' class="short"' : '') + '>' + teamName(t.id) + ' ' + n + '/' + t.ids.length + '</span>'
+  }).join(' ')
   shell(board(s, page), {
-    left: entryOpen(game) ? button('join-code', 'QR · ' + code) : '',
+    left: (entryOpen(game) ? button('join-code', 'QR · ' + code) : '') +
+      '<div class="media-stack"><span id="mediaStatus"></span><small id="liveTeams">' + activeTeams + '</small></div>',
     tools: options + tools,
     main: waitingArt() ? primary('waitingArt', '圖片載入中', {disabled:true}) : main,
-    menu: mediaStatus + extras,
+    menu: button('retryMedia', '重試素材') + extras,
     note: '<span id="elapsed"></span>',
+  })
+  click('shorten', () => { if (shortenPaint(game)) publish() })
+  click('hostPick', () => {
+    const id = Number($('#subPick').value)
+    ask('確定由主持人代選 ' + players[id].name + '？', () => {
+      if (hostDraft(game, id)) closeRound()
+      else hostView()
+    })
   })
   click('holdAuto', () => {
     auto.held = !auto.held
@@ -696,7 +780,10 @@ function hostView() {
   if (changed) revealUntil = s.phase === 'result' && !s.void && ['side', 'cube', 'memory', 'port', 'bible', 'art', 'guess', 'mix'].includes(k)
     ? performance.now() + (k === 'guess' && s.chains ? 4300 : s.options ? 2600 : 1500) : 0
   const forward = $('#next')
-  if (forward && revealUntil > performance.now()) {
+  if (forward && isBreakdown()) {
+    forward.disabled = auto.elapsed < cubeMinimum()
+    if (forward.disabled) forward.setAttribute('aria-label', '揭曉中')
+  } else if (forward && revealUntil > performance.now()) {
     forward.disabled = true
     forward.setAttribute('aria-label', '揭曉中')
     const remaining = Math.ceil(revealUntil - performance.now())
@@ -771,7 +858,7 @@ function hostView() {
     publish()
   })
   click('skipMissing', () => {
-    ask(s.missing.map(teamName).join('、') + ' 隊本輪傳畫將得 0 分，其他隊保留畫作。確定略過？', () => {
+    ask(s.missing.map(teamName).join('、') + (k === 'guess' ? ' 隊未猜題，本輪將得 0 分。確定略過？' : ' 隊本輪傳畫將得 0 分，其他隊保留畫作。確定略過？'), () => {
       if (!retryPaint(game, true)) return
       page = 0
       publish()
@@ -839,12 +926,16 @@ function hostView() {
       location.replace('./')
     }, 450)
   }
-  click('finish', () => ask('確認關閉房間？成績不會保存。', finish))
+  click('finish', () => ask('確認關閉房間？關閉後不保存成績，需要紀錄請先從選項下載匿名戰報。', finish))
   if ($('#cinema')) runCinema(s, secondsPlayed)
   else stageGraphics({ ...s, revealMs: auto?.elapsed }, game.duration - time(game), page)
 }
 function closeRound() {
-  if (!seal(game)) return
+  recap.sample(game, playedMs())
+  if (!seal(game)) {
+    if (game.paused !== null) publish()
+    return
+  }
   const k = game.r.kind
   // Leave a host-controlled break after cards for trimming, relay setup or declaring a double.
   if (['intro', 'offer', 'pact'].includes(k)) reveal(game)
@@ -886,12 +977,15 @@ function publish() {
   }
   if (game.phase === 'play' && !game.r.scene && game.paused === null && !connected().length) pause(game)
   revision++
+  recap.sample(game, playedMs())
   save()
   hostView()
   for (const [p, c] of peers) send(c, playerState(p))
 }
+const recovery = seatRecovery(p => !closing && hosting && seats.has(p) && !p.left && !p.online && !peers.has(p))
 function accept(c) {
   let p,
+    pairing = false,
     retired = false
   const timeout = setTimeout(() => {
     if (!p) c.close()
@@ -907,18 +1001,41 @@ function accept(c) {
     if (p && peers.get(p) === c) {
       peers.delete(p)
       p.online = false
+      recap.presence(game, p, playedMs())
       if (game?.phase === 'play' && !game.r.scene && !connected().length) publish()
       else presence()
     }
+  }
+  function attach(fresh, heartbeat, recovered = false) {
+    clearTimeout(timeout)
+    const old = peers.get(p)
+    peers.set(p, c)
+    if (heartbeat === true) unanswered.set(c, 0)
+    p.online = true
+    recap.presence(game, p, playedMs())
+    recovery.refresh()
+    if (old) {
+      send(old, { phase: 'replaced' })
+      setTimeout(() => old.close(), 400)
+    }
+    // Persist the new credential before acknowledging the seat.
+    if (fresh || recovered) save()
+    send(c, {
+      phase: 'seat', seat: seats.get(p), probes: true, cheers: true, heartbeat: unanswered.has(c),
+      ...(recovered && { gender: p.gender, look: lookOf(p) }),
+    })
+    if ((fresh || recovered) && game?.r.kind === 'rank') publish()
+    else presence()
   }
   c.on('close', lost)
   c.on('data', (msg) => {
     if (closing || retired || !msg || typeof msg !== 'object') return
     if (!p) {
+      if (pairing) return
+      const recover = msg.kind === 'recover'
       if (
-        msg.kind !== 'hello' ||
+        (!recover && (msg.kind !== 'hello' || !['m', 'f'].includes(msg.gender))) ||
         typeof msg.name !== 'string' ||
-        !['m', 'f'].includes(msg.gender) ||
         msg.room !== code
       )
         return reject()
@@ -926,8 +1043,22 @@ function accept(c) {
       if (!name || name.length > 12 || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name))
         return reject()
       const match = players.find((x) => x.name.toLowerCase() === name.toLowerCase())
+      if (match?.left || game?.excluded?.includes(name.toLowerCase())) return reject('REMOVED')
+      if (recover) {
+        if (!match) return reject('UNAVAILABLE')
+        pairing = true
+        clearTimeout(timeout)
+        return recovery.request(c, match, reason => {
+          if (reason === 'DENIED') noteEvent('denied', match.id)
+          reject(reason)
+        }, () => {
+          p = match
+          seats.set(p, uuid().replaceAll('-', ''))
+          noteEvent('approved', p.id)
+          attach(false, true, true)
+        })
+      }
       if (match && seats.get(match) !== msg.seat) return reject()
-      if (match?.left) return reject('REMOVED')
       if (!match) {
         const newcomer = { name, gender: msg.gender, look: validLook(msg.look) ? msg.look : (players.length * 25) % looks }
         if (game) {
@@ -946,23 +1077,8 @@ function accept(c) {
         if (!game) p.gender = msg.gender
         if (validLook(msg.look)) p.look = msg.look
       }
-      clearTimeout(timeout)
-      const old = peers.get(p)
       rememberPhoto(p.name, msg.photo)
-      peers.set(p, c)
-      if (msg.heartbeat === true) unanswered.set(c, 0)
-      p.online = true
-      if (old) {
-        send(old, { phase: 'replaced' })
-        setTimeout(() => old.close(), 400)
-      }
-      // Save the new seat before acknowledging it. Refresh the draft controls
-      // synchronously so the host cannot confirm a count from the previous roster.
-      if (!match) save()
-      send(c, { phase: 'seat', seat: seats.get(p), probes: true, cheers: true, heartbeat: unanswered.has(c) })
-      if (!match && game?.r.kind === 'rank') publish()
-      else presence()
-      return
+      return attach(!match, msg.heartbeat)
     }
     if (peers.get(p) !== c || msg.room !== code) return
     if (unanswered.has(c)) unanswered.set(c, 0)
@@ -1129,8 +1245,12 @@ async function startHost(source) {
         players.forEach((p, i) => seats.set(p, saved.seats[i]))
         startAt = performance.now() - saved.elapsed
       }
-      const scenes = game && game.scoringVersion < 6 ? paintings : sceneBank
-      for (const [id] of scenes) pictures.add(id, signal => loadScene(id, signal))
+      if (saved?.recap) recap = sessionLog(saved.recap)
+      bank = game ? null : saved?.bank ?? nextBank()
+      const sceneIds = game ? game.scoringVersion < 6 ? paintings.map(([id])=>id)
+        : game.plan.filter(r=>r.kind==='art' && !r.void).map(r=>r.id)
+        : bank.stills.map(r=>r.id)
+      for (const id of sceneIds) pictures.add(id, signal => loadScene(id, signal))
       publish()
       pictures.start()
       audio.start()
@@ -1245,7 +1365,7 @@ function joinForm() {
       ) +
       '</p><button class="cta">' +
       tr('加入房間', 'Join room') +
-      '</button></form>',
+      '</button>' + button('recover', tr('取回原座位', 'Recover my seat')) + '</form>',
     true,
   )
   const f = $('form')
@@ -1267,15 +1387,19 @@ function joinForm() {
     code = clean(f.room.value)
     f.room.value = code
   }
-  f.onsubmit = (e) => {
-    e.preventDefault()
+  function join(recover) {
     nick = f.nick.value.normalize('NFC').trim()
     code = clean(f.room.value)
     gender = f.gender.value
     if (!nick || code.length !== 6) return warning(tr('請檢查房號和暱稱', 'Check your code and nickname'))
     url.searchParams.set('room', code)
     history.replaceState(null, '', url)
-    connect()
+    connect(recover)
+  }
+  click('recover', () => join(true))
+  f.onsubmit = e => {
+    e.preventDefault()
+    join(false)
   }
 }
 const reasons = {
@@ -1302,7 +1426,10 @@ function sendToHost(message) {
   send(link, message)
   return true
 }
-function connect() {
+function connect(recover = false) {
+  state = pending = draft = undefined
+  feedback = ''
+  warning()
   app.innerHTML = '<h2>' + tr('連線中', 'Connecting') + ' · ' + code + '</h2>'
   // Notify the host before WebKit tears down the page. Never retire a background or cached tab.
   window.onpagehide = (event) => {
@@ -1311,7 +1438,7 @@ function connect() {
   const key = 'night-seat-' + code + '-' + nick.toLowerCase()
   let seat = recall(key) || uuid().replaceAll('-', '')
   // The host may already have reserved this seat when the first reply is lost.
-  remember(key, seat)
+  if (!recover) remember(key, seat)
   let finished = false,
     returning = false,
     attempt = 0,
@@ -1340,15 +1467,17 @@ function connect() {
       if (reuse) link?.close()
       else current.destroy()
     }
-    const quit = (message) => {
+    let pairing = false
+    const quit = (message, offerRecovery = false) => {
       clearPhotos()
       finished = true
       stop()
       warning()
-      if (message) showError(message)
+      if (message) showError(message, offerRecovery)
     }
     const retry = (error) => {
       if (dropped || finished) return
+      if (pairing) return quit(tr('配對連線中斷，請重新申請', 'Connection lost. Request a new code.'), true)
       // A closed seat or an explicit away reply can happen
       // while the host was away. Neither counts against the current socket.
       if (joined || error?.type === 'peer-unavailable') failedOffers = 0
@@ -1391,22 +1520,49 @@ function connect() {
           clearTimeout(limit)
           limit = setTimeout(retry, Math.min(15000, until - Date.now()))
         }
-        send(c, { kind: 'hello', name: nick, gender, look, photo: portrait()?.src, room: code, seat, heartbeat: true })
+        if (recover) send(c, { kind: 'recover', name: nick, room: code })
+        else send(c, { kind: 'hello', name: nick, gender, look, photo: portrait()?.src, room: code, seat, heartbeat: true })
       })
       c.on('error', retry)
       c.on('close', retry)
       c.on('data', (s) => {
         if (dropped || finished || !s || typeof s !== 'object') return
+        if (recover && s.phase === 'pairing' && !pairing && /^\d{6}$/.test(s.digits)) {
+          pairing = true
+          clearTimeout(limit)
+          limit = setTimeout(() => quit(tr('配對碼已過期，請重新申請', 'Code expired. Request a new one.'), true), s.ttl + 1500)
+          app.innerHTML = '<section class="pairing"><h2>' + esc(nick) + '</h2><p>' +
+            tr('請當面向主持人出示配對碼', 'Show this code to the host in person.') +
+            '</p><strong id="pairCode">' + esc(s.digits) + '</strong><p>' +
+            tr('90 秒內有效，請留在此頁。', 'Valid for 90 seconds. Keep this page open.') +
+            '</p>' + button('cancelPair', tr('取消申請', 'Cancel request')) + '</section>'
+          click('cancelPair', () => { quit(); joinForm() })
+          return
+        }
         if (s.phase === 'replaced') return quit(tr('已從另一個分頁回座', 'Seat moved to another tab'))
         if (s.phase === 'error' && s.reason === 'FULL') return quit(reasons.FULL[+en])
         if (s.phase === 'error' && s.reason === 'LOCKED')
           return quit(tr('已確認分隊，無法加入新玩家', 'Teams are locked. New players can no longer join.'))
         if (s.phase === 'removed' || (s.phase === 'error' && s.reason === 'REMOVED'))
           return quit(tr('這個座位已被排除，無法回座', 'This seat was removed from the game.'))
+        if (s.phase === 'error' && recover) {
+          if (s.reason === 'BUSY') return quit(tr('申請過於頻繁，請稍候一分鐘', 'Too many requests. Wait one minute.'), true)
+          if (s.reason === 'DENIED') return quit(tr('主持人已拒絕回座', 'The host declined your request.'), true)
+          if (s.reason === 'EXPIRED') return quit(tr('配對碼已過期，請重新申請', 'Code expired. Request a new one.'), true)
+          return quit(tr('請確認原暱稱，並等原座位離線後再申請', 'Check your nickname and wait for the original seat to go offline.'), true)
+        }
         if (s.phase === 'error')
-          return quit(tr('請檢查暱稱是否重複，或用原分頁回座', 'Check your nickname or rejoin from your original tab.'))
+          return quit(tr('請檢查暱稱是否重複，或用原分頁回座', 'Check your nickname or rejoin from your original tab.'), true)
         if (s.phase === 'seat' && typeof s.seat === 'string') {
           if (joined) return
+          if (recover) {
+            recover = pairing = false
+            gender = s.gender
+            look = s.look
+            clearTimeout(limit)
+            until = Date.now() + 90000
+            limit = setTimeout(retry, 15000)
+          }
           joined = true
           canCheer = s.cheers === true
           lastReply = s.heartbeat === true ? performance.now() : Infinity
@@ -1744,6 +1900,11 @@ function tick() {
   }
   if (game) {
     if (runAuto(now)) return
+    if (game.phase === 'play' && game.paused === null && relayComplete(game)) {
+      if (startHandoff(game)) publish()
+      const strip = $('#stage .strip span')
+      if (strip) strip.textContent = '全隊已交齊 · ' + Math.ceil(time(game)/1000) + ' 秒後' + (game.r.kind === 'guess' ? '收題' : '換棒')
+    }
     if (game.phase === 'play' && game.paused === null && time(game) <= 0) {
       closeRound()
       return

@@ -2285,3 +2285,151 @@ footer #retryMedia[hidden] { display: none; }
   #app footer .main:has(#shorten) button { padding-inline: 6px; }
   footer .media-stack { font-size: 12px; }
 }
+
+/* Live controls and projector hierarchy */
+:root {
+  --mint: #91f4dc;
+  --amber: #ffdb92;
+  --alert: #ffad9b;
+  --ocean: #0c2334;
+  --sans: var(--live);
+  --serif: var(--live);
+}
+body, button, select, input, dialog { font-family: var(--live); }
+:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px; }
+#stage.home .actions #host { min-width: 19cqw; font-size: 2.1cqw; box-shadow: 0 0 3cqw #64efc22e; }
+#stage.home .actions button:not(#host) { border: 1px solid #628898; color: #edf7ff; }
+#stage .join .qr { width: 23cqw; padding: .5cqw; background: white; }
+#stage .join strong { font-size: 4.25cqw; }
+#stage .attendance { white-space: nowrap; color: var(--mint); font-size: 1.8cqw; }
+#stage .crowd .named { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+#stage .board header { border-color: #61889e; font-variant-numeric: tabular-nums; }
+#stage .board header > span { flex: 1; }
+#stage .board header time:not(:empty) { font-size: 3.75cqw; min-width: 2.2em; text-align: center; background: #0c2733; border-radius: .28em; }
+#stage .board header time.closing-time:not(.urgent), #player header time.closing-time { color: var(--amber); background: #483315; border-radius: .35em; }
+#stage .board header time.urgent, #player header time.urgent { color: #fff2e9; background: #913527; border-radius: .35em; }
+#stage .board .strip > span:first-child { color: var(--mint); font-weight: 800; }
+#app footer :is(#holdAuto,#pause,#options,#prev,#more) { min-width: 44px; min-height: 44px; border-radius: 14px; border: 1px solid #64909d; }
+#app footer :is(#holdAuto,#pause):enabled { background: #164353; color: #fff; }
+#app #seatAlert:not([hidden]) {
+  position: absolute; z-index: 5; right: 12px; bottom: calc(100% + 5px);
+  border-radius: 12px; min-height: 44px; padding: 0 18px; background: var(--amber); color: #172239; font-weight: 850;
+}
+#seatAlert[hidden], footer:has(#menu:not([hidden])) #seatAlert { display: none; }
+#menu h3 { margin: 6px 4px 0; padding-top: 8px; border-top: 1px solid #476476; font-size: 15px; color: var(--mint); }
+#menu :is(#void,#trim) { color: var(--alert); border: 1px solid #985443; }
+#app footer #preload { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; max-width: min(30vw,30em); }
+#stage .roster > div, #liveTeams span { --team: #89e5d0; }
+:is(#stage .roster > div, #liveTeams span):nth-child(2) { --team: #ffc485; }
+:is(#stage .roster > div, #liveTeams span):nth-child(3) { --team: #a6cbff; }
+:is(#stage .roster > div, #liveTeams span):nth-child(4) { --team: #deb7ff; }
+:is(#stage .roster > div, #liveTeams span):nth-child(5) { --team: #ffb2ca; }
+:is(#stage .roster > div, #liveTeams span):nth-child(6) { --team: #e6ef93; }
+:is(#stage .roster > div, #liveTeams span):nth-child(7) { --team: #78edff; }
+:is(#stage .roster > div, #liveTeams span):nth-child(8) { --team: #ffab97; }
+#stage .roster > div { box-shadow: inset 0 .3cqw var(--team); }
+#liveTeams span:not(.short) { color: var(--team); }
+#liveTeams span.short { text-decoration: underline; font-weight: 850; }
+#stage .moves .up, #stage .moves em { color: var(--mint); }
+#stage :is(.places,.moves) :is(.r1,.r2,.r3) { box-shadow: inset .38cqw 0 var(--medal); }
+.r1, #cinema[data-beat=p1] { --medal: #ffdb86; }
+.r2, #cinema[data-beat=p2] { --medal: #deedff; }
+.r3, #cinema[data-beat=p3] { --medal: #ffc2a0; }
+#cinema.gala #headliner strong { color: var(--medal, var(--amber)); font-size: 4.4cqw; }
+#cinema.gala #headliner > span { font-size: 3.25cqw; color: var(--medal); }
+#cinema.gala .laureates bdi:only-child::before { font-size: 1.12em; }
+#cinema.gala .laureates bdi:only-child { font-size: 1.06em; }
+@media (prefers-reduced-motion: no-preference) {
+  time.urgent:not(:empty) { animation: finish-pulse 1s ease-out infinite; }
+  #stage .moves em, #stage .places i.up, #player .receipt, #seatAlert { animation: rise .32s ease-out both; }
+  @keyframes finish-pulse { from { box-shadow: 0 0 0 .04em #ff987c; } to { box-shadow: 0 0 0 .19em transparent; } }
+}
+
+/* Round-specific cues, shared by the screen and the answering phone */
+#stage[data-kind=cube][data-phase=play] .board > section:not(.breakdown) > canvas { width: 35cqw; height: 35cqw; }
+#layers li::after { content: attr(data-sum); float: right; font-weight: 750; }
+#stage[data-kind=side] .list > div:first-child, #player [data-kind=side] .option:first-child { --letter: var(--mint); border-inline-start: .32em solid var(--mint); }
+#stage[data-kind=side] .list > div:nth-child(2), #player [data-kind=side] .option:nth-child(2) { --letter: var(--amber); border-inline-start: .32em solid var(--amber); }
+#stage .votes strong { white-space: nowrap; }
+#stage .votes strong small { font-size: .8em; }
+#stage .board .tiles .over { outline: .2cqw solid var(--alert); }
+#stage .board .shared p:last-child, #player .shared-phone p:last-child {
+  background: #143c46; color: var(--mint); border-radius: .35em; padding-inline: .42em; font-weight: 800;
+}
+#stage[data-kind=art] .board #art { max-width: 54cqw; flex: 1.35; }
+#stage[data-kind=art] .board #art canvas { max-width: 51cqw; max-height: 33cqw; }
+#stage .board .chain canvas { width: 25cqw; height: 25cqw; }
+#player .zone-step, #player .receipt, #player .my-place, #player .checked {
+  margin: 0; padding: 8px 12px; border-radius: 12px; background: #0f363d; color: var(--mint); font-weight: 750; text-align: center;
+}
+#player .stepper :is(button,input) { min-height: 92px; min-width: 0; }
+#player .stepper { grid-template-columns: 27% 1fr 27%; gap: 6px; }
+#app #player form[data-kind=art] .option { min-height: 54px; }
+#player .option[aria-pressed=true] { outline: 2px solid var(--mint); outline-offset: 1px; }
+#player header button, #player .tools button { min-width: 44px; min-height: 44px; }
+#player form[data-kind=order] .ord-clear { min-height: 44px; min-width: 44px; }
+#player .dock { bottom: var(--keyboard, 0px); }
+#player form:has(.guess-send, .stepper) { padding-bottom: var(--keyboard, 0px); }
+#player .guess-send {
+  position: sticky; bottom: var(--keyboard, 0px); display: grid; align-items: end;
+  grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: auto; background: #061827;
+  padding-block: 6px max(10px, env(safe-area-inset-bottom)); z-index: 2;
+}
+#app #player .guess-send .dock { position: static; padding: 0; margin: 0; }
+#player .guess-send :is(input,.cta) { min-height: 52px; margin: 0; font-size: 17px; padding: 8px; }
+#player .guess-send .type-answer { min-width: 0; }
+#player .paintbox div:first-child { display: grid; grid-template-columns: repeat(5,1fr); gap: 5px; }
+#player .paintbox button, #player form:has(.paintbox) .tools button { min-height: 44px; }
+#player .paintbox button[aria-pressed=true] { border-color: var(--mint); background: #225762; }
+#player #wipe { color: var(--alert); }
+#player form:has(.paintbox) canvas { width: min(100%,max(184px, 100svh - 502px)); }
+#player form:has(.paintbox) .tools { gap: 12px; }
+#player form:has(.paintbox) .tools #undo { background: #15404c; color: var(--mint); }
+@media (max-height: 660px) {
+  #player form:has(.paintbox,.guess-send) { gap: 4px; padding-top: 4px; }
+  #player form:has(.paintbox) canvas { width: min(100%, max(160px,100svh - 393px)); }
+  #player form:has(.guess-send) canvas { width: min(100%, 37svh); }
+  #player form:has(.guess-send) .yours { padding: 4px; }
+  #player form:has(.paintbox) .note { font-size: 12px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #player form:has(.paintbox,.guess-send) { display: grid; grid-template-columns: 42% 1fr; align-content: center; gap: 4px 12px; }
+  #player form:has(.paintbox,.guess-send) > canvas { width: min(100%, 72svh); grid-column: 1; grid-row: 1 / span 8; }
+  #player form:has(.paintbox,.guess-send) > :not(canvas) { grid-column: 2; }
+  #player .paintbox div:first-child { grid-template-columns: repeat(5, 1fr); }
+}
+
+/* Check-in keeps the room fields and both entry routes together. */
+#app #player .poster:has(+ .check-in) { height: clamp(94px, 16svh, 165px); aspect-ratio: auto; }
+#player .poster:has(+ .check-in) h1 { font-size: min(9cqw, 6svh); }
+#app #player form.check-in { gap: 10px; padding: 12px 18px max(18px, env(safe-area-inset-bottom)); }
+#player .identity { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#player .identity label { min-width: 0; color: #d6f4fb; }
+#player .identity label:first-child { grid-column: 1 / -1; }
+#player .identity :is(input,select) { min-width: 0; padding: 8px; font-size: 16px; }
+#player .identity input[name=room] { font-size: 22px; letter-spacing: .12em; font-weight: 800; }
+#player .check-in .note { margin: 0; font-size: 14px; color: #c1d6e8; }
+#player .check-in #recover { border-radius: 14px; }
+#player .check-in .pick-look { padding-top: 10px; border-top: 1px solid #4c7181; }
+#player .check-in .pick-look .face { font-size: 28px; }
+#player .has-photo .pick-look .face { outline: 2px solid var(--mint); border-radius: 50%; }
+.crop .retake { width: 100%; margin-bottom: 8px; }
+dialog.crop { max-height: 96dvh; overflow-y: auto; }
+dialog.crop canvas { width: min(100%, 43dvh); height: auto; margin: auto; }
+.restored { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 20; padding: 10px 18px; border-radius: 20px; pointer-events: none; background: var(--mint); color: #082233; white-space: nowrap; }
+@media (max-height: 480px) {
+  #app #player .poster:has(+ .check-in) { display: none; }
+  #player .identity { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  #player .identity label:first-child { grid-column: auto; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  #player form:has(.stepper,.choices-live) { padding-top: 4px; gap: 5px; }
+  #player form:has(.stepper,.choices-live) .hud { display: none; }
+  #player form:has(.stepper) h2 { font-size: 21px; margin-block: 0; }
+  #player form:has(.stepper) .stepper :is(button,input) { min-height: 56px; }
+  #player .dock { padding-block: 4px; }
+  #player .dock .cta { min-height: 48px; }
+  #player form:is([data-kind=art],[data-kind=side]) .choices-live { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #player form:is([data-kind=first],[data-kind=port]) .choices-live { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #player form:is([data-kind=first],[data-kind=port]) h2 { display: none; }
+}

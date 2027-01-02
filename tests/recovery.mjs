@@ -57,7 +57,10 @@ async function setup(t) {
 }
 async function approve(host, phone) {
   const digits = await phone.innerText('#pairCode')
-  await fromMenu(host, '#manageSeats')
+  await host.waitForSelector('#seatAlert')
+  assert.equal(await host.isVisible('#menu'), false)
+  assert.match(await host.innerText('#seatAlert'), /待回座 · [1-9]/)
+  await host.click('#seatAlert')
   assert.equal(await host.getAttribute('#pairInput', 'type'), 'password')
   await host.fill('#pairInput', digits)
   assert.equal((await host.innerText('body')).includes(digits), false)

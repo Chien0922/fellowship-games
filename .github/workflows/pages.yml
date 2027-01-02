@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      full_game:
+        description: 發布前靜音跑完 22 人五隊實時賽程
+        type: boolean
+        default: false
       version:
         description: '要發布的 main 版本標籤，例如 v0.1.1'
         required: true
@@ -47,6 +51,21 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run build
+      - name: 22 人五隊全程靜音驗收
+        if: github.event_name == 'workflow_dispatch' && inputs.full_game
+        timeout-minutes: 110
+        shell: bash
+        run: |
+          npx playwright install --with-deps chromium
+          python3 -c 'import http.server as h, functools; h.ThreadingHTTPServer.request_queue_size=128; h.ThreadingHTTPServer(("127.0.0.1",4248),functools.partial(h.SimpleHTTPRequestHandler,directory="dist")).serve_forever()' > "$RUNNER_TEMP/local-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl --retry 6 --retry-connrefused --max-time 5 -fsS http://127.0.0.1:4248/ -o /dev/null
+          node tests/party-night.mjs 22 --wall
+          node tests/wall-summary.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: 避免長時間驗收後覆蓋新版
+        if: github.event_name == 'workflow_dispatch' && inputs.full_game
+        run: test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_dispatch'
         with:

@@ -521,6 +521,7 @@ test('六關 43 題都按主持端有效收件順序逐名降分，40 人與 10 
     if(g.phase==='play') {
       if(k==='paint' && r.leg) g.deadline-=6100
       const senders=seats(g).reverse()
+      const previous=g.players.map(p=>1+g.players.filter(q=>q.score>p.score).length)
       for(const [index,p] of senders.entries()) {
         if(k==='port') continue // All keep E in initial order.
         const value=({first:4,draft:r.pick?.ids[0],paint:strokes,guess:g.teams[p.team]?.word?.[0]})[k] ?? r.key
@@ -534,6 +535,9 @@ test('六關 43 題都按主持端有效收件順序逐名降分，40 人與 10 
         const gains=senders.map((p,i)=>{
           const phone=screen(g,p.id)
           assert.equal(phone.answerRank,i+1)
+          assert.equal(phone.speedPercent,Math.round((100-15*i/(senders.length-1))*100)/100)
+          assert.equal(phone.place,1+g.players.filter(q=>q.score>g.players[p.id].score).length)
+          assert.equal(phone.movement,previous[p.id]-phone.place)
           assert.match(mobile(phone,true,{selection:[]}),new RegExp((k==='port'?'Pick':'Correct answer')+' no. '+(i+1)))
           return phone.awarded
         })

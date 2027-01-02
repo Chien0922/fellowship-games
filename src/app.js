@@ -178,13 +178,19 @@ function updateMedia() {
   const failures = pictures.failureCount() + audio.failureCount()
   const image = pictures.progress(), voice = audio.progress()
   recap.media(playedMs(), image, voice, failures)
-  status.textContent = '圖片 ' + image + ' · 音訊 ' + voice + (failures ? ' · 待重試 ' + failures : '')
+  const [pics, allPics] = image.split('/').map(Number)
+  const [sounds, allSounds] = voice.split('/').map(Number)
+  const total = allPics + allSounds
+  const remaining = total - pics - sounds
+  const percent = total ? Math.floor(100 * (pics + sounds) / total) : 0
+  status.textContent = (total ? percent + '% · ' : '') + '圖片 ' + image + ' · 音訊 ' + voice + (failures ? ' · 待重試 ' + failures : '')
   const preload = $('#preload')
   if (preload) {
     const missing = new Set(audio.pending().flatMap(name => (mediaLabels[name] ?? '配樂').split('、')))
     if (!pictures.complete()) missing.add('場景圖片')
-    preload.textContent = missing.size ? '待載入 · ' + [...missing].join('、') :
-      voice === '0/0' ? '聲音關閉，未下載音訊' : '本場素材已就緒'
+    const ready = !$('#start')?.disabled
+    preload.textContent = (ready ? '可開始 · ' : '尚未開放 · ') + (missing.size ? '剩 ' + remaining + ' 項 · ' + [...missing].join('、') :
+      voice === '0/0' ? '聲音關閉，未下載音訊' : '本場素材已就緒')
   }
   const retry = $('#retryMedia')
   retry.hidden = !(pictures.failed() || audio.failed())
@@ -212,8 +218,8 @@ function showError(msg, recover = false) {
   app.innerHTML =
     '<section class="pairing"><h2>' + esc(msg) + '</h2>' +
     (recover ? button('recover', tr('取回原座位', 'Recover my seat')) : '') +
-    button('again', tr('重新連線', 'Reconnect')) + '</section>'
-  click('again', () => location.reload())
+    button('again', recover ? tr('返回修改暱稱', 'Edit nickname') : tr('重新連線', 'Reconnect')) + '</section>'
+  click('again', recover ? joinForm : () => location.reload())
   click('recover', () => connect(true))
 }
 const saves = checkpoints(window)
@@ -299,7 +305,7 @@ function home(saved, backups) {
         button('resume', '回到房間' + (choices ? '' : rooms[0].code)) +
         '</div>'
       : '') +
-    button('host', '主持開房') +
+    button('host', '主持開房　→') +
     button('join', '加入房間') +
     button('rules', '玩法') +
     '</div></div>' +
@@ -350,11 +356,14 @@ function shell(body, { left = '', tools = '', main = '', menu = '', note = '' })
   app.innerHTML =
     '<article id="stage">' + body + '</article><footer><div class="left">' + left + '</div><div class="main">' + main +
     '</div><div class="tools">' + tools +
-    '</div><button type="button" id="options" aria-expanded="false" aria-controls="menu"><i aria-hidden="true"></i>選項</button>' +
-    '<div id="menu" hidden><p>' + note + '</p><p>空白鍵：主要按鈕　P：暫停</p>' + menu +
+    '</div><button type="button" id="seatAlert" aria-live="polite" hidden></button><button type="button" id="options" aria-expanded="false" aria-controls="menu"><i aria-hidden="true"></i>選項</button>' +
+    '<div id="menu" hidden><p>' + note + '</p><p>空白鍵：主要按鈕　P：暫停</p><h3>遊戲設定</h3>' + menu + '<h3>玩家管理</h3>' +
     button('manageSeats', '回座管理') + (game ? button('exportRecap', '下載匿名戰報') : '') +
-    button('rules', '玩法') + button('full', '全螢幕') + button('sound', '聲音') +
-    button('react', cheersOn ? '玩家表情 開' : '玩家表情 關') + '</div></footer>'
+    button('react', cheersOn ? '玩家表情 開' : '玩家表情 關') +
+    '<h3>音效設定</h3>' + button('sound', '聲音') +
+    '<h3>進階操作</h3>' + button('rules', '玩法') + button('full', '全螢幕') + '</div></footer>'
+  for (const action of document.querySelectorAll('#menu :is(#void,#trim,#backup)')) $('#menu').append(action)
+  click('seatAlert', () => { showMenu(false); recovery.manage() })
   showPhotos(app)
   sound.bind((off) => remember('night-muted', off ? '1' : null))
   click('options', () => showMenu(!menuOpen, true))
@@ -427,8 +436,7 @@ function lobby() {
       '"><small>掃碼加入</small><span class="network">' + (location.hostname === '127.0.0.1' ? '本機試玩' : '4G　5G　Wi-Fi') + '</span><br><code><strong>' +
       code +
       '</strong></code><br>' +
-      n +
-      ' 人已加入 / 40' +
+      '<b class="attendance">' + n + ' 人已加入 / 40</b>' +
       (players.length > n ? ' · 待回座 ' + (players.length - n) : '') +
       '</a><img alt="QR" class="qr" src="' +
       qr +
@@ -1315,6 +1323,14 @@ function setLang() {
   if (state) drawMobile()
   else joinForm()
 }
+// Safari shrinks the visual viewport when its keyboard covers the layout viewport.
+function fitKeyboard() {
+  const v = window.visualViewport
+  const inset = v && v.scale === 1 ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0
+  document.documentElement.style.setProperty('--keyboard', inset + 'px')
+}
+window.visualViewport?.addEventListener('resize', fitKeyboard)
+window.visualViewport?.addEventListener('scroll', fitKeyboard)
 function frame(inner, entrance = false) {
   document.documentElement.lang = en ? 'en' : 'zh-Hant'
   app.innerHTML =
@@ -1338,13 +1354,7 @@ function joinForm() {
   gender = gender || recall('night-gender-' + code) || ''
   if (validLook(Number(recall('night-look') ?? NaN))) look = Number(recall('night-look'))
   frame(
-    '<form><div class="pick-look"><i id="face" class="named face"' + face(look) + '></i>' +
-      button('nextAnimal', tr('換動物', 'Animal')) + button('nextColor', tr('換顏色', 'Colour')) + '</div>' +
-      '<div class="photo-choice"><input hidden id="selfie" data-photo type="file" accept="image/*" capture="user">' +
-      '<input hidden id="album" data-photo type="file" accept="image/*">' +
-      '<button type="button" data-pick="selfie">' + tr('拍照', 'Camera') + '</button>' +
-      '<button type="button" data-pick="album">' + tr('選擇照片', 'Photo library') + '</button></div>' +
-      '<p class="note">' + tr('頭貼會投影給全場看。也可以用動物。', 'Your photo appears on the big screen. Animals work too.') + '</p><label>' +
+    '<form class="check-in"><div class="identity"><label>' +
       tr('房號', 'Room code') +
       '<input name="room" required maxlength="6" value="' +
       code +
@@ -1358,14 +1368,18 @@ function joinForm() {
       tr('男', 'Male') +
       '</option><option value="f">' +
       tr('女', 'Female') +
-      '</option></select></label><p class="note">' +
-      tr(
-        '用暱稱參加。掉線請在原分頁用相同暱稱重連。',
-        'Use a nickname. Rejoin with the same nickname in this tab.',
-      ) +
-      '</p><button class="cta">' +
-      tr('加入房間', 'Join room') +
-      '</button>' + button('recover', tr('取回原座位', 'Recover my seat')) + '</form>',
+      '</option></select></label></div><button class="cta">' +
+      tr('加入房間', 'Join room') + '</button>' +
+      button('recover', tr('取回原座位', 'Recover my seat')) +
+      '<p class="note">' + tr('掉線？先用原分頁加入。換裝置請填原房號和暱稱，再取回原座位。', 'Reconnect in the original tab. On a new device enter your room and nickname to recover your seat.') + '</p>' +
+      '<div class="pick-look"><i id="face" class="named face"' + face(look) + '></i>' +
+      button('nextAnimal', tr('換動物', 'Animal')) + button('nextColor', tr('換顏色', 'Colour')) + '</div>' +
+      '<div class="photo-choice"><input hidden id="selfie" data-photo type="file" accept="image/*" capture="user">' +
+      '<input hidden id="album" data-photo type="file" accept="image/*">' +
+      '<button type="button" data-pick="selfie">' + tr('拍照', 'Camera') + '</button>' +
+      '<button type="button" data-pick="album">' + tr('選擇照片', 'Photo library') + '</button></div>' +
+      '<p class="note">' + tr('頭貼會投影給全場看。也可以用動物。', 'Your photo appears on the big screen. Animals work too.') + '</p>' +
+      '</form>',
     true,
   )
   const f = $('form')
@@ -1373,6 +1387,7 @@ function joinForm() {
   f.nick.value = nick
   const turnLook = (animal, colour) => {
     clearPhotos()
+    f.classList.remove('has-photo')
     const n = animals.length
     look = ((look + animal) % n) + n * ((Math.floor(look / n) + colour) % colors.length)
     remember('night-look', String(look))
@@ -1436,6 +1451,7 @@ function connect(recover = false) {
     if (!event.persisted && link?.open) peer.destroy()
   }
   const key = 'night-seat-' + code + '-' + nick.toLowerCase()
+  const recoverSeat = recover || !!recall(key)
   let seat = recall(key) || uuid().replaceAll('-', '')
   // The host may already have reserved this seat when the first reply is lost.
   if (!recover) remember(key, seat)
@@ -1534,7 +1550,7 @@ function connect(recover = false) {
           app.innerHTML = '<section class="pairing"><h2>' + esc(nick) + '</h2><p>' +
             tr('請當面向主持人出示配對碼', 'Show this code to the host in person.') +
             '</p><strong id="pairCode">' + esc(s.digits) + '</strong><p>' +
-            tr('90 秒內有效，請留在此頁。', 'Valid for 90 seconds. Keep this page open.') +
+            tr('等待主持人核准 · 90 秒內有效，請留在此頁。', 'Awaiting host approval. Keep this page open for up to 90 seconds.') +
             '</p>' + button('cancelPair', tr('取消申請', 'Cancel request')) + '</section>'
           click('cancelPair', () => { quit(); joinForm() })
           return
@@ -1552,7 +1568,7 @@ function connect(recover = false) {
           return quit(tr('請確認原暱稱，並等原座位離線後再申請', 'Check your nickname and wait for the original seat to go offline.'), true)
         }
         if (s.phase === 'error')
-          return quit(tr('請檢查暱稱是否重複，或用原分頁回座', 'Check your nickname or rejoin from your original tab.'), true)
+          return quit(tr('請檢查暱稱是否重複。新玩家請改名，原玩家請用原分頁或取回原座位。', 'Name may be taken. Pick another name or recover your original seat.'), true)
         if (s.phase === 'seat' && typeof s.seat === 'string') {
           if (joined) return
           if (recover) {
@@ -1607,6 +1623,14 @@ function connect(recover = false) {
           return
         clearTimeout(limit)
         if (!readyToSend) {
+          if (returning || recoverSeat) {
+            const notice = document.createElement('div')
+            notice.className = 'restored'
+            notice.setAttribute('role', 'status')
+            notice.textContent = tr('已恢復連線 · 已回到原座位', 'Connected · Seat restored')
+            document.body.append(notice)
+            setTimeout(() => notice.remove(), 2800)
+          }
           returning = true
           until = attempt = failedOffers = socketRetries = 0
           warning()
@@ -1726,7 +1750,7 @@ function bindCheers() {
 function drawMobile() {
   if (state.phase === 'lobby') {
     frame(
-      '<form><h2 class="named"' + face(look) + '>' +
+      '<form class="arrived"><p class="checked">' + tr('已加入 · 等待主持人開始', 'Joined · Waiting for host') + '</p><h2 class="named"' + face(look) + '>' +
         esc(nick) +
         '</h2><div id="lobby">' +
         code +
@@ -1739,6 +1763,7 @@ function drawMobile() {
         '</p>' + (canCheer ? cheerBar : '') + '</form>',
       true,
     )
+    showPhotos(app, nick)
     bindCheers()
     return
   }
@@ -1859,6 +1884,10 @@ function drawMobile() {
   $('form').onsubmit = (e) => {
     e.preventDefault()
     if (!$('#submit') || $('#submit').disabled) return
+    // The phone keeps its own receipt. Never broadcast a private choice.
+    const selected = form.querySelector('.option[aria-pressed=true]')
+    draft.receipt = guess ? guess.value.trim() : s.kind === 'cube' ? $('#value').value :
+      selected && !multi ? selected.innerText.trim().replace(/\s+/g, ' ') : ''
     transmit(
       'submit',
       guess ? guess.value.trim() : s.kind === 'paint'
@@ -1924,6 +1953,7 @@ function tick() {
     }
     if ($('#stage time')) {
       const seconds = locking && left > 5000 ? left - 5000 : left
+      $('#stage time').classList.toggle('closing-time', game.phase === 'play' && seconds <= 10000)
       $('#stage time').classList.toggle('urgent', game.phase === 'play' && seconds <= 5000)
       $('#stage time').textContent = game.phase === 'play' && !game.brief ? String(Math.ceil(seconds / 1000)) : ''
       $('#stage').style.setProperty('--left', game.phase === 'play' && !game.brief ? Math.max(0, left / game.duration).toFixed(4) : 0)
@@ -1996,6 +2026,7 @@ function tick() {
     }
     if (remaining <= 0 && $('#submit')) $('#submit').disabled = true
     if ($('#player time')) {
+      $('#player time').classList.toggle('closing-time', remaining <= 10000)
       $('#player time').classList.toggle('urgent', remaining <= 5000)
       $('#player time').textContent = String(Math.max(0, Math.ceil(remaining / 1000)))
       $('#player').style.setProperty('--left', Math.max(0, Math.min(1, left / state.duration)).toFixed(4))

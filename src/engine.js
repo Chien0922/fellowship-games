@@ -1397,9 +1397,18 @@ export function screen(g, id = null, saveReserve) {
     } else {
       out.gain = out.waiting ? undefined : g.gains[a]
       out.awarded = g.awarded?.[a] ?? out.gain
+      if (g.scoringVersion >= 12 && out.gain != null) {
+        const roster = members(g)
+        const before = q => roundScore(q.score - (g.awarded?.[actor(g, q)] ?? 0))
+        out.place = rank(roster, p)
+        out.movement = 1 + roster.filter(q => before(q) > before(p)).length - out.place
+      }
       if (g.scoringVersion >= 10 && out.gain > 0) {
         out.answerRank = 1 + g.gains.filter((v, i) => v > out.gain &&
           (k !== 'port' || g.answers.get(i) === g.answers.get(a))).length
+        const count = g.gains.filter((v, i) => v > 0 &&
+          (k !== 'port' || g.answers.get(i) === g.answers.get(a))).length
+        out.speedPercent = roundScore(100 - 15 * (out.answerRank - 1) / Math.max(1, count - 1))
       }
       out.value = g.answers.get(a)
       out.correct = k === 'guess' && r.worth ? matches(t.word, out.value) : right(g, a)

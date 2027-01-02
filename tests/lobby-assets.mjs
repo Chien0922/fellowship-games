@@ -48,6 +48,8 @@ try {
   assert.equal(audio,2)
   assert.equal(images,12)
   assert.match(await host.innerText('#preload'),/場景圖片/)
+  assert.match(await host.innerText('#preload'),/尚未開放.*剩 [1-9]\d* 項/)
+  assert.match(await host.innerText('#mediaStatus'),/^\d{1,2}%/)
   assert.match(await host.locator('#mediaStatus').innerText(),/圖片 9\/10/)
   blocked = false
   await host.click('#retryMedia')

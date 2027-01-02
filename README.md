@@ -138,7 +138,7 @@ npm run build
 python3 -c 'import http.server as h, functools; h.ThreadingHTTPServer.request_queue_size=128; h.ThreadingHTTPServer(("127.0.0.1",4248),functools.partial(h.SimpleHTTPRequestHandler,directory="dist")).serve_forever()'
 ~~~
 
-在另一個終端機執行下列指令。22 人測試使用 22 個獨立瀏覽器環境與本機 WebSocket（8789），完整跑到終榜，不安裝模擬時鐘。其他人數預設使用快速流程，另加 `--wall` 可走自然時間。`2 --real` 僅驗證開場到第二題。方塊異常測試另開兩席隔離房，模擬時鐘只用於故障注入。
+在另一個終端機執行下列指令。發布時可在 GitHub Actions「題庫檢查與遊戲發布」勾選「發布前靜音跑完 22 人五隊實時賽程」，通過後才上傳網頁。22 人測試使用 22 個獨立瀏覽器環境與本機 WebSocket（8789），完整跑到終榜，不安裝模擬時鐘。其他人數預設使用快速流程，另加 `--wall` 可走自然時間。`2 --real` 僅驗證開場到第二題。方塊異常測試另開兩席隔離房，模擬時鐘只用於故障注入。
 
 ~~~sh
 export CHANNEL=chromium BASE_URL=http://127.0.0.1:4248/

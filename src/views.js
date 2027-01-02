@@ -251,13 +251,14 @@ const legacyStake = [
 ]
 function votes(s) {
   const most = Math.max(1, ...s.distribution)
+  const total = s.distribution.reduce((sum, n) => sum + n, 0)
   return (
     '<div class="votes">' +
     s.distribution
       .map(
         (n, i) =>
           '<div' + (i === s.key ? ' class="key"' : '') + ' style="--fill:' + n / most + '"><b>' + letters[i] +
-          '</b><span>' + esc(s.options[i][0]) + '</span><strong>' + (i === s.key ? '<em>✓</em> ' : '') + n + '</strong></div>',
+          '</b><span>' + esc(s.options[i][0]) + '</span><strong>' + (i === s.key ? '<em>✓</em> ' : '') + n + (total && s.kind === 'side' ? '<small> · ' + Math.round(100 * n / total) + '%</small>' : '') + '</strong></div>',
       )
       .join('') +
     '</div>'
@@ -784,6 +785,7 @@ export function board(s, page = 0) {
     '<span>' +
     (chapter(s) ? chapter(s) + ' · ' : '') + titleOf(k, s.scoringVersion)[0] +
     (s.nextChapter ? (s.midway ? ' · 繼續 ' : ' · 下一關 ') + titleOf(s.nextChapter, s.scoringVersion)[0] : '') +
+    (!s.brief && !result ? ({ first: ' · 初選', port: ' · 改選', paint: ' · 畫圖', guess: ' · 猜題' }[k] ?? '') : '') +
     '</span><b>' +
     (s.example ? '跟著看就好' : s.brief && (!s.worth || s.explain) ? '玩法說明' : s.round || '') +
     (s.worth && !s.explain ? '<span class="worth">' + (s.scoringVersion >= 10 ? '最高 ' : '') + (s.currentValue ?? s.worth) + ' 分</span>' : '') +
@@ -1204,6 +1206,11 @@ export function mobile(s, lang, d) {
       content +=
         '<div class="earned ' + mood + '"><strong>' + (earned > 0 ? '+' : earned < 0 ? '−' : '') + Math.abs(earned) + '</strong><span>' +
         local(s.awarded == null ? ['原始分', 'Raw points'] : ['本題實得', 'Points earned']) + '</span></div>'
+      if (s.place) {
+        const change = s.movement > 0 ? '▲ ' + s.movement : s.movement < 0 ? '▼ ' + -s.movement : t('持平', 'No change')
+        content += '<p class="my-place">' + t('目前第 ' + s.place + ' 名', 'Rank ' + s.place) + ' · ' + change +
+          (s.speedPercent ? '<br>' + t('速度計分 · 可得分數 × ', 'Speed · tier value × ') + s.speedPercent + '%' : '') + '</p>'
+      }
       if (k === 'art' && s.scoringVersion >= 5 && s.gain !== earned)
         content += text(['原始分 ' + s.gain + '，按整關平均計入隊分。', 'Raw score ' + s.gain + ', averaged across the chapter.'])
       else if (s.gain !== earned)
@@ -1266,6 +1273,7 @@ export function mobile(s, lang, d) {
   }
   if (s.phase !== 'play') return content + line(['已收題，請看大螢幕', 'Closed. Watch the screen.'])
   if (k === 'intro') return content + line(['請看大螢幕', 'Watch the big screen'])
+  if (s.done && d.receipt) content += '<p class="receipt" role="status">' + t('已送出 · ', 'Submitted · ') + esc(d.receipt) + '</p>'
   if (s.scoringVersion >= 10 && s.done && (s.lockedValue != null || s.pts))
     return content + line(['已收到，結算時依答對順序給分。', 'Received. Points depend on correct answer order.'], 'check')
   if (s.done && s.lockedValue != null)
@@ -1406,9 +1414,9 @@ export function mobile(s, lang, d) {
   if (s.image) content += '<canvas width="500" height="500"></canvas>'
   if (s.letters) {
     const n = s.letters[+lang]
-    return content + '<label class="type-answer">' + t('答案共 ' + n + ' 字', n + ' letters, excluding spaces') +
+    return content + '<div class="guess-send"><label class="type-answer">' + t('答案共 ' + n + ' 字', n + ' letters, excluding spaces') +
       '<input id="guessText" maxlength="48" required autocomplete="off" enterkeyhint="send" placeholder="' +
-      t('輸入你的答案', 'Type your guess') + '" value="' + esc(d.guess ?? '') + '"></label>' + submit
+      t('輸入你的答案', 'Type your guess') + '" value="' + esc(d.guess ?? '') + '"></label>' + submit + '</div>'
   }
   content += h(k === 'pact' && d.trap ? ['要對誰設陷阱？', 'Set a trap for whom?'] : ask[k] && !legacy ? ask[k] : prompt(s))
   if (k === 'cube') {
@@ -1454,6 +1462,8 @@ export function mobile(s, lang, d) {
         : icons.map((a, i) => plain(i, a[+lang]))
     if (s.mode === 3) content += '<p id="order"></p>'
   }
+  if (k === 'first' || k === 'port') content += '<p class="zone-step">' +
+    (k === 'first' ? t('1 / 2　初選', '1 / 2　Choose') : t('2 / 2　保留或改選', '2 / 2　Stay or switch')) + '</p>'
   if (k === 'first') content += text(['選一區，再按「確認送出」。看完人數可換一次。', 'Choose a zone and submit to get a seat. You can switch once later.'])
   if (k === 'port' && Number.isInteger(s.original))
     content += text(s.scoringVersion >= 10 ? ['已保留 ' + letters[s.original] + ' 區。留下不用按，換區排在新區最後。', 'Zone ' + letters[s.original] + ' saved. Stay without tapping or switch to join the back of a new queue.'] : ['已保留 ' + letters[s.original] + ' 區，不換就不用按。', 'Zone ' + letters[s.original] + ' saved. Do nothing to stay.'])

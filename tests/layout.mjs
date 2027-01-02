@@ -212,6 +212,30 @@ try {
     }, phones)
     assert.deepEqual(lost, [], 'send button below the fold at ' + width + '×' + height)
   }
+  if (party) {
+    const examples = phones.filter(([kind, , html]) =>
+      ['order', 'paint', 'guess'].includes(kind) && html.includes('id="submit"'))
+    assert.deepEqual([...new Set(examples.map(row => row[0]))].sort(), ['guess', 'order', 'paint'])
+    for (const [width, height] of [[320,568], [375,553], [390,844], [430,932], [740,375]]) {
+      await p.setViewportSize({width, height})
+      const failures = await p.evaluate(({examples, mark}) => {
+        const issues = new Set()
+        for (const [kind, phase, html] of examples) {
+          document.querySelector('#app').innerHTML =
+            '<aside id="player"><header>' + mark + '<time>25</time><button>Rules</button><button>English</button></header>' +
+            '<form data-kind="' + kind + '" data-phase="' + phase + '">' + html + '</form></aside>'
+          window.scrollTo(0,0)
+          for (const el of document.querySelectorAll('#submit, .paintbox button, #guessText')) {
+            const rect = el.getBoundingClientRect()
+            if (rect.width < 44 || rect.height < 44) issues.add(kind + ' small target')
+            if (rect.bottom > innerHeight + 1 || rect.top < 0) issues.add(kind + ' off screen')
+          }
+        }
+        return [...issues]
+      }, {examples, mark})
+      assert.deepEqual(failures, [], 'touch controls at ' + width + '×' + height)
+    }
+  }
 } finally {
   await browser.close()
 }

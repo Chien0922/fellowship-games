@@ -22,6 +22,7 @@ export function showPhotos(root, self = '') {
 export function pickPhoto(form, en, warn) {
   const preview = () => {
     const el = form.querySelector('#face')
+    form.classList.toggle('has-photo', !!mine)
     if (mine) el.style.setProperty('--photo', 'url("' + mine.src + '")')
     else el.style.removeProperty('--photo')
   }
@@ -43,6 +44,7 @@ export function pickPhoto(form, en, warn) {
         modal.className = 'crop'
         modal.innerHTML = '<h2>' + (en ? 'Position your photo' : '拖曳調整頭貼') +
           '</h2><canvas width="256" height="256"></canvas><input type="range" min="1" max="3" step=".02" value="1" aria-label="Zoom">' +
+          '<button type="button" class="retake">' + (en ? 'Choose again' : input.id === 'selfie' ? '重新拍照' : '重新選擇') + '</button>' +
           '<nav><button>' + (en ? 'Cancel' : '取消') + '</button><button class="cta">' + (en ? 'Use photo' : '使用照片') + '</button></nav>'
         document.body.append(modal)
         const canvas = modal.querySelector('canvas'), range = modal.querySelector('input')
@@ -76,7 +78,8 @@ export function pickPhoto(form, en, warn) {
           repaint()
         }
         canvas.onlostpointercapture = () => { prev = null }
-        modal.querySelector('button').onclick = () => modal.close()
+        modal.querySelector('.retake').onclick = () => { modal.close(); input.click() }
+        modal.querySelector('nav button').onclick = () => modal.close()
         modal.querySelector('.cta').onclick = async () => {
           const thumb = document.createElement('canvas')
           thumb.width = thumb.height = 128

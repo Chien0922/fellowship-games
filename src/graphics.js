@@ -63,13 +63,25 @@ export function picture(canvas, lines, editable, coloured = false, d = {}) {
     active = null
   }
   const wipe = document.querySelector('#wipe')
-  if (wipe)
+  if (wipe) {
+    const label = wipe.textContent
+    let pending
     wipe.onclick = () => {
+      if (!lines.length) return
+      if (!pending) {
+        wipe.textContent = document.documentElement.lang === 'en' ? 'Tap to clear' : '再按一次清除'
+        pending = setTimeout(() => { pending = null; wipe.textContent = label }, 2200)
+        return
+      }
+      clearTimeout(pending)
+      pending = null
+      wipe.textContent = label
       active = null
       lines.length = 0
       redraw()
       document.querySelector('#submit').disabled = true
     }
+  }
   document.querySelector('#undo').onclick = () => {
     active = null
     lines.pop()
@@ -92,6 +104,7 @@ export function peel(canvas, heights, elapsed, ms) {
       terms.push(n)
       const label = document.createElement('li')
       label.textContent = '第 ' + (i + 1) + ' 層　' + n + ' 顆'
+      label.dataset.sum = '累計 ' + terms.reduce((sum, value) => sum + value, 0)
       if (step === i) label.className = 'counting'
       rows.append(label)
     }

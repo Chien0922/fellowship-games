@@ -19,6 +19,11 @@ export function seatRecovery(eligible) {
     if (typeof document === 'undefined') return
     const button = document.getElementById('manageSeats')
     if (button) button.textContent = '回座管理' + (requests.size ? ' · ' + requests.size : '')
+    const alert = document.getElementById('seatAlert')
+    if (alert) {
+      alert.hidden = !requests.size
+      alert.textContent = requests.size ? '待回座 · ' + requests.size : ''
+    }
     dialog?.update()
   }
   function request(route, player, reject, accept) {

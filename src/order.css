@@ -103,3 +103,11 @@
   .ord-option strong { font-size:13px }
   #player .ord-submit { margin:0; min-height:44px; font-size:15px }
 }
+@media (orientation: landscape) and (max-height: 500px) {
+  #app:has(#player) { max-width: 820px; }
+  #player form:has(.order-phone .ord-submit) { padding-top: 4px; }
+  #player form:has(.order-phone .ord-submit) .hud { display: none; }
+  #player .order-phone:has(.ord-submit) { display: grid; grid-template-columns: 36% 1fr; gap: 4px 12px; }
+  #player .order-phone:has(.ord-submit) > :not(.ord-picks) { grid-column: 1; }
+  #player .order-phone:has(.ord-submit) .ord-picks { grid-column: 2; grid-row: 1 / span 6; }
+}

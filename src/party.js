@@ -87,7 +87,10 @@ export const nouns = [
     '胡蘿蔔|carrot|紅蘿蔔|紅蘿卜|胡蘿卜|carrots', '荷包蛋|fried egg|煎蛋|煎荷包蛋|太陽蛋|sunny side up egg|fried eggs',
   ],
 ].map(group => group.map(pair))
-const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[\s’'\-]/gu, '')
+// Traditional to simplified, for the characters the bank uses. Add a pair when a new noun needs one.
+const simplified = new Map('亞亚 諾诺 綿绵 獅狮 駱骆 駝驼 單单 雙双 欖榄 樹树 鴿鸽 魚鱼 網网 漁渔 誡诫 號号 傘伞 疊叠 長长 頸颈 圓圆 鮮鲜 紅红 綠绿 燈灯 誌志 黃黄 腳脚 車车 鐵铁 馬马 機机 昇升 飛飞 滅灭 陽阳 輪轮 觀观 覽览 電电 風风 動动 鏡镜 鬧闹 鐘钟 遠远 後后 頭头 鑰钥 鎖锁 結结 錶表 數数 蝸蜗 鵝鹅 烏乌 龜龟 陸陆 龍龙 鯨鲸 藍蓝 漢汉 鳳凤 蘿萝 薩萨 餅饼 蘋苹 蔔卜'.split(' ').map(pair => [...pair]))
+const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}]/gu, '').trim()
+  .replace(/^(an?|the)\s+/u, '').replace(/\s/gu, '').replace(/\p{Script=Han}/gu, c => simplified.get(c) ?? c)
 export const matches = (word, answer) => typeof answer === 'string' && word.some(s => normalize(s) === normalize(answer))
 
 // Each scene has an opaque filename. Only the host draws from the bank.

@@ -93,6 +93,27 @@ test('回報的救火車、英文奶茶與格式差異只按完整別名判分',
     assert.ok(!matches(find('珍珠奶茶'), answer), answer)
 })
 
+test('標點、英文冠詞與簡體字不影響判分，泛稱加上這些仍算錯', () => {
+  const words = nouns.flat()
+  const named = answer => words.filter(w => matches(w, answer)).map(w => w[0])
+  for (const [answer, name] of [
+    ['消防車。', '消防車'], ['「獅子」！', '獅子'], ['鑰匙…', '鑰匙'], ['Fire truck.', '消防車'], ['key?!', '鑰匙'],
+    ['a lion', '獅子'], ['The Lion', '獅子'], ['an umbrella', '雨傘'], ['“a key”', '鑰匙'], ['Ａ ｆｉｒｅ－ｔｒｕｃｋ', '消防車'],
+    ['狮子', '獅子'], ['红绿灯', '紅綠燈'], ['胡萝卜', '胡蘿蔔'], ['钥匙。', '鑰匙'], ['手表', '手錶'], ['长颈鹿', '長頸鹿'],
+    ['直升飞机', '直升機'], ['太阳眼镜', '太陽眼鏡'], ['乌龟', '烏龜'], ['诺亚方舟', '方舟'], ['折叠伞', '雨傘'], ['后背包', '背包'],
+  ]) assert.deepEqual(named(answer), [name], answer)
+  for (const word of words)
+    for (const answer of word)
+      for (const variant of [answer + '。', '「' + answer + '」', ...(/^[a-z]/i.test(answer) ? ['a ' + answer, 'The ' + answer + '.'] : [])])
+        assert.deepEqual(named(variant), [word[0]], variant)
+  for (const [name, , ...bad] of examples)
+    for (const answer of bad)
+      for (const variant of [answer + '。', 'the ' + answer])
+        assert.ok(!named(variant).includes(name), name + ' ← ' + variant)
+  for (const answer of ['。', '？！', 'a', 'the', 'a.', '鸟', '鱼', '车', '龙', 'athe lion', 'alion'])
+    assert.deepEqual(named(answer), [], answer)
+})
+
 test('16 題線索與 20 幅圖都有雙語題面、四個不同選項及獨立正解', () => {
   const riddles = puzzles(), scenes = stills()
   assert.equal(riddles.length, 16)
